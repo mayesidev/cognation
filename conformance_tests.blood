@@ -1,0 +1,147 @@
+namespace cognation
+
+// Build complete documents from the published declarations only. No production
+// schema lookup is used to choose a path, a payload, or an expected result.
+priv struct Examples {
+    tags: Map<str, str>,
+    values: Map<str, str>,
+    required: Map<str, Vec<str>>,
+    paths: Map<str, Vec<str>>,
+}
+
+priv fn sample_value(kind: str, datatype: str) -> str {
+    if kind == "GEDC-VERS" { return "7.0" }
+    if datatype.starts_with("@<") { return "@VOID@" }
+    match datatype {
+        "" => "",
+        "Y|<NULL>" => "Y",
+        "http://www.w3.org/2001/XMLSchema#nonNegativeInteger" => "1",
+        "http://www.w3.org/2001/XMLSchema#Language" => "en",
+        "http://www.w3.org/2001/XMLSchema#anyURI" => "https://example.org/",
+        "http://www.w3.org/ns/dcat#mediaType" => "text/plain",
+        "type-Date" | "type-Date#exact" => "1 JAN 1900",
+        "type-Date#period" => "FROM 1900",
+        "type-Time" => "12:00",
+        "type-Age" => "20y",
+        "type-Latitude" => "N50",
+        "type-Longitude" => "E10",
+        "type-FilePath" => "media/photo.jpg",
+        "type-TagDef" => "_ONE https://example.org/one",
+        "type-Enum" | "type-List#Enum" => "_CUSTOM",
+        _ => "Sample"
+    }
+}
+
+priv fn examples(cards: Vec<Vec<str>>) -> Examples
+    needs { std.sys.Fs, std.sys.Process, std.r#test.Asserts } fails { FixtureError } {
+    let tags = Map.new<str, str>()
+    let values = Map.new<str, str>()
+    let required = Map.new<str, Vec<str>>()
+    let paths = Map.new<str, Vec<str>>()
+    for row in declarations("payloads")? {
+        values.insert(row[0].clone(), sample_value(row[0], row[1]))
+    }
+    for row in declarations("substructures")? {
+        tags.insert(row[2].clone(), row[1].clone())
+        if row[0].is_empty() { paths.insert(row[2].clone(), [row[2].clone()]) }
+    }
+    for row in cards {
+        if row[2].starts_with("{1:") { required.push_entry(row[0].clone(), row[1].clone()) }
+    }
+    // Find one reachable context per type. Reuse it to test every outgoing edge.
+    let previous: u64 = 0
+    while previous != paths.len() {
+        previous = paths.len()
+        for row in cards {
+            if paths.contains(row[1]) { continue }
+            if paths.lookup(row[0]) is .Some(path) {
+                path.push(row[1].clone())
+                paths.insert(row[1].clone(), move path)
+            }
+        }
+    }
+    Examples { tags: move tags, values: move values, required: move required, paths: move paths }
+}
+
+// Emit the required siblings, leaving the child under test for the caller.
+priv fn branch(spec: Examples, kind: str, level: u64, omit: str) -> str fails { std.NotFound } {
+    let text = "$level ${spec.tags.get(kind)?}"
+    let value = spec.values.get(kind)?
+    if !value.is_empty() { text.push(" $value") }
+    text.push("\n")
+    let next = level + 1
+    if spec.required.lookup(kind) is .Some(required) {
+        for child in required {
+            if child != omit { text.push(branch(spec, child, next, "")?) }
+        }
+    }
+    // Section 1.2 forbids empty structures. A neutral extension keeps the
+    // zero-child case meaningful even when the parent has no payload.
+    if value.is_empty() { text.push("$next _PRESENT yes\n") }
+    // Section 3.2.3 additionally requires at least one of these two.
+    if kind == "NOTE-TRAN" {
+        text.push(if omit == "LANG" { "$next MIME text/plain\n" } else { "$next LANG en\n" })
+    }
+    move text
+}
+
+priv fn example_prefix(spec: Examples, path: Vec<str>, child: str) -> str fails { std.NotFound } {
+    let text = if path[0] == "HEAD" { "" } else { "0 HEAD\n1 GEDC\n2 VERS 7.0\n" }
+    for i in 0..path.len() {
+        let omit = if i + 1 == path.len() { child } else { path[i + 1] }
+        text.push(branch(spec, path[i], i, omit)?)
+    }
+    move text
+}
+
+test "7.0.18 validate zero, one and two children for every declared cardinality" {
+    let cards = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("cardinalities")? }
+    assert cards.len() == 1379
+    let spec = provide { std.sys.SystemFs, std.sys.SystemProcess } { examples(cards)? }
+    assert spec.paths.len() == 180
+    for row in cards {
+        let path = spec.paths.get(row[0])?
+        let prefix = example_prefix(spec, path, row[1])?
+        let child = branch(spec, row[1], path.len(), "")?
+        let second = if row[1] == "TAG" { "${path.len()} TAG _TWO https://example.org/two\n" } else { child }
+        let label = "${row[0]} -> ${row[1]} ${row[2]}"
+        let single = problem("$prefix${child}0 TRLR\n")?
+        if single.line != 0 { std.r#test.fail_msg("$label: ${single.message}\n$prefix$child") }
+        let absent = problem("${prefix}0 TRLR\n")?
+        let repeated = problem("$prefix$child${second}0 TRLR\n")?
+        let tag = spec.tags.get(row[1])?
+        let minimum = if absent.line == 0 { "0" } else { "1" }
+        let maximum = if repeated.line == 0 { "M" } else { "1" }
+        std.r#test.assert_eq_str(label, "{$minimum:$maximum}", row[2])
+        if absent.line != 0 && !absent.message.contains("requires $tag") {
+            std.r#test.fail_msg("$label: unexpected omission diagnostic: ${absent.message}")
+        }
+        if repeated.line != 0 && !repeated.message.contains("duplicate $tag") {
+            std.r#test.fail_msg("$label: unexpected duplicate diagnostic: ${repeated.message}")
+        }
+    }
+}
+
+test "7.0.18 validator accepts every declared enumeration in its own context" {
+    let spec = provide { std.sys.SystemFs, std.sys.SystemProcess } { examples(declarations("cardinalities")?)? }
+    let bindings = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerations")? }
+    let entries = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerationsets")? }
+    for binding in bindings {
+        let kind = binding[0]
+        let original = spec.values.get(kind)?
+        let path = spec.paths.get(kind)?
+        let values = declared_values(entries, binding[1])
+        for value in values {
+            spec.values.insert(kind.clone(), value.clone())
+            let text = example_prefix(spec, path, "")?
+            let error = problem("${text}0 TRLR\n")?
+            if error.line != 0 { std.r#test.fail_msg("$kind $value: ${error.message}\n$text") }
+        }
+        // Section 2.3 permits extension tags, but an undeclared standard token must fail.
+        spec.values.insert(kind.clone(), "UNDECLARED")
+        let invalid = example_prefix(spec, path, "")?
+        let error = problem("${invalid}0 TRLR\n")?
+        assert error.line != 0 && error.message.contains(spec.tags.get(kind)?)
+        spec.values.insert(kind.clone(), move original)
+    }
+}
