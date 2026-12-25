@@ -1,0 +1,36 @@
+namespace cognation
+
+test "date expressions apply calendar prefixes to one endpoint at a time" {
+    for date in ["", "1900", "ABT APR 1910", "BET 1 JAN 1901 AND FEB 1902", "TO 123 BCE",
+        "FROM JULIAN 29 FEB 1900 TO 1901", "29 FEB 2000", "FRENCH_R 1 VEND 3",
+        "HEBREW 15 NSN 5784", "_CAL 2 _MONTH 45 _EPOCH"] {
+        assert valid_date(date, false)
+    }
+    for date in ["unknown", "0000", "29 FEB 1900", "31 APR 2000", "FEB", "0 JAN 1900",
+        "1900-01-01", "1  MAY 1999", "BET 1900", "BET 1900 AND ", "TO ", "FROM 1 TO 2 TO 3",
+        "FROM JULIAN 1 JAN 1900 TO 29 FEB 1900", "1 JAN 1900 AD", "HEBREW JAN 2000", "🔥"] {
+        assert !valid_date(date, false)
+    }
+    assert !valid_date("1900", true)
+    assert valid_date("FROM 1900", true)
+    assert !calendar_date("JAN 1900", true)
+    assert calendar_date("1 JAN 1900", true)
+}
+
+test "age units advance in order and time components are bounded" {
+    for age in ["", "< 1y", "2y 13m 3w 1d", "> 0d"] { assert valid_age(age) }
+    for age in ["1", "1y 1y", "4d 3m", "<1w", "2é", "1Y"] { assert !valid_age(age) }
+    for time in ["0:00", "12:00:59.42Z", "23:59Z"] { assert valid_time(time) }
+    for time in ["24:00", "08:60", "0:0", "Z", "1:23:60", "1:23:00.", "2:30z"] {
+        assert !valid_time(time)
+    }
+}
+
+test "date types are selected by their enclosing structure" {
+    assert problem(document("1 DATE 1900\n"))?.line == 4
+    assert problem(document("0 INDI\n1 BIRT\n2 DATE 30 FEB 1990\n"))?.line == 6
+    assert problem(document("0 INDI\n1 NO BIRT\n2 DATE 1900\n"))?.line == 6
+    provide { std.sys.Random.Fixed } {
+        validate(document("0 INDI\n1 BIRT\n2 DATE\n3 PHRASE Spring\n"))?
+    }
+}
