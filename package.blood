@@ -1,0 +1,6 @@
+Package {
+    name: "cognation"
+    version: "0.1.0"
+    entry: "cognation.main"
+    toolchain: "0.0.22"
+}
