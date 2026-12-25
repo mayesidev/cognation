@@ -21,15 +21,34 @@ test "accept minimal documents with or without a patch version" {
     }
 }
 
-test "enforce document ordering and a single GEDC and VERS" {
-    for text in ["", "0 TRLR\n", "0 HEAD\n0 TRLR\n", "0 HEAD\n1 GEDC\n0 TRLR\n",
-        "0 HEAD\n1 GEDC\n2 VERS 7.0\n", document("0 HEAD\n"), document("0 TRLR\n"),
-        document("1 GEDC\n2 VERS 7.0\n"), document("2 VERS 7.0\n"),
-        document("0 @A@ TRLR\n"), document("1 CHAR UTF-8\n")] {
-        assert problem(text)?.line > 0
+priv fn rejected_at(text: str, line: u64, rule: str) needs { std.r#test.Asserts } fails { std.sys.IoError } {
+    let error = problem(text)?
+    if error.line != line || !error.message.contains(rule) {
+        std.r#test.fail_msg("expected '$rule' at line $line, got '${error.message}' at line ${error.line}\n$text")
     }
+}
+
+test "sections 1.3 and 1.4 require a single header and trailer without xrefs or values" {
+    rejected_at("", 1, "HEAD")?
+    rejected_at("0 TRLR\n", 1, "HEAD")?
+    rejected_at("0 HEAD\n1 GEDC\n2 VERS 7.0\n", 3, "TRLR")?
+    rejected_at(document("0 HEAD\n"), 4, "HEAD")?
+    rejected_at(document("0 TRLR\n"), 4, "TRLR")?
+    for tag in ["HEAD", "TRLR"] {
+        let line: u64 = if tag == "HEAD" { 1 } else { 4 }
+        rejected_at(document("").replace("0 $tag", "0 @A@ $tag"), line, "identifier")?
+        rejected_at(document("").replace("0 $tag", "0 $tag x"), line, "value")?
+    }
+}
+
+test "section 3.2.1 requires a single GEDC with a single GEDC-VERS" {
+    rejected_at("0 HEAD\n0 TRLR\n", 1, "requires GEDC")?
+    rejected_at("0 HEAD\n1 GEDC\n0 TRLR\n", 2, "requires VERS")?
+    rejected_at(document("1 GEDC\n2 VERS 7.0\n"), 4, "duplicate GEDC")?
+    rejected_at(document("2 VERS 7.0\n"), 4, "duplicate VERS")?
+    rejected_at(document("1 CHAR UTF-8\n"), 4, "CHAR")?
     for version in ["5.5.1", "7", "7.0.", "7.0.01", "7.0.beta", "7.0.0.1", "7.0 "] {
-        assert problem("0 HEAD\n1 GEDC\n2 VERS $version\n0 TRLR\n")?.line == 3
+        rejected_at("0 HEAD\n1 GEDC\n2 VERS $version\n0 TRLR\n", 3, "version")?
     }
 }
 
@@ -50,12 +69,17 @@ test "diagnose duplicate, dangling and mistyped references" {
     assert problem(document("0 INDI\n1 NOTE @VOID@\n"))?.line == 5
 }
 
-test "enforce context-specific tags, required children and cardinalities" {
-    for body in ["0 PERSON\n1 NAME Ann\n", "0 INDI\n", "0 INDI Ann\n", "0 INDI\n1 NAME Ann\n2 SEX F\n",
-        "0 INDI\n1 SEX F\n1 SEX F\n", "0 INDI\n1 BIRT N\n", "0 INDI\n1 BIRT\n",
-        "0 OBJE\n1 FILE media/a.jpg\n", "0 REPO\n1 NOTE Local\n", "0 INDI\n1 ASSO @VOID@\n"] {
-        assert problem(document(body))?.line > 0
-    }
+test "sections 1.2 and 3.2 constrain structure content and placement" {
+    rejected_at(document("0 PERSON\n1 NAME Ann\n"), 4, "unknown record")?
+    rejected_at(document("0 INDI\n"), 4, "value or a child")?
+    rejected_at(document("0 INDI Ann\n1 NAME Ann\n"), 4, "cannot have a value")?
+    rejected_at(document("0 INDI\n1 NAME Ann\n2 SEX F\n"), 6, "SEX is not allowed")?
+    rejected_at(document("0 INDI\n1 SEX F\n1 SEX F\n"), 6, "duplicate SEX")?
+    rejected_at(document("0 INDI\n1 BIRT N\n"), 5, "only Y")?
+    rejected_at(document("0 INDI\n1 BIRT\n"), 5, "value or a child")?
+    rejected_at(document("0 OBJE\n1 FILE media/a.jpg\n"), 5, "requires FORM")?
+    rejected_at(document("0 REPO\n1 NOTE Local\n"), 4, "requires NAME")?
+    rejected_at(document("0 INDI\n1 ASSO @VOID@\n"), 5, "requires ROLE")?
     provide { std.sys.Random.Fixed } {
         validate(document("0 INDI\n1 NAME Ann\n1 NAME Anne\n1 BIRT Y\n1 BIRT\n2 DATE 1910\n"))?
     }
@@ -92,4 +116,16 @@ test "map coordinates require the correct hemisphere and respect exact bounds" {
     assert problem(document("${prefix}4 LATI N90.00000000000000001\n4 LONG W0\n"))?.line == 8
     assert problem(document("${prefix}4 LATI E45\n4 LONG W0\n"))?.line == 8
     assert problem(document("${prefix}4 LATI N45\n4 LONG W181\n"))?.line == 9
+}
+
+test "section 3.3.4 requires LANG or MIME on NOTE and SNOTE translations" {
+    for prefix in ["0 INDI\n1 NOTE Text\n2 TRAN Texte\n", "0 SNOTE Text\n1 TRAN Texte\n"] {
+        let level: u64 = if prefix.starts_with("0 INDI") { 3 } else { 2 }
+        rejected_at(document(prefix), 3 + level, "LANG or MIME")?
+        provide { std.sys.Random.Fixed } {
+            validate(document("${prefix}$level LANG fr\n"))?
+            validate(document("${prefix}$level MIME text/plain\n"))?
+            validate(document("${prefix}$level LANG fr\n$level MIME text/plain\n"))?
+        }
+    }
 }
