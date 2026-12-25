@@ -51,20 +51,25 @@ test "7.0.18 payload declarations match every standard structure" {
     }
 }
 
+priv fn declared_values(entries: Vec<Vec<str>>, set_name: str) -> Vec<str> {
+    let expected: Vec<str> = []
+    for entry in entries {
+        if entry[0] == set_name {
+            // The final component is the standard spelling, e.g. enum-ADOP-HUSB.
+            let parts = entry[1].split("-")
+            expected.push(parts[parts.len() - 1].clone())
+        }
+    }
+    move expected
+}
+
 test "7.0.18 enumeration sets contain exactly the declared standard values" {
     let bindings = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerations")? }
     let entries = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerationsets")? }
     assert bindings.len() == 13
     assert entries.len() == 147
     for binding in bindings {
-        let expected: Vec<str> = []
-        for entry in entries {
-            if entry[0] == binding[1] {
-                // The final component is the standard spelling, e.g. enum-ADOP-HUSB.
-                let parts = entry[1].split("-")
-                expected.push(parts[parts.len() - 1].clone())
-            }
-        }
+        let expected = declared_values(entries, binding[1])
         assert !expected.is_empty()
         let actual = choices(binding[0]).split(" ")
         actual.sort()
