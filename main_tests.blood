@@ -1,0 +1,18 @@
+namespace cognation
+
+test "validate command distinguishes valid, invalid and unreadable input" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        std.sys.write_text("good.ged", document(""))?
+        assert run(["validate", "good.ged"])? == 0
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("checks passed")
+        std.sys.write_text("bad.ged", document("0 INDI\n1 SEX INVALID\n"))?
+        assert run(["validate", "bad.ged"])? == 1
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("bad.ged:5:")
+        std.sys.Fs.write("bytes.ged", [255])?
+        assert run(["validate", "bytes.ged"])? == 1
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("invalid UTF-8")
+        assert run(["validate", "missing.ged"])? == 2
+        assert run([])? == 2
+        assert run(["--help"])? == 0
+    }
+}
