@@ -83,3 +83,13 @@ test "a family needs reciprocal partner and child links in either record order" 
     assert problem(document("$family$partner$nested"))?.message.contains("FAMC")
     assert problem(document("$family${child}0 @A@ INDI\n1 NAME A\n"))?.message.contains("FAMS")
 }
+
+test "map coordinates require the correct hemisphere and respect exact bounds" {
+    let prefix = "0 INDI\n1 BIRT\n2 PLAC City\n3 MAP\n"
+    provide { std.sys.Random.Fixed } {
+        validate(document("${prefix}4 LATI S90.0\n4 LONG E180\n"))?
+    }
+    assert problem(document("${prefix}4 LATI N90.00000000000000001\n4 LONG W0\n"))?.line == 8
+    assert problem(document("${prefix}4 LATI E45\n4 LONG W0\n"))?.line == 8
+    assert problem(document("${prefix}4 LATI N45\n4 LONG W181\n"))?.line == 9
+}

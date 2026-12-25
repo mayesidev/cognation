@@ -85,6 +85,10 @@ priv fn check_value(node: Structure, kind: str, records: std.SecureMap<str, u64>
                 "Y" => "${node.tag} permits only Y or no value",
                 "Enum" => "expected one of ${choices(kind)} or an extension for ${node.tag}",
                 "nonNegativeInteger" => "${node.tag} requires a non-negative integer",
+                "Date" => "invalid ${node.tag} date expression (for example, 1 JAN 1900)",
+                "Date#period" => "${node.tag} requires a date period (for example, FROM 1900 TO 1905)",
+                "Date#exact" => "${node.tag} requires a full Gregorian date (for example, 1 JAN 1900)",
+                "Name" => "${node.tag} requires a name with zero or two surname delimiters (/)",
                 _ => "invalid $expected payload for ${node.tag}"
             }
             fail Problem { line: node.line, message: move message }

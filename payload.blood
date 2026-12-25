@@ -11,6 +11,33 @@ priv fn valid_enum(kind: str, value: str) -> bool {
     extension(value) || member(choices(kind), value)
 }
 
+// Compare the fractional part as digits so rounding cannot hide a value
+// just beyond the pole or antimeridian.
+priv fn coordinate(value: str, latitude: bool) -> bool {
+    if value.len() < 2 { return false }
+    let direction = value.byte(0)
+    if latitude {
+        if direction != 'N' && direction != 'S' && direction != 'n' && direction != 's' { return false }
+    } else if direction != 'E' && direction != 'W' && direction != 'e' && direction != 'w' {
+        return false
+    }
+    let parts = value[1..value.len()].clone().split(".")
+    let width: u64 = if latitude { 2 } else { 3 }
+    let limit: u64 = if latitude { 90 } else { 180 }
+    if parts.len() > 2 || !digits(parts[0]) || parts[0].len() > width { return false }
+    let degrees = std.num.parse_u64(parts[0]) ?? 181
+    if degrees > limit { return false }
+    if parts.len() == 2 {
+        if !digits(parts[1]) { return false }
+        if degrees == limit {
+            for c in parts[1].chars() {
+                if c != '0' { return false }
+            }
+        }
+    }
+    true
+}
+
 priv fn valid_payload(expected: str, kind: str, value: str) -> bool {
     match expected {
         "None" => value.is_empty(),
@@ -39,6 +66,8 @@ priv fn valid_payload(expected: str, kind: str, value: str) -> bool {
         "Date#period" => valid_date(value, true),
         "Date#exact" => calendar_date(value, true),
         "Time" => valid_time(value),
+        "Latitude" => coordinate(value, true),
+        "Longitude" => coordinate(value, false),
         "Text" | "List#Text" => true,
         _ => !value.is_empty() && !value.contains("\n")
     }
