@@ -1,0 +1,39 @@
+namespace cognation
+
+test "preserve text, BOM, escapes, empty continuations and physical line numbers" {
+    let nodes = parse("\u{FEFF}0 @1_@ INDI\r1 NOTE  Éva\t \r\n2 CONT\n2 CONT @@I@\n1 FAMC @F@\n")?
+    assert nodes.len() == 3
+    assert nodes[0].xref == "@1_@"
+    assert nodes[1].value == " Éva\t \n\n@I@"
+    assert !nodes[1].pointer
+    assert nodes[2].line == 5
+    assert nodes[2].value == "@F@"
+    assert nodes[2].pointer
+}
+
+test "literal at signs and pointers are distinct" {
+    let nodes = parse("0 _A @@I@\n0 _B @I@\n0 _C a@b\n")?
+    assert nodes[0].value == nodes[1].value
+    assert !nodes[0].pointer && nodes[1].pointer
+    assert nodes[2].value == "a@b"
+}
+
+test "reject invalid levels, delimiters, characters, tags and references" {
+    for s in ["", " 0 HEAD", "00 HEAD", "0", "0 ", "0  HEAD", "0 HEAD ", "0 _", "0 5TAG",
+        "0 Name", "0 NOTE \u{0000}", "0 NOTE \u{0081}", "0 NOTE \u{FFFF}", "0 INDI @x@",
+        "0 @VOID@ INDI", "0 @@ INDI", "0 @A@  INDI", "0 NOTE @", "0 CONC x", "1 NOTE x",
+        "18446744073709551616 NOTE"] {
+        let result = try parse("$s\n")
+        assert result.is_err()
+    }
+    let unterminated = try parse("0 TRLR")
+    assert unterminated.is_err()
+}
+
+test "reject misplaced continuations, substructure identifiers and skipped levels" {
+    for line in ["1 @I@ NAME", "2 NAME A", "1 CONT @X@", "1 CONT\n2 CONT x",
+        "1 NOTE x\n1 CONT y", "1 FAMS @X@\n2 CONT y"] {
+        let result = try parse("0 INDI\n$line\n")
+        assert result.is_err()
+    }
+}
