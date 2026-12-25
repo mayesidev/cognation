@@ -69,3 +69,17 @@ test "check enum sets, lists, personal names and integers" {
         validate(document("0 INDI\n1 SEX _OTHER\n1 RESN PRIVACY, LOCKED\n1 NMR 3\n"))?
     }
 }
+
+test "a family needs reciprocal partner and child links in either record order" {
+    let family = "0 @F@ FAM\n1 WIFE @A@\n1 HUSB @VOID@\n1 CHIL @B@\n"
+    let partner = "0 @A@ INDI\n1 FAMS @F@\n"
+    let child = "0 @B@ INDI\n1 FAMC @F@\n"
+    provide { std.sys.Random.Fixed } {
+        validate(document("$family$partner$child"))?
+        validate(document("$child$partner$family"))?
+    }
+    assert problem(document("$family$partner${child}".replace("1 FAMC", "1 FAMS")))?.line == 7
+    let nested = "0 @B@ INDI\n1 BIRT\n2 FAMC @F@\n"
+    assert problem(document("$family$partner$nested"))?.message.contains("FAMC")
+    assert problem(document("$family${child}0 @A@ INDI\n1 NAME A\n"))?.message.contains("FAMS")
+}

@@ -80,7 +80,14 @@ priv fn check_value(node: Structure, kind: str, records: std.SecureMap<str, u64>
             fail Problem { line: node.line, message: "expected GEDCOM version 7.0 or 7.0.x" }
         }
         if !valid_payload(expected, kind, node.value) {
-            fail Problem { line: node.line, message: "invalid $expected payload for ${node.tag}" }
+            let message = match expected {
+                "None" => "${node.tag} cannot have a value",
+                "Y" => "${node.tag} permits only Y or no value",
+                "Enum" => "expected one of ${choices(kind)} or an extension for ${node.tag}",
+                "nonNegativeInteger" => "${node.tag} requires a non-negative integer",
+                _ => "invalid $expected payload for ${node.tag}"
+            }
+            fail Problem { line: node.line, message: move message }
         }
     }
 }
@@ -101,6 +108,35 @@ priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
     let last = nodes[nodes.len() - 1]
     if last.tag != "TRLR" {
         fail Problem { line: last.line, message: "missing 0 TRLR at end of file" }
+    }
+}
+
+// Section 3.2.2 requires a reciprocal link for each named partner and child.
+// Index direct links only. For example, BIRT.FAMC cannot stand in for INDI.FAMC.
+priv fn check_families(nodes: Vec<Structure>, records: std.SecureMap<str, u64>)
+    needs { std.sys.Random } fails { Problem, std.sys.IoError } {
+    let links = std.SecureMap.new<str, bool>()?
+    let record: u64 = 0
+    for i in 0..nodes.len() {
+        let node = nodes[i]
+        if node.level == 0 { record = i }
+        if node.level == 1 && nodes[record].tag == "INDI" && (node.tag == "FAMS" || node.tag == "FAMC") {
+            if records.get_cloned(node.value) is .Some(family) {
+                links.insert("$record:${node.tag}:$family", true)
+            }
+        }
+    }
+    for i in 0..nodes.len() {
+        let node = nodes[i]
+        if node.level == 0 { record = i }
+        if node.level != 1 || nodes[record].tag != "FAM" || node.value == "@VOID@" { continue }
+        if node.tag != "HUSB" && node.tag != "WIFE" && node.tag != "CHIL" { continue }
+        let .Some(person) = records.get_cloned(node.value) else { continue }
+        if nodes[person].tag != "INDI" { continue }
+        let back = if node.tag == "CHIL" { "FAMC" } else { "FAMS" }
+        if !links.contains("$person:$back:$record") {
+            fail Problem { line: node.line, message: "${node.value} needs a $back link to the family on line ${nodes[record].line}" }
+        }
     }
 }
 
@@ -135,4 +171,5 @@ pub fn validate(text: str) needs { std.sys.Random } fails { Problem, std.sys.IoE
         let rules = children(kind)
         stack.push(Frame { index: i, kind: move kind, rules: move rules, seen: [] })
     }
+    check_families(nodes, records)?
 }
