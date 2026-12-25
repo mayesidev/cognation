@@ -1,0 +1,71 @@
+namespace cognation
+
+priv fn document(body: str) -> str {
+    "0 HEAD\n1 GEDC\n2 VERS 7.0\n${body}0 TRLR\n"
+}
+
+priv fn problem(text: str) -> Problem fails { std.sys.IoError } {
+    provide { std.sys.Random.Fixed } {
+        validate(text) catch {
+            Problem { line, message } => return Problem { line, message: move message },
+            _ => ?
+        }
+    }
+    Problem { line: 0, message: "unexpected success" }
+}
+
+test "accept minimal documents with or without a patch version" {
+    provide { std.sys.Random.Fixed } {
+        validate(document(""))?
+        validate("\u{FEFF}0 HEAD\r1 SOUR Test\r2 VERS 1.2\r1 GEDC\r2 VERS 7.0.18\r0 TRLR\r")?
+    }
+}
+
+test "enforce document ordering and a single GEDC and VERS" {
+    for text in ["", "0 TRLR\n", "0 HEAD\n0 TRLR\n", "0 HEAD\n1 GEDC\n0 TRLR\n",
+        "0 HEAD\n1 GEDC\n2 VERS 7.0\n", document("0 HEAD\n"), document("0 TRLR\n"),
+        document("1 GEDC\n2 VERS 7.0\n"), document("2 VERS 7.0\n"),
+        document("0 @A@ TRLR\n"), document("1 CHAR UTF-8\n")] {
+        assert problem(text)?.line > 0
+    }
+    for version in ["5.5.1", "7", "7.0.", "7.0.01", "7.0.beta", "7.0.0.1", "7.0 "] {
+        assert problem("0 HEAD\n1 GEDC\n2 VERS $version\n0 TRLR\n")?.line == 3
+    }
+}
+
+test "allow forward references, unreferenced records, void pointers and extension data" {
+    provide { std.sys.Random.Fixed } {
+        validate(document("0 INDI\n1 NAME René /Cook/\n1 SOUR @S@\n1 FAMC @VOID@\n0 @S@ SOUR\n1 TITL Book\n"))?
+        validate(document("0 @_1@ _LOC\n1 NAME Village\n2 DATE 1910\n0 INDI\n1 _LOC @_1@\n"))?
+    }
+}
+
+test "diagnose duplicate, dangling and mistyped references" {
+    let repeated = problem(document("0 @A@ INDI\n1 NAME A\n0 @A@ SOUR\n1 TITL Book\n"))?
+    assert repeated.line == 6
+    assert repeated.message.contains("line 4")
+    assert problem(document("0 INDI\n1 SOUR @S@\n"))?.message.contains("unresolved")
+    assert problem(document("0 @I@ INDI\n1 FAMC @I@\n"))?.message.contains("expected FAM")
+    assert problem(document("0 INDI\n1 SOUR @@S@\n"))?.message.contains("pointer")
+    assert problem(document("0 INDI\n1 NOTE @VOID@\n"))?.line == 5
+}
+
+test "enforce context-specific tags, required children and cardinalities" {
+    for body in ["0 PERSON\n1 NAME Ann\n", "0 INDI\n", "0 INDI Ann\n", "0 INDI\n1 NAME Ann\n2 SEX F\n",
+        "0 INDI\n1 SEX F\n1 SEX F\n", "0 INDI\n1 BIRT N\n", "0 INDI\n1 BIRT\n",
+        "0 OBJE\n1 FILE media/a.jpg\n", "0 REPO\n1 NOTE Local\n", "0 INDI\n1 ASSO @VOID@\n"] {
+        assert problem(document(body))?.line > 0
+    }
+    provide { std.sys.Random.Fixed } {
+        validate(document("0 INDI\n1 NAME Ann\n1 NAME Anne\n1 BIRT Y\n1 BIRT\n2 DATE 1910\n"))?
+    }
+}
+
+test "check enum sets, lists, personal names and integers" {
+    for line in ["SEX Q", "NAME Doe/", "NMR -1", "RESN PRIVACY, WRONG", "RESN PRIVACY,,LOCKED"] {
+        assert problem(document("0 INDI\n1 $line\n"))?.line == 5
+    }
+    provide { std.sys.Random.Fixed } {
+        validate(document("0 INDI\n1 SEX _OTHER\n1 RESN PRIVACY, LOCKED\n1 NMR 3\n"))?
+    }
+}
