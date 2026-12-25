@@ -1,0 +1,40 @@
+namespace cognation
+
+priv fn version_seven(s: str) -> bool {
+    if s == "7.0" { return true }
+    if !s.starts_with("7.0.") { return false }
+    let patch = s[4..s.len()]
+    digits(patch) && (patch.len() == 1 || !patch.starts_with("0"))
+}
+
+priv fn valid_enum(kind: str, value: str) -> bool {
+    extension(value) || member(choices(kind), value)
+}
+
+priv fn valid_payload(expected: str, kind: str, value: str) -> bool {
+    match expected {
+        "None" => value.is_empty(),
+        "Y" => value.is_empty() || value == "Y",
+        "nonNegativeInteger" => digits(value),
+        "Enum" => valid_enum(kind, value),
+        "List#Enum" => {
+            if value.starts_with(" ") || value.ends_with(" ") || value.contains("\t") || value.contains("\n") {
+                return false
+            }
+            for item in value.split(",") {
+                if !valid_enum(kind, item.trim()) { return false }
+            }
+            true
+        },
+        "Name" => {
+            let count = value.split("/").len()
+            !value.is_empty() && !value.contains("\t") && !value.contains("\n") && (count == 1 || count == 3)
+        },
+        "TagDef" => {
+            let parts = value.split(" ")
+            parts.len() == 2 && extension(parts[0]) && !parts[1].is_empty()
+        },
+        "Text" | "List#Text" | "Age" | "Date" | "Date#period" => true,
+        _ => !value.is_empty() && !value.contains("\n")
+    }
+}
