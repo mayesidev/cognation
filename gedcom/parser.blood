@@ -42,7 +42,7 @@ priv fn decode_value(s: str, tag_end: u64, tag: str, line: u64) -> (str, bool) f
 
 priv fn parse_line(s: str, line: u64) -> Structure fails { Problem } {
     for c in s.chars() {
-        if (c < 32 && c != 9) || (c >= 127 && c <= 159) || c == 65534 || c == 65535 {
+        if banned_character(c) {
             fail problem(line, .ForbiddenCharacter)
         }
     }

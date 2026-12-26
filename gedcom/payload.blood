@@ -87,9 +87,11 @@ priv fn valid_payload(expected: str, kind: str, value: str) -> bool {
             let count = value.split("/").len()
             !value.is_empty() && !value.contains("\t") && !value.contains("\n") && (count == 1 || count == 3)
         },
+        "FilePath" => valid_file_path(value),
+        "anyURI" => valid_uri_reference(value),
         "TagDef" => {
             let parts = value.split(" ")
-            parts.len() == 2 && is_extension(parts[0]) && !parts[1].is_empty()
+            parts.len() == 2 && is_extension(parts[0]) && valid_uri_reference(parts[1])
         },
         "Age" => valid_age(value),
         "Time" => valid_time(value),
@@ -97,6 +99,6 @@ priv fn valid_payload(expected: str, kind: str, value: str) -> bool {
         "Longitude" => coordinate(value, false),
         "Text" => kind != "ADDR" || !value.is_empty(),
         "List#Text" => valid_text_list(value),
-        _ => !value.is_empty() && !value.contains("\n")
+        _ => false
     }
 }
