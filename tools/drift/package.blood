@@ -1,4 +1,5 @@
 Package {
     name: "drift"
     entry: "drift.main"
+    toolchain: "0.0.23"
 }
