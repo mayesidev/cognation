@@ -77,11 +77,9 @@ priv fn check_reciprocal_family_links(nodes: Vec<Structure>, records: std.Secure
 priv fn check_uids(nodes: Vec<Structure>, structures: Vec<Resolved>)
     needs { std.sys.Random } fails { Problem, std.sys.IoError } {
     let owners = std.SecureMap.new<str, (u64, u64)>()?
-    let ancestors: Vec<u64> = []
     for i in 0..structures.len() {
-        ancestors.truncate(nodes[i].level)
         if structures[i].kind == "UID" {
-            let parent = ancestors[nodes[i].level - 1]
+            let parent = structures[i].parent
             if owners.get_cloned(nodes[i].value) is .Some(previous) {
                 let (owner, first_line) = previous
                 if owner != parent { fail problem(nodes[i].line, .DuplicateUid { first_line }) }
@@ -89,6 +87,5 @@ priv fn check_uids(nodes: Vec<Structure>, structures: Vec<Resolved>)
                 owners.insert(nodes[i].value.clone(), (parent, nodes[i].line))
             }
         }
-        ancestors.push(i)
     }
 }

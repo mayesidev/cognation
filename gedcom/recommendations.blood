@@ -1,0 +1,108 @@
+namespace cognation
+
+priv fn has_child(structures: Vec<Resolved>, parent: u64, kind: str) -> bool {
+    for child in structures[parent].children {
+        if structures[child].kind == kind { return true }
+    }
+    false
+}
+
+priv fn discouraged_status(parent: str, value: str) -> bool {
+    match value {
+        "BIC" => parent != "SLGC",
+        "CANCELED" | "DNS_CAN" => parent != "SLGS",
+        "CHILD" => parent == "SLGC",
+        "DNS" => parent != "SLGS" && parent != "SLGC",
+        "COMPLETED" | "EXCLUDED" | "INFANT" | "PRE_1970" | "SUBMITTED" | "UNCLEARED" => true,
+        _ => false
+    }
+}
+
+priv fn recommendation(nodes: Vec<Structure>, structures: Vec<Resolved>, i: u64,
+    extensions: std.SecureMap<str, str>) -> Option<NoticeKind> {
+    let kind = structures[i].kind
+    let parent = structures[i].parent
+    let owner = structures[parent].kind
+    let value = nodes[i].value
+    let datatype = payload_type(kind)
+    if datatype == "nonNegativeInteger" && value.len() > 1 && value.starts_with("0") {
+        return .Some(.LeadingZero)
+    }
+    if datatype == "Name" && value.contains("  ") { return .Some(.RepeatedSpace) }
+    if datatype == "FilePath" && scheme_colon(value) == value.len() && !value.starts_with("media/") {
+        return .Some(.LocalPath)
+    }
+    if datatype == "Enum" {
+        let term = extensions.get("enum:$kind:$value") ?? value.clone()
+        if term == "OTHER" && !has_child(structures, i, "PHRASE") { return .Some(.MissingPhrase) }
+        if kind == "ord-STAT" && discouraged_status(owner, term) { return .Some(.OrdinanceStatus) }
+        if kind == "NO" && !is_extension(term) && !contains_token(children(owner).many, term) {
+            return .Some(.EventContext)
+        }
+    }
+    match kind {
+        "GEDC" if owner == "HEAD" && i != 1 => .Some(.HeaderOrder),
+        "HEAD-SOUR-DATA" => .Some(.DeprecatedData),
+        "ADR1" | "ADR2" | "ADR3" => .Some(.DeprecatedAddress),
+        "EXID" if !has_child(structures, i, "EXID-TYPE") => .Some(.MissingAuthority),
+        "ALIA" if value == nodes[parent].xref => .Some(.SelfAlias),
+        "TIME" if payload_type(owner) == "Date#exact" && !value.ends_with("Z") => .Some(.LocalTime),
+        "TIME" if nodes[parent].value.starts_with("FROM ") || nodes[parent].value.starts_with("TO ") =>
+            .Some(.PeriodTime),
+        "PLAC-TRAN" if place_format(nodes[i]).count != place_format(nodes[parent]).count => .Some(.PlaceTranslation),
+        "MIME" => {
+            let media = media_type_key(value).split(";")
+            if contains_token("text/plain text/html", media[0]) { .None } else { .Some(.ExtendedText) }
+        },
+        "RESN" => {
+            for item in value.split(",") {
+                let tag = item.trim()
+                if tag == "PRIVACY" || extensions.get_cloned("enum:RESN:$tag") is .Some("PRIVACY") { return .Some(.Privacy) }
+            }
+            .None
+        },
+        _ => .None
+    }
+}
+
+priv fn review_records(nodes: Vec<Structure>, structures: Vec<Resolved>, extensions: std.SecureMap<str, str>,
+    records: std.SecureMap<str, u64>) -> Vec<Notice> needs { std.sys.Random } fails { std.sys.IoError } {
+    let notices: Vec<Notice> = []
+    let links = std.SecureMap.new<str, bool>()?
+    let reported: Vec<NoticeKind> = []
+    let file_counts = Vec.filled<u64>(nodes.len(), 0)
+    for item in structures {
+        if item.kind == "FILE" { file_counts[item.parent] += 1 }
+    }
+    review_extensions(mut notices, nodes, structures, extensions)?
+    for i in 0..structures.len() {
+        let kind = structures[i].kind
+        if kind.is_empty() { continue }
+        let line = nodes[i].line
+        if recommendation(nodes, structures, i, extensions) is .Some(issue) {
+            notices.push(notice(line, move issue))
+        }
+        let parent = structures[i].parent
+        if contains_token("CHIL FAMS INDI-FAMC", kind) && nodes[i].value != "@VOID@" {
+            let key = "$parent:$kind:${nodes[i].value}"
+            if links.contains(key) { notices.push(notice(line, .RepeatedLink)) }
+            links.insert(move key, true)
+        }
+        if kind == "CROP" && records.get_cloned(nodes[parent].value) is .Some(target) && file_counts[target] > 1 {
+            notices.push(notice(line, .MultipleFiles))
+        }
+        let reason: NoticeKind = match payload_type(kind) {
+            "Language" => .LanguageRegistry,
+            "MediaType" => .MediaRegistry,
+            _ if kind == "CROP" => .CropDimensions,
+            _ if contains_token("UID REFN EXID", kind) => .IdentifierScope,
+            _ if contains_token("EMAIL WWW PHON FAX", kind) => .Contact,
+            _ => continue
+        }
+        if !reported.contains(reason) {
+            reported.push(reason)
+            notices.push(notice(line, move reason))
+        }
+    }
+    move notices
+}

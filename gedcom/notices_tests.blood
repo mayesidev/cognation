@@ -1,0 +1,48 @@
+namespace cognation
+
+priv fn expect_notices(mut report: Report, rule: str, text: str, expected: Vec<(u64, NoticeKind, bool)>)
+    fails { std.sys.IoError } {
+    let results = provide { std.sys.Random.Fixed } {
+        inspect(text) catch {
+            Problem { line, message, .. } => {
+                compare_rule(mut report, rule, "valid", "line $line: $message")
+                return
+            },
+            _ => ?
+        }
+    }
+    compare_rule(mut report, rule, "${expected.len()} notices", "${results.len()} notices")
+    for i in 0..expected.len() {
+        let (line, kind, unverified) = expected[i]
+        if i >= results.len() { break }
+        let item = results[i]
+        if item.line != line || item.kind != kind || item.unverified != unverified {
+            compare_rule(mut report, rule, "line $line, unverified=$unverified: ${notice(line, kind).message}",
+                "unexpected notice on line ${item.line}, unverified=${item.unverified}: ${item.message}")
+        }
+    }
+}
+
+test "sections 1.1 and 1.3 advise on BOM and consistent physical terminators" {
+    let report = Report {}
+    expect_notices(mut report, "CRLF", "\u{FEFF}0 HEAD\r\n1 GEDC\r\n2 VERS 7.0\r\n0 TRLR\r\n", [])?
+    expect_notices(mut report, "mixed", "0 HEAD\r1 GEDC\r2 VERS 7.0\n0 TRLR\r\n",
+        [(1, .MissingBom, false), (3, .MixedEndings, false)])?
+    finish_gedcom_report(report, "§§1.1, 1.3 encoding advice")
+}
+
+test "sections 1.5 and 2.3 distinguish undocumented, external and known extensions" {
+    let report = Report {}
+    let header = "\u{FEFF}0 HEAD\n1 GEDC\n2 VERS 7.0\n"
+    let schema = "1 SCHMA\n2 TAG _X https://example.org/a\n2 TAG _Y https://example.org/a\n"
+    expect_notices(mut report, "schema order and spelling", "${header}1 _X Text\n${schema}0 TRLR\n",
+        [(4, .LateSchema, false), (4, .ExtensionMeaning, true), (7, .ReusedUri, false)])?
+    expect_notices(mut report, "unknown terms", "${header}0 INDI\n1 RESN LOCKED, _S\n1 _S Text\n0 TRLR\n",
+        [(5, .UndocumentedTag, false), (5, .ExtensionMeaning, true)])?
+    expect_notices(mut report, "relocation",
+        "${header}1 SCHMA\n2 TAG _D https://gedcom.io/terms/v7/DATE\n0 INDI\n1 _D 1900\n0 TRLR\n", [])?
+    expect_notices(mut report, "external calendar",
+        "${header}1 SCHMA\n2 TAG _C https://example.org/calendar\n0 INDI\n1 BIRT\n2 DATE _C 100\n0 TRLR\n",
+        [(8, .ExtensionMeaning, true)])?
+    finish_gedcom_report(report, "§1.5 extension advice")
+}

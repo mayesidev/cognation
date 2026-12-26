@@ -18,6 +18,10 @@ Replace `family.ged` with the path to your file.
 blood run -- validate family.ged
 ```
 
+Use `validate --details family.ged` to also see recommendations and
+checks that need outside evidence. Neither a warning nor an unverified
+check makes a file invalid.
+
 If Cognation finds a problem, use the reported location and explanation
 to correct it, then run validation again. For example, if a family refers
 to a missing individual, check whether the reference is wrong or the

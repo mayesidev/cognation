@@ -1,0 +1,57 @@
+namespace cognation
+
+test "sections 2.2, 2.5, 2.8 and 3.2.3 distinguish discouraged forms from invalid payloads" {
+    let report = Report {}
+    let body = "0 INDI\n1 NCHI 01\n1 NAME Pat  /Jones/\n1 BIRT\n2 DATE FROM 1900\n3 TIME 12:00\n"
+    expect_notices(mut report, "integers, names and periods", "\u{FEFF}${document(body)}",
+        [(5, .LeadingZero, false), (6, .RepeatedSpace, false), (9, .PeriodTime, false)])?
+    expect_notices(mut report, "exact time", "\u{FEFF}${document("1 DATE 1 MAY 1900\n2 TIME 12:00\n")}",
+        [(5, .LocalTime, false)])?
+    let ordinary = "0 INDI\n1 NCHI 0\n1 NAME Pat /Jones/\n1 BIRT\n2 DATE 1900\n3 TIME 12:00\n"
+    expect_notices(mut report, "event local time", "\u{FEFF}${document(ordinary)}", [])?
+    finish_gedcom_report(report, "§§2–3 payload recommendations")
+}
+
+test "sections 3.2.1 and 3.2.3 flag deprecated metadata in context" {
+    let report = Report {}
+    let header = "\u{FEFF}0 HEAD\n1 SOUR App\n2 DATA Database\n1 GEDC\n2 VERS 7.0\n"
+    let record = "0 REPO\n1 NAME Archive\n1 ADDR Main\n2 ADR1 Main\n1 EXID x\n1 EMAIL a@example.org\n"
+    expect_notices(mut report, "metadata", "$header${record}0 TRLR\n",
+        [(3, .DeprecatedData, false), (4, .HeaderOrder, false), (9, .DeprecatedAddress, false),
+         (10, .MissingAuthority, false), (10, .IdentifierScope, true), (11, .Contact, true)])?
+    finish_gedcom_report(report, "§3.2 metadata")
+}
+
+test "sections 3.2.2 and 3.3.4 distinguish repeated family links and self aliases from placeholders" {
+    let report = Report {}
+    let family = "0 @F@ FAM\n1 CHIL @I@\n1 CHIL @I@\n1 CHIL @VOID@\n1 CHIL @VOID@\n"
+    let person = "0 @I@ INDI\n1 ALIA @I@\n1 FAMC @F@\n1 FAMC @F@\n1 FAMS @G@\n1 FAMS @G@\n"
+    let other = "0 @G@ FAM\n1 WIFE @I@\n"
+    expect_notices(mut report, "link roles", "\u{FEFF}${document("$family$person$other")}",
+        [(6, .RepeatedLink, false), (10, .SelfAlias, false), (12, .RepeatedLink, false), (14, .RepeatedLink, false)])?
+    finish_gedcom_report(report, "§3.2.2 family advice")
+}
+
+test "sections 3.3.4 and 3.4 recommendations depend on the enumeration context" {
+    let report = Report {}
+    let person = "0 INDI\n1 NAME Pat\n2 TYPE OTHER\n1 NO MARR\n1 RESN LOCKED, PRIVACY\n"
+    let ordinance = "1 BAPL\n2 STAT BIC\n3 DATE 1 MAY 1900\n"
+    expect_notices(mut report, "discouraged", "\u{FEFF}${document("$person$ordinance")}",
+        [(6, .MissingPhrase, false), (7, .EventContext, false), (8, .Privacy, false), (10, .OrdinanceStatus, false)])?
+    let described = "0 INDI\n1 NAME Pat\n2 TYPE OTHER\n3 PHRASE Pen name\n1 NO BIRT\n1 RESN LOCKED\n"
+    expect_notices(mut report, "recommended", "\u{FEFF}${document(described)}", [])?
+    finish_gedcom_report(report, "§§3.3–3.4 enumerations")
+}
+
+test "sections 2.9, 2.10 and 3.3.4 separate registry and image checks from recommendations" {
+    let report = Report {}
+    let note = "0 SNOTE Text\n1 MIME text/markdown\n1 LANG en\n"
+    let place = "0 INDI\n1 BIRT\n2 PLAC London, England\n3 TRAN Londres\n4 LANG fr\n"
+    let link = "1 OBJE @M@\n2 CROP\n3 TOP 1\n"
+    let media = "0 @M@ OBJE\n1 FILE a.png\n2 FORM image/png\n1 FILE media/b.png\n2 FORM image/png\n"
+    expect_notices(mut report, "external evidence", "\u{FEFF}${document("$note$place$link$media")}",
+        [(5, .ExtendedText, false), (5, .MediaRegistry, true), (6, .LanguageRegistry, true),
+         (10, .PlaceTranslation, false), (13, .MultipleFiles, false), (13, .CropDimensions, true),
+         (16, .LocalPath, false)])?
+    finish_gedcom_report(report, "§§2–3 external evidence")
+}

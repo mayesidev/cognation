@@ -59,7 +59,7 @@ priv fn check_usage(mut report: Report, args: Vec<str>, expected_status: u8)
 
 test "usage errors go to stderr" {
     let report = Report {}
-    let cases: Vec<Vec<str>> = [[], ["validate"], ["validate", "a.ged", "b.ged"], ["unknown", "a.ged"]]
+    let cases: Vec<Vec<str>> = [[], ["validate"], ["validate", "--details"], ["validate", "a.ged", "b.ged"], ["unknown", "a.ged"]]
     for args in cases { check_usage(mut report, args, 2)? }
     finish_report(report, "invalid arguments")
 }
@@ -68,4 +68,25 @@ test "help exits successfully and goes to stdout" {
     let report = Report {}
     for flag in ["-h", "--help"] { check_usage(mut report, [flag.clone()], 0)? }
     finish_report(report, "help flags")
+}
+
+test "detailed validation separates warnings and unverified rules without changing success" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        std.sys.write_text("tree.txt", document("1 LANG en\n"))?
+        assert run(["validate", "--details", "tree.txt"])? == 0
+        let output = std.sys.Stdio.Capture.stderr_text()?
+        assert output.contains("tree.txt: warning:") && output.contains(".ged")
+        assert output.contains("tree.txt:1: warning:") && output.contains("tree.txt:4: unverified:")
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("checks passed")
+    }
+}
+
+test "detailed validation still rejects mandatory violations" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        std.sys.write_text("bad.ged", document("0 INDI\n1 NAME A/\n"))?
+        assert run(["validate", "--details", "bad.ged"])? == 1
+        let error = std.sys.Stdio.Capture.stderr_text()?
+        assert error.starts_with("bad.ged:5:") && error.contains("NAME")
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
 }

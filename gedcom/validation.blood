@@ -2,9 +2,23 @@ namespace cognation
 
 /// Reports one violation in detection order.
 pub fn validate(text: str) needs { std.sys.Random } fails { Problem, std.sys.IoError } {
+    let _ = assess(text, false)?
+}
+
+/// Includes nonfatal recommendations and limits of verification for a valid document.
+pub fn inspect(text: str) -> Vec<Notice> needs { std.sys.Random } fails { Problem, std.sys.IoError } {
+    assess(text, true)?
+}
+
+priv fn assess(text: str, details: bool) -> Vec<Notice> needs { std.sys.Random } fails { Problem, std.sys.IoError } {
     let nodes = parse(text)?
     check_document(nodes)?
-    check_records(nodes)?
+    let notices = check_records(nodes, details)?
+    if details {
+        review_encoding(mut notices, text)
+        notices.sort_by_key() { entry => entry.line }
+    }
+    move notices
 }
 
 priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
@@ -27,7 +41,8 @@ priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
     }
 }
 
-priv fn check_records(nodes: Vec<Structure>) needs { std.sys.Random } fails { Problem, std.sys.IoError } {
+priv fn check_records(nodes: Vec<Structure>, details: bool) -> Vec<Notice>
+    needs { std.sys.Random } fails { Problem, std.sys.IoError } {
     let records = index_records(nodes)?
     let extensions = index_extensions(nodes)?
     let structures = check_structures(nodes, records, extensions)?
@@ -37,9 +52,11 @@ priv fn check_records(nodes: Vec<Structure>) needs { std.sys.Random } fails { Pr
     check_translations(nodes, structures)?
     check_source_cycles(nodes, structures, records)?
     check_reciprocal_family_links(nodes, records)?
+    if details { review_records(nodes, structures, extensions, records)? } else { [] }
 }
 
 priv struct Resolved {
+    parent: u64,
     kind: str,
     children: Vec<u64> = [],
 }
@@ -59,10 +76,9 @@ priv fn check_structures(nodes: Vec<Structure>, records: std.SecureMap<str, u64>
         } else if !kind.is_empty() {
             check_text_payload(node, kind, extensions)?
         }
-        if node.level > 0 {
-            structures[stack[node.level - 1].index].children.push(i)
-        }
-        structures.push(Resolved { kind: kind.clone() })
+        let parent = if node.level == 0 { i } else { stack[node.level - 1].index }
+        if parent != i { structures[parent].children.push(i) }
+        structures.push(Resolved { parent, kind: kind.clone() })
         let rules = children(kind)
         stack.push(Frame { index: i, kind: move kind, rules: move rules, seen: [] })
     }

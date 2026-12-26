@@ -21,7 +21,7 @@ priv fn outcome(scope: Scope, text: str) -> Option<Problem> fails { std.sys.IoEr
         try {
             match scope {
                 .Document => validate(text)?,
-                .Records => check_records(parse(text)?)?
+                .Records => { let _ = check_records(parse(text)?, false)? }
             }
         } catch {
             Problem { line, kind, message } => return .Some(Problem { line, kind: move kind, message: move message }),
