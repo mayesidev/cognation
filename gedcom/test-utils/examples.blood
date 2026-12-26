@@ -109,3 +109,7 @@ priv fn reviewed_header() -> str {
 priv fn document(body: str) -> str {
     "${reviewed_header()}${body}0 TRLR\n"
 }
+
+priv fn versioned_document(version: str, body: str) -> str {
+    "\u{FEFF}0 HEAD\n1 GEDC\n2 VERS $version\n${body}0 TRLR\n"
+}

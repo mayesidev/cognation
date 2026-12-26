@@ -5,7 +5,7 @@ test "validate exits successfully and names the checked file" {
         std.sys.write_text("good.ged", "\u{FEFF}0 HEAD\r1 SOUR Test\r2 VERS 1.2\r1 GEDC\r2 VERS 7.0.18\r0 TRLR\r")?
         let status = run(["validate", "good.ged"])?
         std.r#test.assert_eq(std.sys.Stdio.Capture.stderr_text()?, status, 0)
-        assert std.sys.Stdio.Capture.stdout_text()?.trim() == "good.ged: GEDCOM 7.0 structural checks passed"
+        assert std.sys.Stdio.Capture.stdout_text()?.trim() == "good.ged: GEDCOM 7.0.18 structural checks passed"
         assert std.sys.Stdio.Capture.stderr_text()?.is_empty()
     }
 }
@@ -105,5 +105,16 @@ test "validation resolves local crops relative to the GEDCOM file and respects f
         let errors = std.sys.Stdio.Capture.stderr_text()?
         assert errors.contains("tree/a.ged:6: CROP") && errors.contains("40 by 20")
         assert errors.contains("tree/b.ged:6: unverified:") && errors.contains("pixel")
+    }
+}
+
+test "plain validation qualifies success for a newer GEDCOM minor release" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let version = "7.9999.1"
+        std.sys.write_text("future.ged", versioned_document(version, "0 INDI\n1 NAME Jo\n"))?
+        assert run(["validate", "future.ged"])? == 0
+        let warning = std.sys.Stdio.Capture.stderr_text()?
+        assert warning.starts_with("future.ged:3: unverified:") && warning.contains(GEDCOM_RELEASE)
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("GEDCOM $version")
     }
 }

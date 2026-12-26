@@ -24,7 +24,7 @@ priv fn image_outcome(scope: Scope, text: str) -> Option<Problem> needs { Images
     provide { std.sys.Random.Fixed } {
         try {
             match scope {
-                .Document => validate(text)?,
+                .Document => { let _ = validate(text)? },
                 .Records => { let _ = check_records(parse(text)?, false)? }
             }
         } catch {

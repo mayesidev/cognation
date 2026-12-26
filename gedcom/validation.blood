@@ -1,24 +1,29 @@
 namespace cognation
 
-/// Reports one violation in detection order.
-pub fn validate(text: str) needs { std.sys.Random, Images } fails { Problem, std.sys.IoError } {
-    let _ = assess(text, false)?
+/// Reports the declared version and any limit on version support. Fails on the first violation.
+pub fn validate(text: str) -> Assessment needs { std.sys.Random, Images } fails { Problem, std.sys.IoError } {
+    assess(text, false)?
 }
 
 /// Includes nonfatal recommendations and limits of verification for a valid document.
-pub fn inspect(text: str) -> Vec<Notice> needs { std.sys.Random, Images } fails { Problem, std.sys.IoError } {
+pub fn inspect(text: str) -> Assessment needs { std.sys.Random, Images } fails { Problem, std.sys.IoError } {
     assess(text, true)?
 }
 
-priv fn assess(text: str, details: bool) -> Vec<Notice> needs { std.sys.Random, Images } fails { Problem, std.sys.IoError } {
+pub struct Assessment {
+    pub version: str,
+    pub notices: Vec<Notice>,
+}
+
+priv fn assess(text: str, details: bool) -> Assessment needs { std.sys.Random, Images } fails { Problem, std.sys.IoError } {
     let nodes = parse(text)?
     check_document(nodes)?
-    let notices = check_records(nodes, details)?
+    let result = check_records(nodes, details)?
     if details {
-        review_encoding(mut notices, text)
-        notices.sort_by_key() { entry => entry.line }
+        review_encoding(mut result.notices, text)
+        result.notices.sort_by_key() { entry => entry.line }
     }
-    move notices
+    move result
 }
 
 priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
@@ -41,20 +46,22 @@ priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
     }
 }
 
-priv fn check_records(nodes: Vec<Structure>, details: bool) -> Vec<Notice>
+priv fn check_records(nodes: Vec<Structure>, details: bool) -> Assessment
     needs { std.sys.Random, Images } fails { Problem, std.sys.IoError } {
+    let version = header_version(nodes)?
     let records = index_records(nodes)?
     let extensions = index_extensions(nodes)?
-    let structures = check_structures(nodes, records, extensions)?
+    let structures = check_structures(nodes, records, extensions, version)?
     check_places(nodes, structures)?
     check_uids(nodes, structures)?
     check_translations(nodes, structures)?
     check_reciprocal_family_links(nodes, records)?
     let notices: Vec<Notice> = if details { review_records(nodes, structures, extensions)? } else { [] }
+    if version.newer { notices.push(notice(version.line, .NewerVersion)) }
     if details { review_birth_order(nodes, structures, records, extensions, mut notices) }
     check_record_cycles(nodes, structures, records, extensions, details, mut notices)?
     check_crops(nodes, structures, records, details, mut notices)?
-    move notices
+    Assessment { version: move version.value, notices: move notices }
 }
 
 priv struct Resolved {
@@ -64,7 +71,7 @@ priv struct Resolved {
 }
 
 priv fn check_structures(nodes: Vec<Structure>, records: std.SecureMap<str, u64>,
-    extensions: std.SecureMap<str, str>) -> Vec<Resolved> fails { Problem } {
+    extensions: std.SecureMap<str, str>, version: DocumentVersion) -> Vec<Resolved> fails { Problem } {
     let structures = Vec.with_capacity<Resolved>(nodes.len())
     let stack: Vec<Frame> = []
     for i in 0..nodes.len() {
@@ -75,6 +82,8 @@ priv fn check_structures(nodes: Vec<Structure>, records: std.SecureMap<str, u64>
             else { accept_child(mut stack[node.level - 1], node)? }
         if node.pointer {
             check_pointer(node, kind, records, nodes)?
+        } else if kind == "GEDC-VERS" {
+            if node.line != version.line { let _ = document_version(node)? }
         } else if !kind.is_empty() {
             check_text_payload(node, kind, extensions)?
         }

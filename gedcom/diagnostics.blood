@@ -39,6 +39,7 @@ pub enum ProblemKind {
     DuplicateTranslation { first_line: u64 },
     MissingTranslationMetadata,
     EmptyStructure { tag: str },
+    MalformedVersion,
     UnsupportedVersion,
     InvalidPayload { structure: str, tag: str },
 
@@ -93,7 +94,8 @@ priv fn problem_message(kind: ProblemKind) -> str {
             "TRAN must differ in language or media type from the structure on line $first_line",
         .MissingTranslationMetadata => "note TRAN requires LANG or MIME",
         .EmptyStructure { tag } => "$tag needs a value or a child structure",
-        .UnsupportedVersion => "expected GEDCOM version 7.0 or 7.0.x",
+        .MalformedVersion => "expected a numeric GEDCOM major.minor version with an optional patch",
+        .UnsupportedVersion => "unsupported GEDCOM major version, expected ${GEDCOM_RELEASE.split(".")[0]}",
         .InvalidPayload { structure, tag } => payload_message(structure, tag),
 
         .InvalidCrop => "CROP requires a linked multimedia record with a pixel image",
