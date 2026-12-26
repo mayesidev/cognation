@@ -2,4 +2,5 @@ Package {
     name: "iana"
     entry: "iana.main"
     deps: [Dep { name: "xml", source: .Blood }]
+    toolchain: "0.0.23"
 }
