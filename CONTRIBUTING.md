@@ -41,8 +41,8 @@ Complete the [setup](README.md#getting-started). After edits, run both commands.
 
 To work offline, run the tests once with internet access and `curl`
 available. This caches verified GEDCOM declarations locally. For another
-offline checkout of the same revision, copy the `testdata` directory
-unchanged. Keep downloaded declarations out of version control.
+offline checkout of the same revision, copy `gedcom/testdata/` to the
+same location. Keep downloaded declarations out of version control.
 
 If the tests cannot verify the declarations, restore a trusted copy or
 rerun with internet access. A failure to obtain the reference data leaves

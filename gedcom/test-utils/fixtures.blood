@@ -12,7 +12,7 @@ priv fn fixture(name: str) -> str
         "substructures" => "152909ecc489bee35a3e47b5ef9b5ebdb20bde196ce4476a4e969aceafc10937",
         _ => fail FixtureError { message: "Unknown GEDCOM declaration $name" }
     }
-    let dir = "testdata/gedcom-$version"
+    let dir = "gedcom/testdata/$version"
     let url = "https://github.com/FamilySearch/GEDCOM/releases/download/v$version/$name.tsv"
     std.sys.Fs.make_dir_all(dir)?
     verified_text_asset("$dir/$name.tsv", url, expected)?
