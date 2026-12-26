@@ -1,0 +1,61 @@
+namespace cognation
+
+// Expand the implementation's shorthand into the vocabulary of payloads.tsv.
+priv fn payload_declaration(kind: str) -> str {
+    let name = payload_type(kind)
+    match name {
+        "None" => "",
+        "Text" => "http://www.w3.org/2001/XMLSchema#string",
+        "Y" => "Y|<NULL>",
+        "Language" | "nonNegativeInteger" | "anyURI" => "http://www.w3.org/2001/XMLSchema#$name",
+        "MediaType" => "http://www.w3.org/ns/dcat#mediaType",
+        _ if name.starts_with("@") => "@<record-${name[1..name.len()]}>@",
+        _ => "type-$name"
+    }
+}
+
+// A zero line is reserved for an accepted document. Validation errors are
+// observations, not test failures, until the entire group has been exercised.
+@derive(Copy)
+priv enum Scope { Document, Records }
+
+priv fn outcome(scope: Scope, text: str) -> Problem fails { std.sys.IoError } {
+    provide { std.sys.Random.Fixed } {
+        try {
+            match scope {
+                .Document => validate(text)?,
+                .Records => check_records(parse(text)?)?
+            }
+        } catch {
+            Problem { line, message } => return Problem { line, message: move message },
+            _ => ?
+        }
+    }
+    Problem { line: 0, message: "accepted" }
+}
+
+priv fn expect_records(mut report: Report, rule: str, text: str, line: u64, reason: str)
+    fails { std.sys.IoError } {
+    let result = outcome(.Records, text)?
+    let expected = if line == 0 { "accept" } else { "line $line containing '$reason'" }
+    let actual = if result.line == line && result.message.contains(reason) { expected.clone() }
+        else if result.line == 0 { "accepted\n$text" }
+        else { "line ${result.line}: ${result.message}\n$text" }
+    compare_rule(mut report, rule, expected, actual)
+}
+
+priv fn expect_syntax_error(mut report: Report, rule: str, input: str) {
+    let result = try parse(input)
+    let actual = if result.is_err() { "reject" } else { "accepted ${std.json.encode(input)}" }
+    compare_rule(mut report, rule, "reject", actual)
+}
+
+// The schema suite checks type selection. Here the type comes from chapter 2.
+priv fn check_payload(mut report: Report, datatype: str, value: str, allowed: bool) {
+    let kind = if datatype == "List#Enum" { "RESN" } else { "" }
+    let accepted = valid_payload(datatype, kind, value)
+    let label = std.json.encode(value)
+    let expected = if allowed { "accept $label" } else { "reject $label" }
+    let actual = if accepted { "accept $label" } else { "reject $label" }
+    compare_rule(mut report, datatype, expected, actual)
+}

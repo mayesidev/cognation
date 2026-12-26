@@ -1,0 +1,35 @@
+namespace cognation
+
+// Read FamilySearch's published declarations independently of the Blood tables.
+// Empty first/last columns denote roots and absent payloads respectively.
+priv fn declarations(name: str) -> Vec<Vec<str>>
+    needs { std.sys.Fs, std.sys.Process, std.r#test.Asserts } fails { FixtureError } {
+    let file = fixture(name) catch {
+        FixtureError { message } => {
+            std.r#test.fail_msg(message)
+            fail FixtureError { message }
+        },
+        std.sys.IoError { path, .. } => {
+            let message = "Unable to read or write the GEDCOM cache at $path"
+            std.r#test.fail_msg(message)
+            fail FixtureError { message }
+        }
+    }
+    let rows: Vec<Vec<str>> = []
+    for line in file.lines() {
+        rows.push(line.replace("https://gedcom.io/terms/v7/", "").split("\t"))
+    }
+    move rows
+}
+
+priv fn declared_values(entries: Vec<Vec<str>>, set_name: str) -> Vec<str> {
+    let expected: Vec<str> = []
+    for entry in entries {
+        if entry[0] == set_name {
+            // The final component is the standard spelling, e.g. enum-ADOP-HUSB.
+            let parts = entry[1].split("-")
+            expected.push(parts[parts.len() - 1].clone())
+        }
+    }
+    move expected
+}

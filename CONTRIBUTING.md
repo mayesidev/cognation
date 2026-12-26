@@ -10,6 +10,13 @@ Use Blood’s built-in guides for the version you have installed.
 
 ## Testing
 
+### Organize tests
+
+Keep test cases in `*_tests.blood` files beside the code they exercise.
+Put helpers in the test-only directory listed in [package.blood](package.blood).
+Run `blood build` after moving files to verify that the CLI builds without
+test code.
+
 ### Run the tests
 
 Complete the [setup](README.md#getting-started). After edits, run both commands.
@@ -35,7 +42,7 @@ observe the actual result. Before submitting a test, ask whether it would
 still catch the defect if Cognation omitted a rule or interpreted it
 incorrectly.
 
-Use the [GEDCOM release pinned by the tests](gedcom/testing/fixtures_tests.blood).
+Use the [GEDCOM release pinned by the tests](gedcom/testing/fixtures.blood).
 Identify the rule in the test name, a comment or the failure report so
 another contributor can verify the expectation.
 
