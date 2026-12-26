@@ -30,19 +30,16 @@ the child as optional.
   header could otherwise make a test for a broken reference pass.
 - Exercise every variation even when an earlier case fails. Report the
   affected rule once and retain enough detail to reproduce each failure.
-- If a shared problem blocks several checks, report it once and exercise
-  the affected rules in isolation where possible. A successful isolated
-  check must leave the original failure visible.
+- If a shared problem blocks several tests, report it once and exercise
+  the affected rules in isolation where possible. Keep the original
+  failure visible even if the isolated tests pass.
 
-## Run the checks
+## Check the source code and run the test suite
 
-To verify changes to Cognation’s code, follow the
-[setup instructions](README.md#getting-started), then run these commands.
+Follow the [setup instructions](README.md#getting-started), then run both commands.
 
-```sh
-blood check
-blood test
-```
+1. `blood check` checks Cognation’s source code for compiler errors.
+2. `blood test` runs Cognation’s automated tests to verify its behavior.
 
 To work offline, run the tests once with internet access and `curl`
 available. This caches verified GEDCOM declarations locally. For another
