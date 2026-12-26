@@ -29,6 +29,7 @@ priv fn image_outcome(scope: Scope, text: str) -> Option<Problem> needs { Images
             }
         } catch {
             Problem { line, kind, message } => return .Some(Problem { line, kind: move kind, message: move message }),
+            Violations { problems } => return .Some(problems[0].clone()),
             _ => ?
         }
     }

@@ -29,8 +29,10 @@ priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Ran
             if details { inspect(text)? } else { validate(text)? }
         }
     } catch {
-        Problem { line, message, .. } => {
-            std.sys.Stdio.eprintln("$path:$line: $message")
+        Violations { problems } => {
+            for error in problems {
+                std.sys.Stdio.eprintln("$path:${error.line}: ${error.message}")
+            }
             return 1
         },
         _ => ?

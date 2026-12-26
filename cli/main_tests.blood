@@ -118,3 +118,21 @@ test "plain validation qualifies success for a newer GEDCOM minor release" {
         assert std.sys.Stdio.Capture.stdout_text()?.contains("GEDCOM $version")
     }
 }
+
+test "validate reports independent errors in physical line order without cascading through invalid parents" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let records = "0 INDI\n1 NAME A/\n1 BIRT\n2 DATE 31 FEB 1900\n1 EVEN Event\n2 DATE invalid\n"
+        let more = "1 BAD\n2 SOUR @UNKNOWN@\n1 NOTE Line\n2 CONT Text\n0 FAM\n1 CHIL @MISSING@\n"
+        std.sys.write_text("bad.ged", document("$records$more"))?
+        assert run(["validate", "--details", "bad.ged"])? == 1
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+        let errors = std.sys.Stdio.Capture.stderr_text()?.lines()
+        assert errors.len() == 6
+        assert errors[0].starts_with("bad.ged:5:") && errors[0].contains("NAME")
+        assert errors[1].starts_with("bad.ged:7:") && errors[1].contains("DATE")
+        assert errors[2].starts_with("bad.ged:8:") && errors[2].contains("requires TYPE")
+        assert errors[3].starts_with("bad.ged:9:") && errors[3].contains("DATE")
+        assert errors[4].starts_with("bad.ged:10:") && errors[4].contains("BAD")
+        assert errors[5].starts_with("bad.ged:15:") && errors[5].contains("unresolved pointer @MISSING@")
+    }
+}
