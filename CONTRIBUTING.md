@@ -21,9 +21,14 @@ succeed without any test code.
 
 ### Run the tests
 
-After [setup](README.md#getting-started), run `blood check` and `blood test`
-in each affected package’s directory. If dependencies are missing, run
-`blood pkg fetch` there first.
+After [setup](README.md#getting-started), run `blood check`, `blood lint`
+and `blood test` in each affected package’s directory. If dependencies
+are missing, run `blood pkg fetch` there first.
+
+The [pull request checks](.github/workflows/pull-request.yml) run these
+commands in the repository root, `tools/drift` and `tools/iana`. To reproduce
+the release build, run `blood build --release` from the root. Blood excludes
+the test batch defined in [package.blood](package.blood).
 
 ### Work offline
 
