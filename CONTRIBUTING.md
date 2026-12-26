@@ -1,5 +1,13 @@
 # Contributing to Cognation
 
+## Development
+
+Use Blood’s built-in guides for the version you have installed.
+
+- `blood guide` introduces the language and its core rules.
+- `blood guide std` shows function signatures for common standard library APIs.
+- `blood guide list` lists all available topics.
+
 ## Testing
 
 ### Run the tests
