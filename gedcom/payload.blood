@@ -1,6 +1,7 @@
 namespace cognation
 
-priv fn valid_enum(kind: str, value: str) -> bool {
+priv fn valid_enum(kind: str, value: str, newer: bool) -> bool {
+    if newer { return valid_tag(value) || digits(value) }
     is_extension(value) || contains_token(choices(kind), value)
 }
 
@@ -30,7 +31,7 @@ priv fn coordinate(value: str, latitude: bool) -> bool {
     true
 }
 
-priv fn check_text_payload(node: Structure, kind: str, extensions: std.SecureMap<str, str>) fails { Problem } {
+priv fn check_text_payload(node: Structure, kind: str, extensions: std.SecureMap<str, str>, newer: bool) fails { Problem } {
     let datatype = payload_type(kind)
     if datatype.starts_with("@") {
         fail problem(node.line, .RequiredPointer {
@@ -38,9 +39,9 @@ priv fn check_text_payload(node: Structure, kind: str, extensions: std.SecureMap
         })
     }
     let valid = match datatype {
-        "Date" | "Date#period" => valid_date(node.value, datatype == "Date#period", extensions),
-        "Date#exact" => calendar_date(node.value, true, extensions),
-        _ => valid_payload(datatype, kind, node.value)
+        "Date" | "Date#period" => valid_date(node.value, datatype == "Date#period", extensions, newer),
+        "Date#exact" => calendar_date(node.value, extensions, .Exact),
+        _ => valid_payload(datatype, kind, node.value, newer)
     }
     if valid && (datatype == "Enum" || datatype == "List#Enum") && node.value.contains("_") {
         for item in node.value.split(",") {
@@ -64,18 +65,18 @@ priv fn valid_text_list(value: str) -> bool {
     (start == 0 || value.byte(start) == ',') && (end == value.len() || value.byte(end - 1) == ',')
 }
 
-priv fn valid_payload(expected: str, kind: str, value: str) -> bool {
+priv fn valid_payload(expected: str, kind: str, value: str, newer: bool) -> bool {
     match expected {
         "None" => value.is_empty(),
         "Y" => value.is_empty() || value == "Y",
         "nonNegativeInteger" => digits(value),
-        "Enum" => valid_enum(kind, value),
+        "Enum" => valid_enum(kind, value, newer),
         "List#Enum" => {
             if value.starts_with(" ") || value.ends_with(" ") || value.contains("\t") || value.contains("\n") {
                 return false
             }
             for item in value.split(",") {
-                if !valid_enum(kind, item.trim()) { return false }
+                if !valid_enum(kind, item.trim(), newer) { return false }
             }
             true
         },

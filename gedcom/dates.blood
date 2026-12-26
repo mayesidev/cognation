@@ -1,7 +1,10 @@
 namespace cognation
 
-priv fn calendar_date(s: str, exact: bool, extensions: std.SecureMap<str, str>) -> bool {
-    parse_calendar_date(s, exact, extensions) is .Some(_)
+@derive(Copy)
+priv enum DateMode { Exact, Reviewed, Newer }
+
+priv fn calendar_date(s: str, extensions: std.SecureMap<str, str>, mode: DateMode) -> bool {
+    parse_calendar_date(s, extensions, mode) is .Some(_)
 }
 
 priv struct CalendarDate {
@@ -12,15 +15,22 @@ priv struct CalendarDate {
     day: u64 = 0,
 }
 
-priv fn parse_calendar_date(s: str, exact: bool, extensions: std.SecureMap<str, str>) -> Option<CalendarDate> {
+priv fn possible_calendar_term(tag: str) -> bool {
+    valid_tag(tag) && !contains_token("FROM TO BET AND AFT BEF ABT CAL EST", tag)
+}
+
+priv fn parse_calendar_date(s: str, extensions: std.SecureMap<str, str>, mode: DateMode) -> Option<CalendarDate> {
     if s.is_empty() || s.contains("  ") || s.starts_with(" ") || s.ends_with(" ") { return .None }
+    let exact = mode is .Exact
     let parts = s.split(" ")
     let start: u64 = 0
     let end = parts.len()
     let calendar = "GREGORIAN"
     let first = parts[0]
     let custom = is_extension(first) && !extensions.contains("month:GREGORIAN:$first")
-    if !exact && (standard_calendar(first) || custom) {
+    let unfamiliar = mode is .Newer && !is_extension(first) && !standard_calendar(first) &&
+        first != "BCE" && possible_calendar_term(first) && month_number("GREGORIAN", first) == 0
+    if !exact && (standard_calendar(first) || custom || unfamiliar) {
         if custom && known_term(extensions, first) && !extensions.contains("cal:$first") { return .None }
         calendar = extensions.get("cal:$first") ?? first.clone()
         start += 1
@@ -28,12 +38,12 @@ priv fn parse_calendar_date(s: str, exact: bool, extensions: std.SecureMap<str, 
     let bce = parts[end - 1] == "BCE"
     if !exact && (bce || is_extension(parts[end - 1])) {
         if !bce && known_term(extensions, parts[end - 1]) { return .None }
-        if !is_extension(calendar) && (!bce || calendar == "HEBREW" || calendar == "FRENCH_R") { return .None }
+        if standard_calendar(calendar) && (!bce || calendar == "HEBREW" || calendar == "FRENCH_R") { return .None }
         end -= 1
     }
     if end <= start || end - start > 3 || (exact && end - start != 3) { return .None }
     let year = parts[end - 1]
-    if !digits(year) || (!is_extension(calendar) && (std.num.parse_u64(year) ?? 1) == 0) { return .None }
+    if !digits(year) || (standard_calendar(calendar) && (std.num.parse_u64(year) ?? 1) == 0) { return .None }
     let significant: u64 = 0
     while significant + 1 < year.len() && year.byte(significant) == '0' { significant += 1 }
     let date = CalendarDate { calendar: calendar.clone(), year: year[significant..year.len()].clone(), bce }
@@ -45,7 +55,8 @@ priv fn parse_calendar_date(s: str, exact: bool, extensions: std.SecureMap<str, 
         if !digits(parts[start]) { return .None }
         date.day = std.num.parse_u64(parts[start]) ?? std.u64.MAX
     }
-    if is_extension(calendar) {
+    if !standard_calendar(calendar) {
+        if !possible_calendar_term(month) { return .None }
         if known_term(extensions, month) && !extensions.contains("month:$month") { return .None }
         return .Some(move date)
     }
@@ -57,23 +68,24 @@ priv fn parse_calendar_date(s: str, exact: bool, extensions: std.SecureMap<str, 
     .Some(move date)
 }
 
-priv fn valid_date(s: str, period_only: bool, extensions: std.SecureMap<str, str>) -> bool {
+priv fn valid_date(s: str, period_only: bool, extensions: std.SecureMap<str, str>, newer: bool) -> bool {
+    let mode: DateMode = if newer { .Newer } else { .Reviewed }
     if s.is_empty() { return true }
-    if s.starts_with("TO ") { return calendar_date(s[3..s.len()], false, extensions) }
+    if s.starts_with("TO ") { return calendar_date(s[3..s.len()], extensions, mode) }
     if s.starts_with("FROM ") {
         let pair = s[5..s.len()].clone().split(" TO ")
-        return pair.len() <= 2 && calendar_date(pair[0], false, extensions) &&
-            (pair.len() == 1 || calendar_date(pair[1], false, extensions))
+        return pair.len() <= 2 && calendar_date(pair[0], extensions, mode) &&
+            (pair.len() == 1 || calendar_date(pair[1], extensions, mode))
     }
     if period_only { return false }
     if s.starts_with("BET ") {
         let pair = s[4..s.len()].clone().split(" AND ")
-        return pair.len() == 2 && calendar_date(pair[0], false, extensions) && calendar_date(pair[1], false, extensions)
+        return pair.len() == 2 && calendar_date(pair[0], extensions, mode) && calendar_date(pair[1], extensions, mode)
     }
     if s.len() >= 4 && s.byte(3) == ' ' && contains_token("ABT AFT BEF CAL EST", s[0..3]) {
-        return calendar_date(s[4..s.len()], false, extensions)
+        return calendar_date(s[4..s.len()], extensions, mode)
     }
-    calendar_date(s, false, extensions)
+    calendar_date(s, extensions, mode)
 }
 
 priv fn valid_time(s: str) -> bool {

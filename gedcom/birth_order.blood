@@ -11,7 +11,7 @@ priv fn birth_date(nodes: Vec<Structure>, structures: Vec<Resolved>, person: u64
     let .Some(event) = birth else { return .None }
     for child in structures[event].children {
         if structures[child].kind != "DATE" { continue }
-        let .Some(date) = parse_calendar_date(nodes[child].value, false, extensions) else { return .None }
+        let .Some(date) = parse_calendar_date(nodes[child].value, extensions, .Reviewed) else { return .None }
         if !standard_calendar(date.calendar) { return .None }
         return .Some(move date)
     }
