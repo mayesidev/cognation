@@ -19,7 +19,7 @@ jobs:
         shell: bash
         run: |
           manifest="$PWD/gedcom/test-utils/release.sha256"
-          version=$(sed -n '1s/^# //p' "$manifest")
+          version=$(sed -n 's/^priv const GEDCOM_RELEASE: str = "\([^"]*\)"/\1/p' gedcom/release.blood)
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           cd "$RUNNER_TEMP"
           fetch() {
