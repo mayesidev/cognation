@@ -25,10 +25,9 @@ priv fn image_outcome(scope: Scope, text: str) -> Option<Problem> needs { Images
         try {
             match scope {
                 .Document => { let _ = validate(text)? },
-                .Records => { let _ = check_records(parse(text)?, false)? }
+                .Records => { let _ = check_records(parse(text), false)? }
             }
         } catch {
-            Problem { line, kind, message } => return .Some(Problem { line, kind: move kind, message: move message }),
             Violations { problems } => return .Some(problems[0].clone()),
             _ => ?
         }
@@ -61,8 +60,8 @@ priv fn compare_problem(mut report: Report, rule: str, text: str, result: Option
 }
 
 priv fn expect_syntax_error(mut report: Report, rule: str, input: str, line: u64, expected: ProblemKind) {
-    let result = try parse(input)
-    compare_problem(mut report, rule, input, result.err(), line, expected)
+    let result = parse(input)
+    compare_problem(mut report, rule, input, result.problems.get_cloned(0), line, expected)
 }
 
 priv fn finish_gedcom_report(report: Report, section: str) needs { std.r#test.Asserts } {

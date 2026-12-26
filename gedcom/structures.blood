@@ -28,7 +28,7 @@ priv fn check_structures(nodes: Vec<Structure>, records: Records,
                 }
             }
         }
-        let invalid = blocked
+        let invalid = blocked || node.incomplete
         let target: Option<u64> = .None
         if !blocked {
             let checked = try check_value(node, kind, nodes, records, extensions, version)
@@ -70,7 +70,7 @@ priv fn close_frames(mut stack: Vec<Frame>, mut structures: Vec<Resolved>, nodes
     while stack.len() > level {
         let top = stack.len() - 1
         let index = stack[top].index
-        if !stack[top].blocked {
+        if !stack[top].blocked && !nodes[index].incomplete {
             let before = problems.len()
             finish_structure(stack[top], nodes[index], next_index > index + 1, mut problems)
             if problems.len() > before { structures[index].invalid = true }

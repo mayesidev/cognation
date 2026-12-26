@@ -1,7 +1,9 @@
 namespace cognation
 
 test "preserve text, BOM, escapes, empty continuations and physical line numbers" {
-    let nodes = parse("\u{FEFF}0 @1_@ INDI\r1 NOTE  Éva\t \r\n2 CONT\n2 CONT @@I@\n1 FAMC @F@\n")?
+    let parsed = parse("\u{FEFF}0 @1_@ INDI\r1 NOTE  Éva\t \r\n2 CONT\n2 CONT @@I@\n1 FAMC @F@\n")
+    assert parsed.problems.is_empty()
+    let nodes = parsed.nodes
     assert nodes.len() == 3
     assert nodes[0].xref == "@1_@"
     assert nodes[1].value == " Éva\t \n\n@I@"
@@ -12,7 +14,9 @@ test "preserve text, BOM, escapes, empty continuations and physical line numbers
 }
 
 test "literal at signs and pointers are distinct" {
-    let nodes = parse("0 _A @@I@\n0 _B @I@\n0 _C a@b\n")?
+    let parsed = parse("0 _A @@I@\n0 _B @I@\n0 _C a@b\n")
+    assert parsed.problems.is_empty()
+    let nodes = parsed.nodes
     assert nodes[0].value == "@I@" && nodes[1].value == "@I@"
     assert !nodes[0].pointer && nodes[1].pointer
     assert nodes[2].value == "a@b"
@@ -60,4 +64,22 @@ test "sections 1.2 and 1.3 reject skipped parents and misplaced continuations" {
         expect_syntax_error(mut report, "CONT", "0 INDI\n$lines\n", 3, .InvalidContinuation)
     }
     finish_gedcom_report(report, "§§1.2–1.3 hierarchy")
+}
+
+test "section 1.3 resumes at siblings without attaching a damaged branch to the previous structure" {
+    let records = "0 INDI\r1 NAME Valid\r\n1 birth\n2 DATE 1900\n1 SEX invalid\n"
+    let family = "0 FAM\n1 HUSB @bad\n2 NOTE Discarded\n0 INDI\n1 NAME A/\n"
+    let errors = violations(document("$records$family"))?
+    assert errors.len() == 4
+    assert errors[0].line == 6 && errors[0].kind is .InvalidTag
+    assert errors[1].line == 8 && errors[1].kind is .InvalidPayload { tag: "SEX", .. }
+    assert errors[2].line == 10 && errors[2].kind is .InvalidPointer { tag: "HUSB" }
+    assert errors[3].line == 13 && errors[3].kind is .InvalidPayload { tag: "NAME", .. }
+}
+
+test "a damaged record cannot establish that its incoming references are dangling" {
+    let errors = violations(document("0 FAM\n1 CHIL @I@\n0 @I@ individual\n1 NAME Ann\n0 INDI\n1 BIRT N\n"))?
+    assert errors.len() == 2
+    assert errors[0].line == 6 && errors[0].kind is .InvalidTag
+    assert errors[1].line == 9 && errors[1].kind is .InvalidPayload { tag: "BIRT", .. }
 }
