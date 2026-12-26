@@ -49,3 +49,17 @@ test "section 3.1 standard pointers require the declared record type even for ex
         .WrongTarget { tag: "FAMC", target: "_LOC", expected: "FAM" })?
     finish_gedcom_report(report, "§3.1 pointer targets")
 }
+
+test "section 3.3.4 a UID identifies only one structure" {
+    let report = Report {}
+    let person = "0 INDI\n1 UID Local Id\n"
+    expect_record_error(mut report, "different records", "${person}0 SOUR\n1 UID Local Id\n", 4,
+        .DuplicateUid { first_line: 2 })?
+    expect_record_error(mut report, "different events", "0 INDI\n1 BIRT\n2 UID A\n1 DEAT\n2 UID A\n", 5,
+        .DuplicateUid { first_line: 3 })?
+    expect_record_error(mut report, "nested before owner", "0 INDI\n1 BIRT\n2 UID A\n1 UID A\n", 4,
+        .DuplicateUid { first_line: 3 })?
+    expect_valid_records(mut report, "preserve case and whitespace",
+        "${person}0 INDI\n1 UID local Id\n1 UID Local Id \n1 _CUSTOM\n2 UID Local Id\n")?
+    finish_gedcom_report(report, "§3.3.4 UID")
+}

@@ -7,6 +7,9 @@ test "section 3.2.2 rejects cycles between sources and shared notes or media" {
         .SourceCycle { record_line: 1 })?
     expect_record_error(mut report, "multimedia", "${media}1 SOUR @S@\n0 @S@ SOUR\n1 OBJE @M@\n", 6,
         .SourceCycle { record_line: 1 })?
+    expect_record_error(mut report, "nested citation",
+        "0 @S@ SOUR\n1 REPO @VOID@\n2 SNOTE @N@\n0 @N@ SNOTE Note\n1 SOUR @S@\n", 5,
+        .SourceCycle { record_line: 1 })?
     let chain = "0 @A@ SOUR\n1 SNOTE @N@\n0 @N@ SNOTE Note\n1 SOUR @B@\n0 @B@ SOUR\n1 OBJE @M@\n"
     expect_record_error(mut report, "indirect cycle", "$chain${media}1 SOUR @A@\n", 10,
         .SourceCycle { record_line: 1 })?

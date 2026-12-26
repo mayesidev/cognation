@@ -41,6 +41,8 @@ pub enum ProblemKind {
     UnsupportedVersion,
     InvalidPayload { structure: str, tag: str },
 
+    InvalidCrop,
+    DuplicateUid { first_line: u64 },
     SourceCycle { record_line: u64 },
     DuplicateIdentifier { id: str, first_line: u64 },
     UnexpectedPointer { tag: str },
@@ -91,6 +93,8 @@ priv fn problem_message(kind: ProblemKind) -> str {
         .UnsupportedVersion => "expected GEDCOM version 7.0 or 7.0.x",
         .InvalidPayload { structure, tag } => payload_message(structure, tag),
 
+        .InvalidCrop => "CROP requires a linked multimedia record with a pixel image",
+        .DuplicateUid { first_line } => "UID already identifies another structure on line $first_line",
         .SourceCycle { record_line } => "source reference cycle returns to the record on line $record_line",
         .DuplicateIdentifier { id, first_line } => "duplicate $id, first defined on line $first_line",
         .UnexpectedPointer { tag } => "$tag cannot contain a pointer",
