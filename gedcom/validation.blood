@@ -76,6 +76,7 @@ priv fn check_records(move parsed: Parsed, details: bool, files: Option<view Pac
     let structures = check_structures(nodes, records, extensions, version, mut problems)
     check_places(nodes, structures, mut problems)
     check_uids(nodes, structures, mut problems)?
+    check_html_payloads(nodes, structures, mut problems)
     check_translations(nodes, structures, mut problems)?
     check_reciprocal_family_links(nodes, structures, records, mut problems)
     let notices: Vec<Notice> = []

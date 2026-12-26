@@ -21,9 +21,35 @@ priv fn html_reference_end(text: str, start: u64) -> u64 {
     if i < text.len() && text.byte(i) == ';' { i + 1 } else { start }
 }
 
+priv fn uses_html(nodes: Vec<Structure>, structures: Vec<Resolved>, index: u64, inherited: bool) -> bool {
+    for child in structures[index].children {
+        if structures[child].kind != "MIME" { continue }
+        if structures[child].invalid { return false }
+        let media = media_type_key(nodes[child].value)
+        return media == "text/html" || media.starts_with("text/html;")
+    }
+    inherited
+}
+
+priv fn check_html_payloads(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>) {
+    for i in 0..structures.len() {
+        if structures[i].children.is_empty() { continue }
+        match structures[i].kind {
+            "NOTE" | "record-SNOTE" | "TEXT" => (),
+            _ => continue
+        }
+        let html = uses_html(nodes, structures, i, false)
+        if html { check_html_export(nodes[i], mut problems) }
+        for child in structures[i].children {
+            if structures[child].kind == "NOTE-TRAN" && uses_html(nodes, structures, child, html) {
+                check_html_export(nodes[child], mut problems)
+            }
+        }
+    }
+}
+
 // §3.3.4 MIME limits interchange even when a viewer can decode more references.
-priv fn check_html_export(node: Structure, media: str, mut problems: Vec<Problem>) {
-    if media != "text/html" && !media.starts_with("text/html;") { return }
+priv fn check_html_export(node: Structure, mut problems: Vec<Problem>) {
     let text = node.value
     let line = node.line
     let comment = false

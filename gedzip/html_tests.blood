@@ -1,23 +1,70 @@
 namespace cognation
 
-test "GEDZIP and standalone shared notes use only core XML entities in HTML exports" {
-    let report = Report {}
-    let cases = [
-        ("&amp;", ""), ("&lt;", ""), ("&gt;", ""), ("©", ""), ("\u{A0}", ""),
-        ("&copy;", "©"), ("&nbsp;", "U+00A0")
-    ]
-    for (value, replacement) in cases {
-        let text = versioned_document("7.0", "0 @R@ SNOTE A $value B\n1 MIME text/html\n")
+priv fn html_results(text: str, format: str) -> str
+    fails { zip.Error, std.sys.IoError, GedzipError, std.Malformed } {
+    let errors: Vec<Problem> = if format == "GEDCOM" { violations(text)? } else {
         let archive = zip.Archive.new()
         archive.put("gedcom.ged", text, .Deflated)?
-        let standalone = match outcome(.Document, text)? {
-            .None => "7.0",
-            .Some(error) => "${error.line}: ${error.message}"
+        provide { std.sys.Random.Fixed } {
+            try {
+                let _ = validate_gedzip(archive.to_bytes(), false)?
+                []
+            } catch {
+                Violations { problems } => move problems,
+                _ => ?
+            }
         }
-        let expected = if replacement.is_empty() { "7.0" }
-            else { "4: replace $value with $replacement in exported HTML" }
-        compare_rule(mut report, "GEDCOM $value", expected, standalone)
-        compare_rule(mut report, "GEDZIP $value", expected, archive_result(archive.to_bytes())?)
+    }
+    if errors.is_empty() { return "accepted" }
+    let actual: Vec<str> = []
+    for error in errors { actual.push("${error.line}: ${error.message}") }
+    std.text.join(actual, ", ")
+}
+
+test "shared HTML notes permit core XML entities and literal Unicode" {
+    let report = Report {}
+    for value in ["&amp;", "&lt;", "&gt;", "©", "\u{A0}"] {
+        let text = versioned_document("7.0", "0 @R@ SNOTE A $value B\n1 MIME text/html\n")
+        for format in ["GEDCOM", "GEDZIP"] {
+            let result = html_results(text, format)?
+            let label = "$format ${std.json.encode(value)}"
+            compare_rule(mut report, "core entities and Unicode", "$label: accepted", "$label: $result")
+        }
     }
     finish_gedcom_report(report, "§3.3.4 MIME export and §4 embedded dataset")
+}
+
+test "shared HTML notes identify the entity and suggest its Unicode replacement" {
+    let report = Report {}
+    for (value, replacement) in [("&copy;", "©"), ("&nbsp;", "U+00A0")] {
+        let text = versioned_document("7.0", "0 @R@ SNOTE A $value B\n1 MIME text/html\n")
+        for format in ["GEDCOM", "GEDZIP"] {
+            let result = html_results(text, format)?
+            compare_rule(mut report, "replacement advice", "$format 4: replace $value with $replacement in exported HTML",
+                "$format $result")
+        }
+    }
+    finish_gedcom_report(report, "§3.3.4 MIME export and §4 embedded dataset")
+}
+
+test "an invalid language does not hide independent HTML violations" {
+    let report = Report {}
+    let cases: Vec<(str, u64, u64)> = [
+        ("0 @R@ SNOTE &copy;\n1 MIME text/html\n1 LANG bad!\n", 4, 6),
+        ("0 @R@ SNOTE Text\n1 LANG bad!\n1 MIME text/html\n1 TRAN &copy;\n2 LANG fr\n", 7, 5),
+        ("0 @R@ SNOTE Text\n1 MIME text/html\n1 TRAN &copy;\n2 LANG bad!\n", 6, 7),
+        ("0 @R@ SNOTE Text\n1 TRAN &copy;\n2 LANG bad!\n2 MIME text/html\n", 5, 6)
+    ]
+    for (body, html_line, lang_line) in cases {
+        let text = document(body)
+        for format in ["GEDCOM", "GEDZIP"] {
+            let result = html_results(text, format)?
+            let label = "$format ${std.json.encode(body)}"
+            let html = "$html_line: ${problem_message(.HtmlEntity { entity: "&copy;" })}"
+            let lang = "$lang_line: ${problem_message(.InvalidPayload { structure: "LANG", tag: "LANG" })}"
+            let expected = if html_line < lang_line { "$html, $lang" } else { "$lang, $html" }
+            compare_rule(mut report, "independent violations", "$label: $expected", "$label: $result")
+        }
+    }
+    finish_gedcom_report(report, "§3.3.4 MIME, LANG and NOTE-TRAN")
 }
