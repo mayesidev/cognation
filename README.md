@@ -2,46 +2,28 @@
 
 ## Validate a GEDCOM file
 
-With [Blood](https://blood-lang.org/) 0.0.22 installed, run the following from the repository root.
+Use Cognation to find problems in a family tree before sharing it or
+importing it into another application. Validation leaves your file unchanged.
+
+Install the [Blood](https://blood-lang.org/) toolchain specified in
+[package.blood](package.blood). Run this command from the repository root,
+replacing `family.ged` with the path to your file.
 
 ```sh
 blood run -- validate family.ged
 ```
 
-For repeated use, run `blood build` and then `./cognation validate family.ged`.
-The validator reads the file without changing it. It stops at the first problem
-it detects and writes the filename, line number and explanation to standard
-error. Invalid UTF-8 is reported by byte offset.
+If Cognation finds a problem, use the reported location and explanation
+to correct it, then run validation again. For example, if a family refers
+to a missing individual, check whether the reference is wrong or the
+individual was left out of the export.
 
-```text
-family.ged:12: unresolved pointer @I5@
-```
+A successful result means your file passed Cognation’s
+[GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
+checks. It cannot guarantee full conformance or the historical accuracy
+of the family tree.
 
-| Exit code | Meaning |
-| --- | --- |
-| 0 | All implemented checks passed |
-| 1 | Invalid data |
-| 2 | Incorrect usage or an I/O failure |
+## Contributing
 
-## Current coverage
-
-Cognation targets [FamilySearch GEDCOM 7.0](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
-and accepts version declarations of `7.0` or `7.0.x`. It checks line syntax,
-nesting, the header and trailer, standard tag placement and cardinality,
-record pointers and required links back from individuals to families. It also
-checks common values including names, enumerations, dates, ages and coordinates.
-
-Passing these checks does not establish full conformance. Extension meanings,
-calendar-specific edge cases, language and media types, URI and file path
-rules, and some cross-record constraints still need work. GEDZIP archives
-and website generation are not yet supported.
-
-## Tests
-
-Run `blood test` from the repository root. The first run needs `curl` and
-internet access to download five declarations from the [GEDCOM v7.0.18 release](https://github.com/FamilySearch/GEDCOM/releases/tag/v7.0.18).
-The tests verify each file’s SHA-256 digest and [cache the files locally](testdata/gedcom-7.0.18/README.md)
-for offline use. Building and running the validator requires no downloads.
-
-See the [contributor guide](CONTRIBUTING.md) for how to write tests against
-the GEDCOM specification.
+See the [contributor guide](CONTRIBUTING.md) to run the checks and write
+tests against the GEDCOM specification.
