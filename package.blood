@@ -8,7 +8,7 @@ Package {
         Batch {
             name: "tests"
             marks: [.Test, .Leaf]
-            include: ["gedcom/test-utils", "*_tests.blood"]
+            include: ["test-utils", "gedcom/test-utils", "*_tests.blood"]
         }
         Batch { name: "app", include: ["*.blood"] }
     ]

@@ -2,19 +2,19 @@ namespace cognation
 
 test "a verified cache entry works without a download" {
     provide { std.sys.MemFs, std.sys.Process.Test } {
-        std.sys.write_text("asset.tsv", "abc")?
+        std.sys.write_text("asset.txt", "abc")?
         let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        assert verified_asset("asset.tsv", "https://example.invalid/asset.tsv", digest)? == "abc"
+        assert verified_text_asset("asset.txt", "https://example.invalid/asset.txt", digest)? == "abc"
     }
 }
 
 test "a corrupt cache entry and a bad download are both rejected" {
     provide { std.sys.MemFs, std.sys.Process.Test } {
         // The test process returns a successful exit with empty stdout.
-        let path = "testdata/gedcom-7.0.18/payloads.tsv"
-        std.sys.Fs.make_dir_all("testdata/gedcom-7.0.18")?
+        let path = "asset.txt"
         std.sys.write_text(path, "damaged")?
-        let result = fixture("payloads") catch {
+        let digest = std.enc.hex_str(std.crypto.sha256("expected content"))
+        let result = verified_text_asset(path, "https://example.invalid/asset.txt", digest) catch {
             FixtureError { message } => message,
             _ => ?
         }
