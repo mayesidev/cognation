@@ -1,0 +1,38 @@
+name: GEDCOM specification drift
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare the published specification and release declarations
+        shell: bash
+        run: |
+          manifest="$PWD/gedcom/test-utils/release.sha256"
+          version=$(sed -n '1s/^# //p' "$manifest")
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          cd "$RUNNER_TEMP"
+          fetch() {
+            curl --fail --silent --show-error --location --retry 2 --proto '=https' --max-time 30 "$1"
+          }
+          latest=$(fetch https://api.github.com/repos/FamilySearch/GEDCOM/releases/latest | jq -er '.tag_name')
+          if [[ $latest != "v$version" ]]; then
+            echo "::error::GEDCOM $latest is available. Review changes since v$version."
+            exit 1
+          fi
+          fetch https://gedcom.io/specifications/FamilySearchGEDCOMv7.html > FamilySearchGEDCOMv7.html
+          while read -r digest asset; do
+            [[ $asset == *.tsv ]] || continue
+            fetch "https://github.com/FamilySearch/GEDCOM/releases/download/v$version/$asset" > "$asset"
+          done < "$manifest"
+          sha256sum --check --strict "$manifest"

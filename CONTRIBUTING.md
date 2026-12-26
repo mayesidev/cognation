@@ -43,7 +43,7 @@ the affected rules untested.
 through the entry point responsible for enforcing it. A helper can
 apply a rule correctly even when the validator never calls it.
 
-Use the [GEDCOM release pinned by the tests](gedcom/test-utils/fixtures.blood).
+Use the [GEDCOM release pinned by the tests](gedcom/test-utils/release.sha256).
 Identify the rule in the test name, a comment or the failure report so
 another contributor can verify the expectation.
 

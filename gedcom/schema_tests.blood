@@ -1,6 +1,6 @@
 namespace cognation
 
-test "7.0.18 payload declarations match every standard structure" {
+test "payload declarations match every standard structure" {
     let rows = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("payloads")? }
     assert rows.len() == 180
     let report = Report {}
@@ -9,10 +9,10 @@ test "7.0.18 payload declarations match every standard structure" {
         if row[0] == "CONT" { continue }
         compare_rule(mut report, row[0], row[1], actual_payload_declaration(row[0]))
     }
-    finish_gedcom_report(report, "7.0.18 §3.2 payload types")
+    finish_gedcom_report(report, "§3.2 payload types")
 }
 
-test "7.0.18 resolve declared structure types and detect extra children" {
+test "resolve declared structure types and detect extra children" {
     let rows = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("substructures")? }
     assert rows.len() == 1389
     let report = Report {}
@@ -44,5 +44,5 @@ test "7.0.18 resolve declared structure types and detect extra children" {
             }
         }
     }
-    finish_gedcom_report(report, "7.0.18 §3.2 parent and tag mappings")
+    finish_gedcom_report(report, "§3.2 parent and tag mappings")
 }
