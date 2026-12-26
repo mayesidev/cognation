@@ -10,24 +10,68 @@ priv fn possible_image(nodes: Vec<Structure>, structures: Vec<Resolved>, file: u
     false
 }
 
-priv fn check_crops(nodes: Vec<Structure>, structures: Vec<Resolved>, records: std.SecureMap<str, u64>)
-    fails { Problem } {
-    let images = Vec.filled<bool>(nodes.len(), false)
-    for i in 0..structures.len() {
-        if structures[i].kind != "record-OBJE" { continue }
-        for file in structures[i].children {
-            if structures[file].kind == "FILE" && possible_image(nodes, structures, file) {
-                images[i] = true
-                break
-            }
+@derive(Copy)
+priv struct CropTarget {
+    files: u64 = 0,
+    dimensions: Option<Pixels> = .None,
+}
+
+priv fn crop_target(nodes: Vec<Structure>, structures: Vec<Resolved>, record: u64, line: u64) -> CropTarget
+    needs { Images } fails { Problem } {
+    let target = CropTarget {}
+    let selected = false
+    if structures[record].kind != "record-OBJE" { fail problem(line, .InvalidCrop) }
+    for file in structures[record].children {
+        if structures[file].kind != "FILE" { continue }
+        target.files += 1
+        if selected || !possible_image(nodes, structures, file) { continue }
+        // An unreadable candidate could be the first pixel image. A later file cannot establish its bounds.
+        selected = true
+        target.dimensions = Images.dimensions(nodes[file].value)
+    }
+    if !selected { fail problem(line, .InvalidCrop) }
+    target
+}
+
+priv fn check_bounds(nodes: Vec<Structure>, structures: Vec<Resolved>, crop: u64, size: Pixels) fails { Problem } {
+    let left: u64 = 0
+    let top: u64 = 0
+    let width: u64 = 0
+    let height: u64 = 0
+    for child in structures[crop].children {
+        let number = std.num.parse_u64(nodes[child].value) ?? std.u64.MAX
+        match structures[child].kind {
+            "LEFT" => left = number,
+            "TOP" => top = number,
+            "WIDTH" => width = number,
+            "HEIGHT" => height = number,
+            _ => ()
         }
     }
+    if left > size.width || top > size.height || width > size.width - left || height > size.height - top {
+        fail problem(nodes[crop].line, .CropBounds { width: size.width, height: size.height })
+    }
+}
+
+priv fn check_crops(nodes: Vec<Structure>, structures: Vec<Resolved>, records: std.SecureMap<str, u64>,
+    details: bool, mut notices: Vec<Notice>) needs { Images } fails { Problem } {
+    let targets = Map.new<u64, CropTarget>()
     for i in 0..structures.len() {
-        if structures[i].kind != "OBJE" { continue }
-        for child in structures[i].children {
-            if structures[child].kind != "CROP" { continue }
-            let .Some(target) = records.get_cloned(nodes[i].value) else { fail problem(nodes[child].line, .InvalidCrop) }
-            if !images[target] { fail problem(nodes[child].line, .InvalidCrop) }
+        if structures[i].kind != "CROP" { continue }
+        let line = nodes[i].line
+        let link = nodes[structures[i].parent]
+        if !link.pointer { fail problem(line, .InvalidCrop) }
+        let .Some(record) = records.get_cloned(link.value) else { fail problem(line, .InvalidCrop) }
+        let target = if targets.lookup(record) is .Some(t) { t } else {
+            let t = crop_target(nodes, structures, record, line)?
+            targets.insert(record, t)
+            t
+        }
+        if details && target.files > 1 { notices.push(notice(line, .MultipleFiles)) }
+        if target.dimensions is .Some(size) {
+            check_bounds(nodes, structures, i, size)?
+        } else if details {
+            notices.push(notice(line, .CropDimensions))
         }
     }
 }

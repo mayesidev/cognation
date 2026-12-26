@@ -23,10 +23,13 @@ priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Ran
             return 2
         }
     }
+    let directory = std.path.parent(path) ?? ""
     let notices: Vec<Notice> = try {
-        if details { inspect(text)? } else {
-            validate(text)?
-            []
+        provide { LocalImages(move directory) } {
+            if details { inspect(text)? } else {
+                validate(text)?
+                []
+            }
         }
     } catch {
         Problem { line, message, .. } => {

@@ -42,6 +42,7 @@ pub enum ProblemKind {
     InvalidPayload { structure: str, tag: str },
 
     InvalidCrop,
+    CropBounds { width: u64, height: u64 },
     DuplicateUid { first_line: u64 },
     SourceCycle { record_line: u64 },
     DuplicateIdentifier { id: str, first_line: u64 },
@@ -94,6 +95,7 @@ priv fn problem_message(kind: ProblemKind) -> str {
         .InvalidPayload { structure, tag } => payload_message(structure, tag),
 
         .InvalidCrop => "CROP requires a linked multimedia record with a pixel image",
+        .CropBounds { width, height } => "CROP exceeds the $width by $height pixel image",
         .DuplicateUid { first_line } => "UID already identifies another structure on line $first_line",
         .SourceCycle { record_line } => "source reference cycle returns to the record on line $record_line",
         .DuplicateIdentifier { id, first_line } => "duplicate $id, first defined on line $first_line",
