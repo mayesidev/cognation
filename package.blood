@@ -4,7 +4,7 @@ Package {
     entry: "cognation.main"
     toolchain: "0.0.22"
     batches: [
-        // First match wins. Keep test helpers and test cases out of the CLI.
+        // Blood assigns each file to the first matching batch.
         Batch {
             name: "tests"
             marks: [.Test, .Leaf]

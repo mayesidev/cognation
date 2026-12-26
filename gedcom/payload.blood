@@ -11,8 +11,6 @@ priv fn valid_enum(kind: str, value: str) -> bool {
     extension(value) || member(choices(kind), value)
 }
 
-// Compare the fractional part as digits so rounding cannot hide a value
-// just beyond the pole or antimeridian.
 priv fn coordinate(value: str, latitude: bool) -> bool {
     if value.len() < 2 { return false }
     let direction = value.byte(0)
@@ -29,6 +27,7 @@ priv fn coordinate(value: str, latitude: bool) -> bool {
     if degrees > limit { return false }
     if parts.len() == 2 {
         if !digits(parts[1]) { return false }
+        // Floating-point rounding can turn an out-of-range coordinate into exactly 90 or 180.
         if degrees == limit {
             for c in parts[1].chars() {
                 if c != '0' { return false }
