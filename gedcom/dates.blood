@@ -1,19 +1,19 @@
 namespace cognation
 
 priv fn day_limit(calendar: str, month: str, year: str, bce: bool) -> u64 {
-    if extension(calendar) || extension(month) { return 36 }
+    if is_extension(calendar) || is_extension(month) { return 36 }
     if calendar == "FRENCH_R" {
         if month == "COMP" { return 6 }
-        if member("VEND BRUM FRIM NIVO PLUV VENT GERM FLOR PRAI MESS THER FRUC", month) { return 30 }
+        if contains_token("VEND BRUM FRIM NIVO PLUV VENT GERM FLOR PRAI MESS THER FRUC", month) { return 30 }
         return 0
     }
     if calendar == "HEBREW" {
-        if member("TVT ADS IYR TMZ ELL", month) { return 29 }
-        if member("TSH CSH KSL SHV ADR NSN SVN AAV", month) { return 30 }
+        if contains_token("TVT ADS IYR TMZ ELL", month) { return 29 }
+        if contains_token("TSH CSH KSL SHV ADR NSN SVN AAV", month) { return 30 }
         return 0
     }
-    if member("APR JUN SEP NOV", month) { return 30 }
-    if member("JAN MAR MAY JUL AUG OCT DEC", month) { return 31 }
+    if contains_token("APR JUN SEP NOV", month) { return 30 }
+    if contains_token("JAN MAR MAY JUL AUG OCT DEC", month) { return 31 }
     if month != "FEB" { return 0 }
     // GEDCOM years can exceed u64 capacity.
     let cycle_year: u64 = 0
@@ -28,18 +28,18 @@ priv fn calendar_date(s: str, exact: bool) -> bool {
     let start: u64 = 0
     let end = parts.len()
     let calendar = "GREGORIAN"
-    if !exact && (member("GREGORIAN JULIAN HEBREW FRENCH_R", parts[0]) || extension(parts[0])) {
+    if !exact && (contains_token("GREGORIAN JULIAN HEBREW FRENCH_R", parts[0]) || is_extension(parts[0])) {
         calendar = parts[0].clone()
         start += 1
     }
     let bce = parts[end - 1] == "BCE"
-    if !exact && (bce || extension(parts[end - 1])) {
+    if !exact && (bce || is_extension(parts[end - 1])) {
         if bce && (calendar == "HEBREW" || calendar == "FRENCH_R") { return false }
         end -= 1
     }
     if end <= start || end - start > 3 || (exact && end - start != 3) { return false }
     let year = parts[end - 1]
-    if !digits(year) || (!extension(calendar) && (std.num.parse_u64(year) ?? 1) == 0) { return false }
+    if !digits(year) || (!is_extension(calendar) && (std.num.parse_u64(year) ?? 1) == 0) { return false }
     if end - start == 1 { return true }
     let limit = day_limit(calendar, parts[end - 2], year, bce)
     if end - start == 2 { return limit > 0 }
@@ -61,7 +61,7 @@ priv fn valid_date(s: str, period_only: bool) -> bool {
         let pair = s[4..s.len()].clone().split(" AND ")
         return pair.len() == 2 && calendar_date(pair[0], false) && calendar_date(pair[1], false)
     }
-    if s.len() >= 4 && s.byte(3) == ' ' && member("ABT AFT BEF CAL EST", s[0..3]) {
+    if s.len() >= 4 && s.byte(3) == ' ' && contains_token("ABT AFT BEF CAL EST", s[0..3]) {
         return calendar_date(s[4..s.len()], false)
     }
     calendar_date(s, false)
