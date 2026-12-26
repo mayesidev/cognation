@@ -64,7 +64,13 @@ priv fn media_parameter_value(value: str, mut i: u64) -> Option<str> {
 
 priv fn valid_media_type(value: str, text_only: bool) -> bool {
     let key = media_type_key(value)
-    if text_only { key.starts_with("text/") } else { !key.is_empty() }
+    if key.is_empty() || (text_only && !key.starts_with("text/")) { return false }
+    let name = key.split(";")[0].split("/")
+    let top = name[0]
+    let subtype = name[1]
+    if top.starts_with("x-") { return true }
+    if subtype.starts_with("x-") { return registered("media", top) }
+    registered("$top:${subtype.len()}", subtype)
 }
 
 // GEDCOM §2.10. An empty key indicates malformed input.

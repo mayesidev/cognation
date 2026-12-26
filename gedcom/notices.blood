@@ -14,7 +14,7 @@ pub enum NoticeKind {
     RepeatedLink, SelfAlias, EventContext, MissingPhrase, Privacy, PlaceTranslation,
     MultipleFiles, ExtendedText, OrdinanceStatus, LocalPath,
     Delimiter, SortDate, CalendarSpelling, OrdinanceDate, MissingSealing, NameTranslation,
-    LanguageRegistry, MediaRegistry, ExtensionMeaning, CropDimensions, IdentifierScope, Contact,
+    ExtensionMeaning, CropDimensions, IdentifierScope, Contact,
 }
 
 priv fn notice(line: u64, move kind: NoticeKind) -> Notice {
@@ -48,15 +48,13 @@ priv fn notice(line: u64, move kind: NoticeKind) -> Notice {
         .MissingSealing => "PEDI SEALING has no corresponding SLGC for this family",
         .NameTranslation => "use the same name pieces in the original and its translation",
         .LocalPath => "prefer local media paths under media/",
-        .LanguageRegistry => "language subtag registration requires the IANA registry",
-        .MediaRegistry => "media type registration requires the IANA registry",
         .ExtensionMeaning => "extension semantics require the defining specification",
         .CropDimensions => "pixel units and crop bounds require the external file",
         .IdentifierScope => "identifier ownership outside this document or across subjects needs independent evidence",
         .Contact => "contact details need verification against the applicable standard"
     }
     let unverified = match kind {
-        .LanguageRegistry | .MediaRegistry | .ExtensionMeaning | .CropDimensions | .IdentifierScope | .Contact => true,
+        .ExtensionMeaning | .CropDimensions | .IdentifierScope | .Contact => true,
         _ => false
     }
     Notice { line, kind: move kind, unverified, message: move message }

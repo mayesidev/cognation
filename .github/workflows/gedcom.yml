@@ -36,3 +36,15 @@ jobs:
             fetch "https://github.com/FamilySearch/GEDCOM/releases/download/v$version/$asset" > "$asset"
           done < "$manifest"
           sha256sum --check --strict "$manifest"
+
+  registries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check for new IANA registrations
+        run: |
+          python3 tools/update_iana.py
+          git diff --exit-code -- gedcom/iana.blood
