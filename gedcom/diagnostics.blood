@@ -81,6 +81,8 @@ priv fn problem_message(kind: ProblemKind) -> str {
         .MissingTrailer => "missing 0 TRLR at end of file",
         .UnexpectedIdentifier { tag } => "$tag cannot have an identifier",
         .NotStructure { tag } => "the schema does not define $tag as a structure",
+        .InvalidRelocation { tag, structure } if structure.starts_with("record-") =>
+            "$tag cannot replace the standard record tag ${structure[7..structure.len()]}",
         .InvalidRelocation { tag, structure } => "$tag cannot relocate $structure here",
         .DuplicateDefinition { tag } => "duplicate schema definition for $tag",
         .UnknownRecord { tag } => "unknown record type $tag",
@@ -88,7 +90,7 @@ priv fn problem_message(kind: ProblemKind) -> str {
         .DuplicateChild { parent, child } => "duplicate $child under $parent",
         .MissingChild { tag, child, .. } => "$tag requires $child",
         .PlaceFormat { form_line, expected, actual } =>
-            "PLAC has $actual jurisdictions, expected $expected from FORM on line $form_line",
+            "PLAC jurisdiction count is $actual, expected $expected from FORM on line $form_line",
         .DuplicateTranslation { first_line } =>
             "TRAN must differ in language or media type from the structure on line $first_line",
         .MissingTranslationMetadata => "note TRAN requires LANG or MIME",
@@ -120,7 +122,7 @@ priv fn payload_message(structure: str, tag: str) -> str {
         "Y" => "$tag permits only Y or no value",
         "Enum" => "expected one of ${choices(structure)} or an extension for $tag",
         "nonNegativeInteger" => "$tag requires a non-negative integer",
-        "Date" => "invalid $tag date expression (for example, 1 JAN 1900)",
+        "Date" => "invalid date in $tag (for example, 1 JAN 1900)",
         "Date#period" => "$tag requires a date period (for example, FROM 1900 TO 1905)",
         "Date#exact" => "$tag requires a full Gregorian date (for example, 1 JAN 1900)",
         "FilePath" => "$tag requires a relative media path or a supported URL",
@@ -128,7 +130,14 @@ priv fn payload_message(structure: str, tag: str) -> str {
         "TagDef" => "$tag requires an extension tag followed by a URI reference",
         "Language" => "$tag requires a valid BCP 47 tag with registered subtags or a private-use tag",
         "MediaType" => "$tag requires a registered or extension media type such as image/jpeg",
+        "List#Enum" if structure == "DATA-EVEN" =>
+            "$tag requires a comma-separated list of event or attribute tags such as BIRT, DEAT",
+        "List#Enum" => "$tag requires a comma-separated list of restriction values or extension tags",
         "List#Text" => "$tag list items cannot start or end with a space",
+        "Age" => "invalid age in $tag (for example, 35y 2m)",
+        "Time" => "invalid time in $tag (for example, 16:30 or 16:30:00Z)",
+        "Latitude" => "$tag requires N or S followed by degrees from 0 to 90",
+        "Longitude" => "$tag requires E or W followed by degrees from 0 to 180",
         "Name" => "$tag requires a name with zero or two surname delimiters (/)",
         _ => "invalid $expected payload for $tag"
     }
