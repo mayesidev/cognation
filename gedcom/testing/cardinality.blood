@@ -1,0 +1,56 @@
+namespace cognation
+
+// If an enclosing structure fails, the public validator stops before the
+// target. Exercise its actual child checks directly in a fresh parent frame.
+// Supply all other prerequisites, including the prose rule for NOTE-TRAN.
+priv fn isolated_cardinality(parent: str, tag: str) -> str {
+    let rules = children(parent)
+    let seen: Vec<str> = []
+    for other in rules.required.split(" ") {
+        if !other.is_empty() && other != tag { seen.push(other.clone()) }
+    }
+    if parent == "NOTE-TRAN" { seen.push(if tag == "LANG" { "MIME" } else { "LANG" }) }
+    let frame = Frame { kind: parent.clone(), index: 0, rules: move rules, seen: move seen }
+    let node = Structure { line: 1, level: 0, tag: parent.clone(), xref: "", value: "", pointer: false }
+    let child = Structure { line: 2, level: 1, tag: tag.clone(), xref: "", value: "", pointer: false }
+    let absent = try finish(frame, node, true)
+    let first = try accept(mut frame, child)
+    if first.is_err() { return "child forbidden" }
+    let twice = try accept(mut frame, child)
+    let minimum = if absent.is_ok() { "0" } else { "1" }
+    let maximum = if twice.is_ok() { "M" } else { "1" }
+    "{$minimum:$maximum}"
+}
+
+priv fn check_cardinality(mut report: Report, spec: Examples, row: Vec<str>)
+    fails { std.NotFound, std.sys.IoError } {
+    let parent = row[0]
+    let tag = spec.tags.get(row[1])?
+    let rule = "$parent.$tag"
+    let path = spec.paths.get(parent)?
+    let prefix = if path[0] == "HEAD" { "" } else { "0 HEAD\n1 GEDC\n2 VERS 7.0\n" }
+    prefix.push(example_prefix(spec, path, row[1])?)
+    let child = branch(spec, row[1], path.len(), "")?
+    let second = if tag == "TAG" { "${path.len()} TAG _TWO https://example.org/two\n" } else { child }
+
+    // Evaluate all three before interpreting any verdict.
+    let single = outcome(.Document, "$prefix${child}0 TRLR\n")?
+    let absent = outcome(.Document, "${prefix}0 TRLR\n")?
+    let repeated = outcome(.Document, "$prefix$child${second}0 TRLR\n")?
+    if single.message == "$tag is not allowed under $parent" {
+        compare_rule(mut report, rule, row[2], "child forbidden")
+        return
+    }
+    let context = if single.line != 0 { single.message }
+        else if absent.line != 0 && !absent.message.ends_with(" requires $tag") { absent.message }
+        else if repeated.line != 0 && !repeated.message.starts_with("duplicate $tag under ") { repeated.message }
+        else { "" }
+    if !context.is_empty() {
+        report.context_errors.push_entry(context.clone(), rule.clone())
+        compare_rule(mut report, rule, row[2], isolated_cardinality(parent, tag))
+        return
+    }
+    let minimum = if absent.line == 0 { "0" } else { "1" }
+    let maximum = if repeated.line == 0 { "M" } else { "1" }
+    compare_rule(mut report, rule, row[2], "{$minimum:$maximum}")
+}

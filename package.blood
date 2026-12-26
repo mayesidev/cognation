@@ -3,4 +3,13 @@ Package {
     version: "0.1.0"
     entry: "cognation.main"
     toolchain: "0.0.22"
+    batches: [
+        // First match wins. Keep test helpers and test cases out of the CLI.
+        Batch {
+            name: "tests"
+            marks: [.Test, .Leaf]
+            include: ["gedcom/testing", "*_tests.blood"]
+        }
+        Batch { name: "app", include: ["*.blood"] }
+    ]
 }

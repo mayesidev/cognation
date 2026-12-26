@@ -1,39 +1,5 @@
 namespace cognation
 
-priv fn document(body: str) -> str {
-    "0 HEAD\n1 GEDC\n2 VERS 7.0\n${body}0 TRLR\n"
-}
-
-// A zero line is reserved for an accepted document. Validation errors are
-// observations, not test failures, until the entire group has been exercised.
-@derive(Copy)
-priv enum Scope { Document, Records }
-
-priv fn outcome(scope: Scope, text: str) -> Problem fails { std.sys.IoError } {
-    provide { std.sys.Random.Fixed } {
-        try {
-            match scope {
-                .Document => validate(text)?,
-                .Records => check_records(parse(text)?)?
-            }
-        } catch {
-            Problem { line, message } => return Problem { line, message: move message },
-            _ => ?
-        }
-    }
-    Problem { line: 0, message: "accepted" }
-}
-
-priv fn expect_records(mut report: Report, rule: str, text: str, line: u64, reason: str)
-    fails { std.sys.IoError } {
-    let result = outcome(.Records, text)?
-    let expected = if line == 0 { "accept" } else { "line $line containing '$reason'" }
-    let actual = if result.line == line && result.message.contains(reason) { expected.clone() }
-        else if result.line == 0 { "accepted\n$text" }
-        else { "line ${result.line}: ${result.message}\n$text" }
-    compare_rule(mut report, rule, expected, actual)
-}
-
 test "section 1.4 header and trailer ordering" {
     let report = Report {}
     for text in ["", "0 TRLR\n", document("0 HEAD\n"), document("0 TRLR\n"), "0 HEAD\n1 GEDC\n2 VERS 7.0\n"] {

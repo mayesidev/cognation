@@ -1,52 +1,5 @@
 namespace cognation
 
-priv struct FixtureError {
-    message: str,
-}
-
-// SHA-256 digests published with the five FamilySearch GEDCOM release assets.
-priv fn fixture(name: str) -> str
-    needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, FixtureError } {
-    let version = "7.0.18"
-    let expected = match name {
-        "cardinalities" => "6b2d9acb8271ad5fc23d60013ed93f4de6354bb4a5adca3a8361643cb49823d0",
-        "enumerations" => "aea2b34be75e9715da0041f21a4b65b7bbb84bc8e101d56dd27aeaf94e5bf740",
-        "enumerationsets" => "6a6519dc60916299d409255f2b5d4ec6688f279bc65d46288f4c31caaf715085",
-        "payloads" => "954e5a810860312eda62e8dc4a9e70afc1088d4356a68323dc879a5ea5ea6d46",
-        "substructures" => "152909ecc489bee35a3e47b5ef9b5ebdb20bde196ce4476a4e969aceafc10937",
-        _ => fail FixtureError { message: "Unknown GEDCOM declaration $name" }
-    }
-    let dir = "testdata/gedcom-$version"
-    let url = "https://github.com/FamilySearch/GEDCOM/releases/download/v$version/$name.tsv"
-    std.sys.Fs.make_dir_all(dir)?
-    verified_asset("$dir/$name.tsv", url, expected)?
-}
-
-priv fn verified_asset(path: str, url: str, expected: str) -> str
-    needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, FixtureError } {
-    let cached: std.Option<str> = try { std.Option.Some(std.sys.Fs.read_text(path)?) } catch {
-        std.sys.IoError { kind: .NotFound, .. } | std.Malformed { .. } => std.Option.None,
-        _ => ?
-    }
-    if cached is .Some(text) && std.enc.hex_str(std.crypto.sha256(text)) == expected {
-        return move text
-    }
-
-    let cmd = std.sys.command("curl")
-    cmd.args = ["-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
-                "--max-time", "20", "--max-filesize", "1048576", url.clone()]
-    let output = std.sys.Process.run(cmd) catch {
-        std.sys.IoError { .. } => fail FixtureError { message: "Unable to run curl to download $url" },
-        std.sys.Nonzero { output } => fail FixtureError { message: "Unable to download $url: ${output.stderr}" }
-    }
-    if std.enc.hex_str(std.crypto.sha256(output.stdout)) != expected {
-        fail FixtureError { message: "SHA-256 mismatch for $url" }
-    }
-    // Suites running concurrently must only see complete, verified files.
-    std.sys.Fs.write_atomic(path, output.stdout)?
-    move output.stdout
-}
-
 test "a verified cache entry works without a download" {
     provide { std.sys.MemFs, std.sys.Process.Test } {
         std.sys.write_text("asset.tsv", "abc")?
