@@ -13,7 +13,7 @@ test "sections 2.4 and 6.1 require extension month tags and apply documented cal
         expect_valid_records(mut report, "documented calendar", "$prefix $date\n")?
     }
     for date in ["_J 29 FEB 1900", "_J 30 _F 1900", "_J _K 1900", "_J _UNKNOWN 1900",
-        "_H 30 _K 5784", "_H 5784 BCE", "_J 1900 _EPOCH"] {
+        "_H 31 _K 5784", "_H 5784 BCE", "_J 1900 _EPOCH"] {
         expect_record_error(mut report, "documented calendar", "$prefix $date\n", 12,
             .InvalidPayload { structure: "DATE", tag: "DATE" })?
     }
