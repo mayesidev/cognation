@@ -49,7 +49,7 @@ priv fn check_enum_aliases(mut report: Report, spec: Examples, kind: str, set_na
     let branch = example_with_value(spec, kind, level, "", "_VALUE")?
     let tag = spec.tags.get(kind)?
     for term in terms.keys_view() {
-        let text = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n2 TAG _VALUE https://gedcom.io/terms/v7/$term\n$prefix$branch"
+        let text = "${reviewed_header()}1 SCHMA\n2 TAG _VALUE https://gedcom.io/terms/v7/$term\n$prefix$branch"
         if terms.get(term)?.contains(set_name) {
             expect_valid_records(mut report, kind, text)?
         } else {

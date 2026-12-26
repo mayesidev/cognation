@@ -7,10 +7,7 @@ priv fn fixture(name: str) -> str
         _ => ?
     }
     let lines = manifest.lines()
-    if lines.is_empty() || !lines[0].starts_with("# ") {
-        fail FixtureError { message: "Missing GEDCOM release version" }
-    }
-    let version = lines[0][2..lines[0].len()].clone()
+    let version = GEDCOM_RELEASE
     let expected = ""
     for line in lines {
         let pair = line.split("  ")

@@ -8,7 +8,7 @@ priv struct Examples {
 }
 
 priv fn sample_value(kind: str, datatype: str) -> str {
-    if kind == "GEDC-VERS" { return "7.0" }
+    if kind == "GEDC-VERS" { return GEDCOM_RELEASE }
     if kind == "OBJE" { return "@IMAGE@" }
     if kind == "FILE-TRAN" { return "media/transcript.txt" }
     if datatype.starts_with("@<") { return "@VOID@" }
@@ -94,7 +94,7 @@ priv fn example_with_value(spec: Examples, kind: str, level: u64, omit: str, val
 priv fn example_prefix(spec: Examples, kind: str, scope: Scope) -> (str, u64) fails { std.NotFound } {
     let path = spec.paths.get(kind)?
     let level = path.len() - 1
-    let text = if scope is .Document && path[0] != "HEAD" { "0 HEAD\n1 GEDC\n2 VERS 7.0\n" } else { "" }
+    let text = if scope is .Document && path[0] != "HEAD" { reviewed_header() } else { "" }
     if path.contains("OBJE") { text.push("0 @IMAGE@ OBJE\n1 FILE media/a.png\n2 FORM image/png\n") }
     for i in 0..level {
         text.push(example_branch(spec, path[i], i, path[i + 1])?)
@@ -102,6 +102,10 @@ priv fn example_prefix(spec: Examples, kind: str, scope: Scope) -> (str, u64) fa
     (move text, level)
 }
 
+priv fn reviewed_header() -> str {
+    "0 HEAD\n1 GEDC\n2 VERS $GEDCOM_RELEASE\n"
+}
+
 priv fn document(body: str) -> str {
-    "0 HEAD\n1 GEDC\n2 VERS 7.0\n${body}0 TRLR\n"
+    "${reviewed_header()}${body}0 TRLR\n"
 }

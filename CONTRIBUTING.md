@@ -43,7 +43,7 @@ through the entry point responsible for enforcing it. A helper can
 apply a rule correctly even when the validator never calls it.
 
 Use the [published specification](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
-and the [release pinned by the tests](gedcom/test-utils/release.sha256).
+and the [reviewed release](gedcom/release.blood).
 Identify the rule in the test name, a comment or the failure report so
 another contributor can verify the expectation.
 
