@@ -1,12 +1,8 @@
 namespace cognation
 
-// Count distinct rules, even when several inputs exercise the same rule.
-// Only the final report asserts, so a mismatch cannot abort the remaining cases.
 priv struct Report {
     rules: Set<str> = Set.new(),
     failures: Map<str, Vec<str>> = Map.new(),
-    // One shared failure can block checks for unrelated rules.
-    // Keep one entry per diagnostic, separate from the isolated rule verdicts.
     context_errors: Map<str, Vec<str>> = Map.new(),
 }
 
@@ -17,12 +13,10 @@ priv fn compare_rule(mut report: Report, rule: str, expected: str, actual: str) 
     }
 }
 
-// When most rules are affected, list the exceptions to keep the report readable.
 priv fn affected_cases(rules: Set<str>, cases: Vec<str>) -> str {
     if cases.len() > 10 && cases.len() > rules.len() / 2 {
         let affected = Set.new<str>()
         for label in cases {
-            // A case label may include details beyond the rule name.
             if !rules.contains(label) { return std.text.join(cases, ", ") }
             let _ = affected.insert(label.clone())
         }
