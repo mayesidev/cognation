@@ -24,10 +24,17 @@ priv fn check_translations(nodes: Vec<Structure>, structures: Vec<Resolved>, mut
     for parent in 0..structures.len() {
         if structures[parent].children.is_empty() { continue }
         let .Some(original) = translation_format(nodes, structures, parent) else { continue }
+        if contains_token("NOTE record-SNOTE TEXT", structures[parent].kind) {
+            check_html_export(nodes[parent], original.media, mut problems)
+        }
         if original.language.is_empty() { original.language = "und" }
         for child in structures[parent].children {
             if structures[child].invalid || !structures[child].kind.ends_with("-TRAN") { continue }
             let .Some(format) = translation_format(nodes, structures, child) else { continue }
+            if structures[child].kind == "NOTE-TRAN" {
+                let media = if format.media.is_empty() { original.media } else { format.media }
+                check_html_export(nodes[child], media, mut problems)
+            }
             // Inherited fields and explicit repetitions of the parent mean the same thing (§3.3.4).
             if format.language == original.language { format.language = "" }
             if format.media == original.media { format.media = "" }

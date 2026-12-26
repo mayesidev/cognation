@@ -1,0 +1,48 @@
+namespace cognation
+
+priv fn html_reference_end(text: str, start: u64) -> u64 {
+    let i = start + 1
+    if i == text.len() { return start }
+    if text.byte(i) == '#' {
+        i += 1
+        let hex = i < text.len() && (text.byte(i) == 'x' || text.byte(i) == 'X')
+        if hex { i += 1 }
+        let first = i
+        while i < text.len() {
+            let c = text.byte(i)
+            if !std.text.is_ascii_digit(c) && !(hex && std.text.is_ascii_hexdigit(c)) { break }
+            i += 1
+        }
+        if i == first { return start }
+    } else {
+        if !std.text.is_ascii_alpha(text.byte(i)) { return start }
+        while i < text.len() && std.text.is_ascii_alnum(text.byte(i)) { i += 1 }
+    }
+    if i < text.len() && text.byte(i) == ';' { i + 1 } else { start }
+}
+
+// §3.3.4 MIME limits interchange even when a viewer can decode more references.
+priv fn check_html_export(node: Structure, media: str, mut problems: Vec<Problem>) {
+    if media != "text/html" && !media.starts_with("text/html;") { return }
+    let text = node.value
+    let line = node.line
+    let comment = false
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        // Each CONT contributes one newline to the decoded payload.
+        if c == '\n' { line += 1 }
+        if comment {
+            if c == '-' && text[i..text.len()].starts_with("-->") { comment = false }
+            continue
+        }
+        if c == '<' && text[i..text.len()].starts_with("<!--") { comment = true }
+        if c != '&' { continue }
+        let end = html_reference_end(text, i)
+        if end == i { continue }
+        let entity = text[i..end]
+        match entity {
+            "&amp;" | "&lt;" | "&gt;" | "&quot;" | "&apos;" => (),
+            _ => problems.push(problem(line, .HtmlEntity { entity: entity.clone() }))
+        }
+    }
+}

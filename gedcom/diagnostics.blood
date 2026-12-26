@@ -37,6 +37,7 @@ pub enum ProblemKind {
     PlaceFormat { form_line: u64, expected: u64, actual: u64 },
     DuplicateTranslation { first_line: u64 },
     MissingTranslationMetadata,
+    HtmlEntity { entity: str },
     EmptyStructure { tag: str },
     MalformedVersion,
     UnsupportedVersion,
@@ -97,6 +98,14 @@ priv fn problem_message(kind: ProblemKind) -> str {
         .DuplicateTranslation { first_line } =>
             "TRAN must differ in language or media type from the structure on line $first_line",
         .MissingTranslationMetadata => "note TRAN requires LANG or MIME",
+        .HtmlEntity { entity } => {
+            let replacement = match entity {
+                "&copy;" | "&COPY;" => "©",
+                "&nbsp;" => "U+00A0",
+                _ => "its Unicode character"
+            }
+            "replace $entity with $replacement in exported HTML"
+        },
         .EmptyStructure { tag } => "$tag needs a value or a child structure",
         .MalformedVersion => "expected a numeric GEDCOM major.minor version with an optional patch",
         .UnsupportedVersion => "unsupported GEDCOM major version, expected ${GEDCOM_RELEASE.split(".")[0]}",

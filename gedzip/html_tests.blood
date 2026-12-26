@@ -1,0 +1,23 @@
+namespace cognation
+
+test "GEDZIP and standalone shared notes use only core XML entities in HTML exports" {
+    let report = Report {}
+    let cases = [
+        ("&amp;", ""), ("&lt;", ""), ("&gt;", ""), ("©", ""), ("\u{A0}", ""),
+        ("&copy;", "©"), ("&nbsp;", "U+00A0")
+    ]
+    for (value, replacement) in cases {
+        let text = versioned_document("7.0", "0 @R@ SNOTE A $value B\n1 MIME text/html\n")
+        let archive = zip.Archive.new()
+        archive.put("gedcom.ged", text, .Deflated)?
+        let standalone = match outcome(.Document, text)? {
+            .None => "7.0",
+            .Some(error) => "${error.line}: ${error.message}"
+        }
+        let expected = if replacement.is_empty() { "7.0" }
+            else { "4: replace $value with $replacement in exported HTML" }
+        compare_rule(mut report, "GEDCOM $value", expected, standalone)
+        compare_rule(mut report, "GEDZIP $value", expected, archive_result(archive.to_bytes())?)
+    }
+    finish_gedcom_report(report, "§3.3.4 MIME export and §4 embedded dataset")
+}
