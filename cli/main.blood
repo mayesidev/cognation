@@ -1,7 +1,7 @@
 namespace cognation
 
 priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Random } fails { std.sys.IoError } {
-    let usage = "Usage: cognation validate [--details] <file.ged>"
+    let usage = "Usage: cognation validate [--details] <file.ged|file.gdz>"
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
         std.sys.Stdio.write_out("$usage\n")?
         return 0
@@ -12,39 +12,77 @@ priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Ran
         std.sys.Stdio.eprintln(usage)
         return 2
     }
-    let path = args[args.len() - 1]
-    let text = std.sys.Fs.read_text(path) catch {
-        std.Malformed { at } => {
-            std.sys.Stdio.eprintln("$path: invalid UTF-8 at byte offset $at")
-            return 1
+    validate_file(args[args.len() - 1], details)?
+}
+
+priv fn validate_file(path: str, details: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Random }
+    fails { std.sys.IoError } {
+    let lower = std.text.ascii_lower_str(path)
+    let named_archive = lower.ends_with(".gdz")
+    let bytes = try {
+        if named_archive {
+            let data = std.sys.Fs.read_regular_bounded(path, zip.DEFAULT_MAX_ARCHIVE_BYTES)?
+            std.bytes.Bytes.into_vec(move data)
+        } else {
+            std.sys.Fs.read(path)?
+        }
+    } catch {
+        std.sys.IoError { kind: .Invalid, .. } if named_archive => {
+            std.sys.Stdio.eprintln("$path: unverified: expected a regular archive of at most ${zip.DEFAULT_MAX_ARCHIVE_BYTES} bytes")
+            return 2
         },
         std.sys.IoError { .. } => {
             std.sys.Stdio.eprintln("$path: unable to read file")
             return 2
         }
     }
-    let directory = std.path.parent(path) ?? ""
+    let archive = named_archive || (bytes.len() >= 4 && std.bytes.load_u32_le(bytes, 0) == 0x04034b50)
+    let source = if archive { "$path:gedcom.ged" } else { path.clone() }
     let result = try {
-        provide { LocalImages(move directory) } {
-            if details { inspect(text)? } else { validate(text)? }
+        if archive {
+            validate_gedzip(bytes, details)?
+        } else {
+            let directory = std.path.parent(path) ?? ""
+            let text = std.text.from_utf8(bytes)?
+            provide { LocalImages(move directory) } {
+                if details { inspect(text)? } else { validate(text)? }
+            }
         }
     } catch {
+        GedzipError { message, unverified } => {
+            if unverified {
+                std.sys.Stdio.eprintln("$path: unverified: $message")
+                return 2
+            }
+            std.sys.Stdio.eprintln("$path: $message")
+            return 1
+        },
+        std.Malformed { at } => {
+            std.sys.Stdio.eprintln("$source: invalid UTF-8 at byte offset $at")
+            return 1
+        },
         Violations { problems } => {
             for error in problems {
-                std.sys.Stdio.eprintln("$path:${error.line}: ${error.message}")
+                std.sys.Stdio.eprintln("$source:${error.line}: ${error.message}")
             }
             return 1
         },
         _ => ?
     }
-    if details && !std.text.ascii_lower_str(path).ends_with(".ged") {
-        std.sys.Stdio.eprintln("$path: warning: use the .ged filename extension")
+    let extension = if archive { ".gdz" } else { ".ged" }
+    if details && !lower.ends_with(extension) {
+        std.sys.Stdio.eprintln("$path: warning: use the $extension filename extension")
     }
     for item in result.notices {
         let label = if item.unverified { "unverified" } else { "warning" }
-        std.sys.Stdio.eprintln("$path:${item.line}: $label: ${item.message}")
+        if item.line == 0 {
+            std.sys.Stdio.eprintln("$path: $label: ${item.message}")
+        } else {
+            std.sys.Stdio.eprintln("$source:${item.line}: $label: ${item.message}")
+        }
     }
-    std.sys.Stdio.write_out("$path: GEDCOM ${result.version} structural checks passed\n")?
+    let format = if archive { "GEDZIP" } else { "GEDCOM" }
+    std.sys.Stdio.write_out("$path: $format ${result.version} structural checks passed\n")?
     0
 }
 

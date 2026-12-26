@@ -25,7 +25,7 @@ priv fn image_outcome(scope: Scope, text: str) -> Option<Problem> needs { Images
         try {
             match scope {
                 .Document => { let _ = validate(text)? },
-                .Records => { let _ = check_records(parse(text), false)? }
+                .Records => { let _ = check_records(parse(text), false, .None)? }
             }
         } catch {
             Violations { problems } => return .Some(problems[0].clone()),

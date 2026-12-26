@@ -1,0 +1,126 @@
+namespace cognation
+
+priv fn archive_result(data: [u8]) -> str fails { std.sys.IoError } {
+    provide { std.sys.Random.Fixed } {
+        try {
+            let result = validate_gedzip(data, false)?
+            result.version.clone()
+        } catch {
+            GedzipError { message, unverified: true } => "unverified: $message",
+            GedzipError { message, .. } => move message,
+            Violations { problems } => "${problems[0].line}: ${problems[0].message}",
+            std.Malformed { at } => "invalid UTF-8 at $at",
+            _ => ?
+        }
+    }
+}
+
+test "GEDZIP requires gedcom.ged at the archive root" {
+    let report = Report {}
+    for name in ["GEDCOM.GED", "tree/gedcom.ged", "gedcom.ged/", "family.ged"] {
+        let archive = zip.Archive.new()
+        archive.put(name, document(""), .Stored)?
+        compare_rule(mut report, name, "missing gedcom.ged at the root of the GEDZIP archive",
+            archive_result(archive.to_bytes())?)
+    }
+    let archive = zip.Archive.new()
+    archive.put("extra.ged", "other data", .Stored)?
+    archive.put("gedcom.ged", document(""), .Stored)?
+    compare_rule(mut report, "root dataset beside another .ged file", GEDCOM_RELEASE, archive_result(archive.to_bytes())?)
+    finish_gedcom_report(report, "§4 dataset entry")
+}
+
+test "GEDZIP reads stored and Deflate-compressed datasets" {
+    let report = Report {}
+    for method in [zip.Method.Stored, zip.Method.Deflated] {
+        let archive = zip.Archive.new()
+        archive.put("gedcom.ged", document(""), method)?
+        compare_rule(mut report, "$method", GEDCOM_RELEASE, archive_result(archive.to_bytes())?)
+    }
+    finish_gedcom_report(report, "§4 compression")
+}
+
+test "GEDZIP §4 rejects a truncated ZIP archive" {
+    let archive = zip.Archive.new()
+    archive.put("gedcom.ged", document(""), .Stored)?
+    let data = archive.to_bytes()
+    assert archive_result(data.view_of()[0..12])? == "truncated ZIP archive"
+}
+
+// These fixtures have no extra fields or comments (APPNOTE §§4.3.7, 4.3.12, 4.3.16).
+priv const LOCAL_HEADER_BYTES: u64 = 30
+priv const CENTRAL_HEADER_BYTES: u64 = 46
+priv const DIRECTORY_TRAILER_BYTES: u64 = 22
+
+priv fn archive_with_name_byte(replacement: u8) -> Vec<u8> fails { zip.Error } {
+    let archive = zip.Archive.new()
+    archive.put("gedcom.ged", document(""), .Stored)?
+    archive.put("gedcom.geX", "", .Stored)?
+    let data = archive.to_bytes()
+    let second_header = LOCAL_HEADER_BYTES + "gedcom.ged".len() + document("").len()
+    let local_name_last_byte = second_header + LOCAL_HEADER_BYTES + "gedcom.ge".len()
+    let central_name_last_byte = data.len() - DIRECTORY_TRAILER_BYTES - 1
+    data[local_name_last_byte] = replacement
+    data[central_name_last_byte] = replacement
+    move data
+}
+
+test "GEDZIP rejects ambiguous duplicate dataset names" {
+    assert archive_result(archive_with_name_byte('d')?)? == "duplicate ZIP entry name"
+}
+
+test "GEDZIP §4 requires UTF-8 entry names" {
+    assert archive_result(archive_with_name_byte(255)?)? == "expected nonempty UTF-8 ZIP entry names without NUL"
+}
+
+test "GEDZIP verifies the payload CRC even for media without a crop (APPNOTE §4.4.7)" {
+    let archive = zip.Archive.new()
+    archive.put("a.txt", "text", .Stored)?
+    archive.put("gedcom.ged", document("0 OBJE\n1 FILE a.txt\n2 FORM text/plain\n"), .Deflated)?
+    let data = archive.to_bytes()
+    let payload_start = LOCAL_HEADER_BYTES + "a.txt".len()
+    data[payload_start] = 'X'
+    assert archive_result(data)? == "ZIP checksum mismatch for \"a.txt\""
+}
+
+test "GEDZIP entry names are relative paths with forward slashes" {
+    let report = Report {}
+    for path in ["/outside", "C:/file", "dir\\file", "media/../file"] {
+        let archive = zip.Archive.new()
+        archive.put("gedcom.ged", document(""), .Stored)?
+        archive.put(path, "", .Stored)?
+        compare_rule(mut report, path, "expected a relative ZIP entry name: ${std.json.encode(path)}",
+            archive_result(archive.to_bytes())?)
+    }
+    finish_gedcom_report(report, "§4 and APPNOTE §4.4.17.1 file names")
+}
+
+test "Cognation reports encrypted GEDZIP entries as unverified (APPNOTE §4.4.4)" {
+    let archive = zip.Archive.new()
+    archive.put("gedcom.ged", document(""), .Stored)?
+    let data = archive.to_bytes()
+    let central_header = data.len() - DIRECTORY_TRAILER_BYTES - CENTRAL_HEADER_BYTES - "gedcom.ged".len()
+    let encrypted: u8 = 1
+    data[6] |= encrypted
+    data[central_header + 8] |= encrypted
+    assert archive_result(data)? == "unverified: decrypt the GEDZIP archive before validation"
+}
+
+test "a link or directory cannot supply a packaged file" {
+    let report = Report {}
+    let archive = zip.Archive.new()
+    archive.put("gedcom.ged", document("0 OBJE\n1 FILE a.txt\n2 FORM text/plain\n"), .Stored)?
+    let directory = zip.Archive.new()
+    directory.put("gedcom.ged", document("0 OBJE\n1 FILE media/\n2 FORM image/jpeg\n"), .Stored)?
+    directory.put("media/", "", .Stored)?
+    compare_rule(mut report, "trailing slash", "5: missing GEDZIP entry for media/", archive_result(directory.to_bytes())?)
+    let modes: Vec<u32> = [0x10, 0x40000000, 0xa0000000]
+    for mode in modes {
+        archive.put_entry(zip.Entry {
+            path: "a.txt", method: .Stored, crc32: 0, uncompressed_size: 0, raw_compressed: [],
+            version_made_by: 0x0314, external_attrs: mode
+        })?
+        compare_rule(mut report, "attributes $mode", "5: missing GEDZIP entry for a.txt", archive_result(archive.to_bytes())?)
+    }
+    finish_gedcom_report(report, "§4 local files")
+}
