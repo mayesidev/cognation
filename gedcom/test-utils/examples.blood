@@ -61,8 +61,12 @@ priv fn examples(cards: Vec<Vec<str>>) -> Examples
 }
 
 priv fn example_branch(spec: Examples, kind: str, level: u64, omit: str) -> str fails { std.NotFound } {
+    example_with_value(spec, kind, level, omit, spec.values.get(kind)?)?
+}
+
+priv fn example_with_value(spec: Examples, kind: str, level: u64, omit: str, value: str) -> str
+    fails { std.NotFound } {
     let text = "$level ${spec.tags.get(kind)?}"
-    let value = spec.values.get(kind)?
     if !value.is_empty() { text.push(" $value") }
     text.push("\n")
     let next = level + 1
