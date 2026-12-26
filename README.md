@@ -1,13 +1,16 @@
 **Cognation** is a toolkit for validating and visualizing GEDCOM files. Written in Blood.
 
+## Getting started
+
+Install the [Blood](https://blood-lang.org/) toolchain specified in
+[package.blood](package.blood). Run project commands from the repository root.
+
 ## Validate a GEDCOM file
 
 Use Cognation to find problems in a family tree before sharing it or
 importing it into another application. Validation leaves your file unchanged.
 
-Install the [Blood](https://blood-lang.org/) toolchain specified in
-[package.blood](package.blood). Run this command from the repository root,
-replacing `family.ged` with the path to your file.
+Replace `family.ged` with the path to your file.
 
 ```sh
 blood run -- validate family.ged
