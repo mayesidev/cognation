@@ -34,27 +34,30 @@ priv fn outcome(scope: Scope, text: str) -> Option<Problem> fails { std.sys.IoEr
 priv fn expect_valid_records(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {
     let actual = match outcome(.Records, text)? {
         .None => "accept",
-        .Some(error) => "line ${error.line}: ${error.message}\n$text"
+        .Some(error) => "line ${error.line}: ${error.message}\n${std.json.encode(text)}"
     }
     compare_rule(mut report, rule, "accept", actual)
 }
 
 priv fn expect_record_error(mut report: Report, rule: str, text: str, line: u64, expected: ProblemKind)
     fails { std.sys.IoError } {
-    let result = outcome(.Records, text)?
+    compare_problem(mut report, rule, text, outcome(.Records, text)?, line, expected)
+}
+
+priv fn compare_problem(mut report: Report, rule: str, text: str, result: Option<Problem>,
+    line: u64, expected: ProblemKind) {
     let want = "line $line: ${problem_message(expected)}"
     let actual = match result {
-        .None => "accepted\n$text",
+        .None => "accepted ${std.json.encode(text)}",
         .Some(error) if error.line == line && error.kind == expected => want.clone(),
-        .Some(error) => "line ${error.line}: ${error.message}\n$text"
+        .Some(error) => "line ${error.line}: ${error.message}\n${std.json.encode(text)}"
     }
     compare_rule(mut report, rule, want, actual)
 }
 
-priv fn expect_syntax_error(mut report: Report, rule: str, input: str) {
+priv fn expect_syntax_error(mut report: Report, rule: str, input: str, line: u64, expected: ProblemKind) {
     let result = try parse(input)
-    let actual = if result.is_err() { "reject" } else { "accepted ${std.json.encode(input)}" }
-    compare_rule(mut report, rule, "reject", actual)
+    compare_problem(mut report, rule, input, result.err(), line, expected)
 }
 
 priv fn check_payload(mut report: Report, datatype: str, value: str, allowed: bool) {

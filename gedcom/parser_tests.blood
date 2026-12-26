@@ -20,36 +20,43 @@ test "literal at signs and pointers are distinct" {
 
 test "sections 1.1 and 1.3 reject malformed physical lines" {
     let report = Report {}
-    for s in ["", " 0 HEAD", "00 HEAD", "18446744073709551616 NOTE"] {
-        expect_syntax_error(mut report, "Level", "$s\n")
+    for s in ["", " 0 HEAD", "00 HEAD"] {
+        expect_syntax_error(mut report, "Level", "$s\n", 1, .InvalidLevel)
     }
-    for s in ["0", "0 ", "0  HEAD", "0 HEAD ", "0 @A@  INDI"] {
-        expect_syntax_error(mut report, "delimiters", "$s\n")
+    expect_syntax_error(mut report, "Level", "18446744073709551616 NOTE\n", 1, .LevelOverflow)
+    for s in ["0", "0 ", "0 @A@"] {
+        expect_syntax_error(mut report, "delimiters", "$s\n", 1, .MissingTag)
     }
-    for s in ["0 _", "0 5TAG", "0 Name", "0 CONC x"] {
-        expect_syntax_error(mut report, "Tag", "$s\n")
+    for s in ["0  HEAD", "0 @A@  INDI"] {
+        expect_syntax_error(mut report, "delimiters", "$s\n", 1, .InvalidTag)
     }
+    expect_syntax_error(mut report, "delimiters", "0 HEAD \n", 1, .MissingValue { tag: "HEAD" })
+    for s in ["0 _", "0 5TAG", "0 Name"] {
+        expect_syntax_error(mut report, "Tag", "$s\n", 1, .InvalidTag)
+    }
+    expect_syntax_error(mut report, "Tag", "0 CONC x\n", 1, .ReservedConc)
     for c in ["\u{0000}", "\u{0081}", "\u{FFFF}"] {
-        expect_syntax_error(mut report, "banned characters", "0 NOTE $c\n")
+        expect_syntax_error(mut report, "banned characters", "0 NOTE $c\n", 1, .ForbiddenCharacter)
     }
     for s in ["0 @VOID@ INDI", "0 @@ INDI"] {
-        expect_syntax_error(mut report, "Xref", "$s\n")
+        expect_syntax_error(mut report, "Xref", "$s\n", 1, .InvalidIdentifier)
     }
-    for s in ["0 INDI @x@", "0 NOTE @"] {
-        expect_syntax_error(mut report, "LineVal", "$s\n")
-    }
-    expect_syntax_error(mut report, "EOL", "0 TRLR")
+    expect_syntax_error(mut report, "LineVal", "0 INDI @x@\n", 1, .InvalidPointer { tag: "INDI" })
+    expect_syntax_error(mut report, "LineVal", "0 NOTE @\n", 1, .InvalidPointer { tag: "NOTE" })
+    expect_syntax_error(mut report, "EOL", "0 TRLR", 1, .MissingTerminator)
     finish_gedcom_report(report, "§§1.1, 1.3 line grammar")
 }
 
 test "sections 1.2 and 1.3 reject skipped parents and misplaced continuations" {
     let report = Report {}
-    expect_syntax_error(mut report, "level", "1 NOTE x\n")
-    expect_syntax_error(mut report, "level", "0 INDI\n2 NAME A\n")
-    expect_syntax_error(mut report, "record identifier", "0 INDI\n1 @I@ NAME\n")
-    expect_syntax_error(mut report, "CONT", "0 CONT x\n")
-    for line in ["1 CONT @X@", "1 CONT\n2 CONT x", "1 NOTE x\n1 CONT y", "1 FAMS @X@\n2 CONT y"] {
-        expect_syntax_error(mut report, "CONT", "0 INDI\n$line\n")
+    expect_syntax_error(mut report, "level", "1 NOTE x\n", 1, .SkippedParent)
+    expect_syntax_error(mut report, "level", "0 INDI\n2 NAME A\n", 2, .SkippedParent)
+    expect_syntax_error(mut report, "record identifier", "0 INDI\n1 @I@ NAME\n", 2, .InvalidIdentifier)
+    expect_syntax_error(mut report, "CONT", "0 CONT x\n", 1, .InvalidContinuation)
+    expect_syntax_error(mut report, "CONT", "0 INDI\n1 CONT @X@\n", 2, .InvalidContinuation)
+    expect_syntax_error(mut report, "level", "0 INDI\n1 CONT\n2 CONT x\n", 3, .SkippedParent)
+    for lines in ["1 NOTE x\n1 CONT y", "1 FAMS @X@\n2 CONT y"] {
+        expect_syntax_error(mut report, "CONT", "0 INDI\n$lines\n", 3, .InvalidContinuation)
     }
     finish_gedcom_report(report, "§§1.2–1.3 hierarchy")
 }

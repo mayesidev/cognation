@@ -2,10 +2,16 @@ namespace cognation
 
 test "section 1.4 header and trailer ordering" {
     let report = Report {}
-    for text in ["", "0 TRLR\n", document("0 HEAD\n"), document("0 TRLR\n"), "0 HEAD\n1 GEDC\n2 VERS 7.0\n"] {
+    let cases: Vec<(str, u64, ProblemKind)> = [
+        ("", 1, .MissingHeader),
+        ("0 TRLR\n", 1, .MissingHeader),
+        (document("0 HEAD\n"), 4, .RepeatedHeader),
+        (document("0 TRLR\n"), 4, .MisplacedTrailer),
+        ("0 HEAD\n1 GEDC\n2 VERS 7.0\n", 3, .MissingTrailer)
+    ]
+    for (text, line, expected) in cases {
         let result = try check_document(parse(text)?)
-        let actual = if result.is_err() { "reject" } else { "accepted $text" }
-        compare_rule(mut report, "document order", "reject", actual)
+        compare_problem(mut report, "document order", text, result.err(), line, expected)
     }
     finish_gedcom_report(report, "§1.4 header and trailer order")
 }
