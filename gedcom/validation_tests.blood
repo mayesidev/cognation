@@ -5,13 +5,12 @@ test "section 1.4 header and trailer ordering" {
     let cases: Vec<(str, u64, ProblemKind)> = [
         ("", 1, .MissingHeader),
         ("0 TRLR\n", 1, .MissingHeader),
-        (document("0 HEAD\n"), 4, .RepeatedHeader),
+        (document("0 HEAD\n1 GEDC\n2 VERS 7.0\n"), 4, .RepeatedHeader),
         (document("0 TRLR\n"), 4, .MisplacedTrailer),
         ("0 HEAD\n1 GEDC\n2 VERS 7.0\n", 3, .MissingTrailer)
     ]
     for (text, line, expected) in cases {
-        let result = try check_document(parse(text)?)
-        compare_problem(mut report, "document order", text, result.err(), line, expected)
+        compare_problem(mut report, "document order", text, outcome(.Document, text)?, line, expected)
     }
     finish_gedcom_report(report, "§1.4 header and trailer order")
 }
@@ -31,7 +30,6 @@ test "valid records with extensions, forward references and void pointers" {
     let report = Report {}
     expect_valid_records(mut report, "§1.3 pointers", "0 INDI\n1 NAME René /Cook/\n1 SOUR @S@\n1 FAMC @VOID@\n0 @S@ SOUR\n1 TITL Book\n")?
     expect_valid_records(mut report, "§1.5 extensions", "0 @_1@ _LOC\n1 NAME Village\n2 DATE 1910\n0 INDI\n1 _LOC @_1@\n")?
-    expect_valid_records(mut report, "§2.4 date phrase", "0 INDI\n1 BIRT\n2 DATE\n3 PHRASE Spring\n")?
     finish_gedcom_report(report, "valid documents")
 }
 

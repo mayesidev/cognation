@@ -60,15 +60,6 @@ priv fn expect_syntax_error(mut report: Report, rule: str, input: str, line: u64
     compare_problem(mut report, rule, input, result.err(), line, expected)
 }
 
-priv fn check_payload(mut report: Report, datatype: str, value: str, allowed: bool) {
-    let kind = if datatype == "List#Enum" { "RESN" } else { "" }
-    let accepted = valid_payload(datatype, kind, value)
-    let label = std.json.encode(value)
-    let expected = if allowed { "accept $label" } else { "reject $label" }
-    let actual = if accepted { "accept $label" } else { "reject $label" }
-    compare_rule(mut report, datatype, expected, actual)
-}
-
 priv fn finish_gedcom_report(report: Report, section: str) needs { std.r#test.Asserts } {
     finish_report(report, "GEDCOM $section")
 }

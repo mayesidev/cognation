@@ -1,32 +1,38 @@
 namespace cognation
 
-test "valid lists and exact coordinate boundaries" {
+test "valid integers, lists and exact coordinate boundaries" {
     let report = Report {}
-    check_payload(mut report, "List#Enum", "PRIVACY, LOCKED, _1", true)
-    check_payload(mut report, "Latitude", "S90.0", true)
-    check_payload(mut report, "Longitude", "E180", true)
-    finish_gedcom_report(report, "§§2.3, 2.7, 2.15–16 valid payloads")
+    expect_valid_records(mut report, "List#Enum", "0 INDI\n1 RESN PRIVACY, LOCKED, _1\n")?
+    expect_valid_records(mut report, "nonNegativeInteger", "0 INDI\n1 NCHI 0\n")?
+    expect_valid_records(mut report, "coordinates", "0 INDI\n1 BIRT\n2 PLAC Town\n3 MAP\n4 LATI S90.0\n4 LONG E180\n")?
+    finish_gedcom_report(report, "§§2.2–3, 2.7, 2.15–16 valid payloads")
 }
 
 test "invalid integers, lists, surname delimiters and coordinates" {
     let report = Report {}
-    check_payload(mut report, "nonNegativeInteger", "-1", false)
-    check_payload(mut report, "Name", "Doe/", false)
+    expect_record_error(mut report, "nonNegativeInteger", "0 INDI\n1 NCHI -1\n", 2,
+        .InvalidPayload { structure: "INDI-NCHI", tag: "NCHI" })?
+    expect_record_error(mut report, "Name", "0 INDI\n1 NAME Doe/\n", 2,
+        .InvalidPayload { structure: "INDI-NAME", tag: "NAME" })?
     for value in ["PRIVACY, WRONG", "PRIVACY,,LOCKED", "LOCKED PRIVACY", "LOCK", "OCKED", "_", "_custom"] {
-        check_payload(mut report, "List#Enum", value, false)
+        expect_record_error(mut report, "List#Enum", "0 INDI\n1 RESN $value\n", 2,
+            .InvalidPayload { structure: "RESN", tag: "RESN" })?
     }
-    check_payload(mut report, "Latitude", "N90.00000000000000001", false)
-    check_payload(mut report, "Latitude", "E45", false)
-    check_payload(mut report, "Longitude", "W181", false)
+    let map = "0 INDI\n1 BIRT\n2 PLAC Town\n3 MAP"
+    expect_record_error(mut report, "Latitude", "$map\n4 LATI N90.00000000000000001\n4 LONG E45\n", 5,
+        .InvalidPayload { structure: "LATI", tag: "LATI" })?
+    expect_record_error(mut report, "Latitude", "$map\n4 LATI E45\n4 LONG E45\n", 5,
+        .InvalidPayload { structure: "LATI", tag: "LATI" })?
+    expect_record_error(mut report, "Longitude", "$map\n4 LATI N45\n4 LONG W181\n", 6,
+        .InvalidPayload { structure: "LONG", tag: "LONG" })?
     finish_gedcom_report(report, "§§2.2–3, 2.7–8, 2.15–16 invalid payloads")
 }
 
 test "section 3.3.4 rejects unsupported and malformed GEDC versions" {
     let report = Report {}
     for version in ["5.5.1", "7", "7.0.", "7.0.01", "7.0.beta", "7.0.0.1", "7.0 "] {
-        let node = Structure { line: 3, level: 2, tag: "VERS", xref: "", value: version.clone(), pointer: false }
-        let result = try check_text_payload(node, "GEDC-VERS")
-        compare_problem(mut report, "GEDC.VERS", version, result.err(), 3, .UnsupportedVersion)
+        let text = "0 HEAD\n1 GEDC\n2 VERS $version\n0 TRLR\n"
+        compare_problem(mut report, "GEDC.VERS", text, outcome(.Document, text)?, 3, .UnsupportedVersion)
     }
     finish_gedcom_report(report, "§3.3.4 version")
 }
