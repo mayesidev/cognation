@@ -31,6 +31,7 @@ pub enum ProblemKind {
     ForbiddenChild { parent: str, child: str },
     DuplicateChild { parent: str, child: str },
     MissingChild { parent: str, tag: str, child: str },
+    PlaceFormat { form_line: u64, expected: u64, actual: u64 },
     MissingTranslationMetadata,
     EmptyStructure { tag: str },
     UnsupportedVersion,
@@ -74,6 +75,8 @@ priv fn problem_message(kind: ProblemKind) -> str {
         .ForbiddenChild { parent, child } => "$child is not allowed under $parent",
         .DuplicateChild { parent, child } => "duplicate $child under $parent",
         .MissingChild { tag, child, .. } => "$tag requires $child",
+        .PlaceFormat { form_line, expected, actual } =>
+            "PLAC has $actual jurisdictions, expected $expected from FORM on line $form_line",
         .MissingTranslationMetadata => "note TRAN requires LANG or MIME",
         .EmptyStructure { tag } => "$tag needs a value or a child structure",
         .UnsupportedVersion => "expected GEDCOM version 7.0 or 7.0.x",
@@ -91,6 +94,7 @@ priv fn problem_message(kind: ProblemKind) -> str {
 }
 
 priv fn payload_message(structure: str, tag: str) -> str {
+    if structure == "ADDR" { return "$tag requires a formatted address" }
     let expected = payload_type(structure)
     match expected {
         "None" => "$tag cannot have a value",
@@ -100,6 +104,7 @@ priv fn payload_message(structure: str, tag: str) -> str {
         "Date" => "invalid $tag date expression (for example, 1 JAN 1900)",
         "Date#period" => "$tag requires a date period (for example, FROM 1900 TO 1905)",
         "Date#exact" => "$tag requires a full Gregorian date (for example, 1 JAN 1900)",
+        "List#Text" => "$tag list items cannot start or end with a space",
         "Name" => "$tag requires a name with zero or two surname delimiters (/)",
         _ => "invalid $expected payload for $tag"
     }

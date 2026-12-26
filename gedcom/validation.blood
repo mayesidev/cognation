@@ -29,6 +29,7 @@ priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
 priv fn check_records(nodes: Vec<Structure>) needs { std.sys.Random } fails { Problem, std.sys.IoError } {
     let records = index_records(nodes)?
     let structures = check_structures(nodes, records)?
+    check_places(nodes, structures)?
     check_source_cycles(nodes, structures, records)?
     check_reciprocal_family_links(nodes, records)?
 }
