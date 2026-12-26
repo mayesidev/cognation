@@ -5,7 +5,6 @@ pub fn validate(text: str) -> Assessment needs { std.sys.Random, Images } fails 
     assess(text, false)?
 }
 
-/// Includes nonfatal recommendations and limits of verification for a valid document.
 pub fn inspect(text: str) -> Assessment needs { std.sys.Random, Images } fails { Violations, std.sys.IoError } {
     assess(text, true)?
 }
@@ -21,16 +20,9 @@ pub struct Violations {
 
 priv fn assess(text: str, details: bool) -> Assessment needs { std.sys.Random, Images }
     fails { Violations, std.sys.IoError } {
-    let result = try {
-        let nodes = parse(text)?
-        check_document(nodes)?
-        check_records(nodes, details)?
-    } catch {
-        Problem { line, kind, message } => fail Violations {
-            problems: [Problem { line, kind: move kind, message: move message }]
-        },
-        _ => ?
-    }
+    let parsed = parse(text)
+    if !parsed.lost_record { check_document(parsed.nodes, mut parsed.problems) }
+    let result = check_records(move parsed, details)?
     if details {
         review_encoding(mut result.notices, text)
         result.notices.sort_by_key() { entry => entry.line }
@@ -38,32 +30,45 @@ priv fn assess(text: str, details: bool) -> Assessment needs { std.sys.Random, I
     move result
 }
 
-priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
+priv fn check_document(nodes: Vec<Structure>, mut problems: Vec<Problem>) {
     if nodes.is_empty() || nodes[0].tag != "HEAD" {
-        fail problem(1, .MissingHeader)
+        problems.push(problem(1, .MissingHeader))
+        if nodes.is_empty() { return }
     }
+    let trailer = false
     for i in 0..nodes.len() {
         let node = nodes[i]
         if node.level != 0 { continue }
         if node.tag == "HEAD" && i != 0 {
-            fail problem(node.line, .RepeatedHeader)
+            problems.push(problem(node.line, .RepeatedHeader))
         }
-        if node.tag == "TRLR" && i + 1 != nodes.len() {
-            fail problem(node.line, .MisplacedTrailer)
+        if node.tag != "TRLR" { continue }
+        trailer = true
+        if i + 1 != nodes.len() {
+            problems.push(problem(node.line, .MisplacedTrailer))
         }
     }
     let last = nodes[nodes.len() - 1]
-    if last.level != 0 || last.tag != "TRLR" {
-        fail problem(last.line, .MissingTrailer)
+    if !trailer {
+        problems.push(problem(last.line, .MissingTrailer))
     }
 }
 
-priv fn check_records(nodes: Vec<Structure>, details: bool) -> Assessment
-    needs { std.sys.Random, Images } fails { Problem, Violations, std.sys.IoError } {
-    let version = header_version(nodes)?
-    let problems: Vec<Problem> = []
-    let records = index_records(nodes, mut problems)?
-    let extensions = index_extensions(nodes)?
+priv fn check_records(move parsed: Parsed, details: bool) -> Assessment
+    needs { std.sys.Random, Images } fails { Violations, std.sys.IoError } {
+    let nodes = parsed.nodes
+    let problems = move parsed.problems
+    let (version, extensions) = try {
+        (header_version(nodes)?, index_extensions(nodes)?)
+    } catch {
+        Problem { line, kind, message } => {
+            problems.push(Problem { line, kind: move kind, message: move message })
+            problems.sort_by_key() { entry => entry.line }
+            fail Violations { problems: move problems }
+        },
+        _ => ?
+    }
+    let records = index_records(nodes, parsed.lost_record, mut problems)?
     let structures = check_structures(nodes, records, extensions, version, mut problems)
     check_places(nodes, structures, mut problems)
     check_uids(nodes, structures, mut problems)?

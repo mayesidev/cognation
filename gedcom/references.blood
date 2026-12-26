@@ -2,12 +2,13 @@ namespace cognation
 
 priv struct Records {
     first: std.SecureMap<str, u64>,
+    incomplete: bool,
     ambiguous: Set<u64> = Set.new(),
 }
 
-priv fn index_records(nodes: Vec<Structure>, mut problems: Vec<Problem>) -> Records
+priv fn index_records(nodes: Vec<Structure>, incomplete: bool, mut problems: Vec<Problem>) -> Records
     needs { std.sys.Random } fails { std.sys.IoError } {
-    let records = Records { first: std.SecureMap.new<str, u64>()? }
+    let records = Records { incomplete, first: std.SecureMap.new<str, u64>()? }
     for i in 0..nodes.len() {
         let node = nodes[i]
         if node.xref.is_empty() { continue }
@@ -32,6 +33,7 @@ priv fn check_pointer(node: Structure, kind: str, records: Records, nodes: Vec<S
     }
     if node.value == "@VOID@" { return .None }
     let .Some(index) = records.first.get_cloned(node.value) else {
+        if records.incomplete { return .None }
         fail problem(node.line, .UnresolvedPointer { id: node.value.clone() })
     }
     if records.ambiguous.contains(index) { return .None }
@@ -58,6 +60,7 @@ priv fn check_reciprocal_family_links(nodes: Vec<Structure>, structures: Vec<Res
         let family = structures[i].parent
         if structures[family].kind != "record-FAM" || records.ambiguous.contains(family) { continue }
         let .Some(person) = structures[i].target else { continue }
+        if nodes[person].incomplete { continue }
         let required = match structures[i].kind {
             "FAM-HUSB" | "FAM-WIFE" => "FAMS",
             "CHIL" => "FAMC",
