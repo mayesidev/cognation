@@ -54,6 +54,11 @@ priv fn check_document(nodes: Vec<Structure>, mut problems: Vec<Problem>) {
     }
 }
 
+priv fn violations_in_order(move problems: Vec<Problem>) -> Violations {
+    problems.sort_by_key() { entry => entry.line }
+    Violations { problems: move problems }
+}
+
 priv fn check_records(move parsed: Parsed, details: bool) -> Assessment
     needs { std.sys.Random, Images } fails { Violations, std.sys.IoError } {
     let nodes = parsed.nodes
@@ -63,8 +68,7 @@ priv fn check_records(move parsed: Parsed, details: bool) -> Assessment
     } catch {
         Problem { line, kind, message } => {
             problems.push(Problem { line, kind: move kind, message: move message })
-            problems.sort_by_key() { entry => entry.line }
-            fail Violations { problems: move problems }
+            fail violations_in_order(move problems)
         },
         _ => ?
     }
@@ -78,12 +82,10 @@ priv fn check_records(move parsed: Parsed, details: bool) -> Assessment
     check_record_cycles(nodes, structures, extensions, details, mut notices, mut problems)
     check_crops(nodes, structures, details, mut notices, mut problems)
     if !problems.is_empty() {
-        problems.sort_by_key() { entry => entry.line }
-        fail Violations { problems: move problems }
+        fail violations_in_order(move problems)
     }
     if details {
-        let recommendations = review_records(nodes, structures, extensions)?
-        for entry in recommendations { notices.push(entry.clone()) }
+        review_records(nodes, structures, extensions, mut notices)?
         review_birth_order(nodes, structures, extensions, mut notices)
     }
     if version.newer { notices.push(notice(version.line, .NewerVersion)) }
