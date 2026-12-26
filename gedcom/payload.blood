@@ -8,7 +8,7 @@ priv fn version_seven(s: str) -> bool {
 }
 
 priv fn valid_enum(kind: str, value: str) -> bool {
-    extension(value) || member(choices(kind), value)
+    is_extension(value) || contains_token(choices(kind), value)
 }
 
 priv fn coordinate(value: str, latitude: bool) -> bool {
@@ -73,7 +73,7 @@ priv fn valid_payload(expected: str, kind: str, value: str) -> bool {
         },
         "TagDef" => {
             let parts = value.split(" ")
-            parts.len() == 2 && extension(parts[0]) && !parts[1].is_empty()
+            parts.len() == 2 && is_extension(parts[0]) && !parts[1].is_empty()
         },
         "Age" => valid_age(value),
         "Date" => valid_date(value, false),

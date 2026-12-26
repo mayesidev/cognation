@@ -1,0 +1,31 @@
+namespace cognation
+
+priv fn digits(s: str) -> bool {
+    for c in s.chars() {
+        if c < '0' || c > '9' { return false }
+    }
+    !s.is_empty()
+}
+
+priv fn tag_chars(s: str) -> bool {
+    for c in s.chars() {
+        if !((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') { return false }
+    }
+    !s.is_empty()
+}
+
+priv fn valid_tag(tag: str) -> bool {
+    tag_chars(tag) && tag != "_" && tag.byte(0) >= 'A'
+}
+
+priv fn is_extension(s: str) -> bool {
+    s.starts_with("_") && s.len() > 1 && tag_chars(s)
+}
+
+priv fn valid_reference(s: str) -> bool {
+    s.len() >= 3 && s.starts_with("@") && s.ends_with("@") && tag_chars(s[1..s.len() - 1])
+}
+
+priv fn contains_token(words: str, word: str) -> bool {
+    !word.is_empty() && !word.contains(" ") && " $words ".contains(" $word ")
+}

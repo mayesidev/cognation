@@ -10,28 +10,6 @@ pub struct Structure {
     pointer: bool,
 }
 
-priv fn digits(s: str) -> bool {
-    for c in s.chars() {
-        if c < '0' || c > '9' { return false }
-    }
-    !s.is_empty()
-}
-
-priv fn tag_chars(s: str) -> bool {
-    for c in s.chars() {
-        if !((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') { return false }
-    }
-    !s.is_empty()
-}
-
-priv fn extension(s: str) -> bool {
-    s.starts_with("_") && s.len() > 1 && tag_chars(s)
-}
-
-priv fn reference(s: str) -> bool {
-    s.len() >= 3 && s.starts_with("@") && s.ends_with("@") && tag_chars(s[1..s.len() - 1])
-}
-
 priv fn parse_level(prefix: str, line: u64) -> u64 fails { Problem } {
     if !digits(prefix) || (prefix.len() > 1 && prefix.starts_with("0")) {
         fail problem(line, .InvalidLevel)
@@ -45,7 +23,7 @@ priv fn parse_identifier(s: str, mut start: u64, level: u64, line: u64) -> str f
     if start >= s.len() || s.byte(start) != '@' { return "" }
     let end = s.find_from(" ", start) ?? s.len()
     let id = s[start..end].clone()
-    if level != 0 || !reference(id) || id == "@VOID@" {
+    if level != 0 || !valid_reference(id) || id == "@VOID@" {
         fail problem(line, .InvalidIdentifier)
     }
     start = end + 1
@@ -58,7 +36,7 @@ priv fn decode_value(s: str, tag_end: u64, tag: str, line: u64) -> (str, bool) f
     if start == s.len() { fail problem(line, .MissingValue { tag: tag.clone() }) }
     if s.byte(start) != '@' { return (s[start..s.len()].clone(), false) }
     if s[start..s.len()].starts_with("@@") { return (s[start + 1..s.len()].clone(), false) }
-    if !reference(s[start..s.len()]) { fail problem(line, .InvalidPointer { tag: tag.clone() }) }
+    if !valid_reference(s[start..s.len()]) { fail problem(line, .InvalidPointer { tag: tag.clone() }) }
     (s[start..s.len()].clone(), true)
 }
 
@@ -75,7 +53,7 @@ priv fn parse_line(s: str, line: u64) -> Structure fails { Problem } {
     if start >= s.len() { fail problem(line, .MissingTag) }
     let end = s.find_from(" ", start) ?? s.len()
     let tag = s[start..end].clone()
-    if !tag_chars(tag) || tag == "_" || tag.byte(0) < 'A' {
+    if !valid_tag(tag) {
         fail problem(line, .InvalidTag)
     }
     if tag == "CONC" { fail problem(line, .ReservedConc) }
