@@ -1,6 +1,26 @@
 # Contributing to Cognation
 
-## Test against the GEDCOM specification
+## Testing
+
+### Run the tests
+
+Complete the [setup](README.md#getting-started). After edits, run both commands.
+
+1. `blood check` checks Cognation’s source code for compiler errors.
+2. `blood test` runs Cognation’s automated tests to verify its behavior.
+
+### Work offline
+
+To work offline, run the tests once with internet access and `curl`
+available. This caches verified GEDCOM declarations locally. For another
+offline checkout of the same revision, copy the `testdata` directory
+unchanged. Keep downloaded declarations out of version control.
+
+If the tests cannot verify the declarations, restore a trusted copy or
+rerun with internet access. A failure to obtain the reference data leaves
+the affected rules untested.
+
+### Test against the GEDCOM specification
 
 **The specification determines the expected result.** Run Cognation to
 observe the actual result. Before submitting a test, ask whether it would
@@ -22,7 +42,7 @@ an otherwise valid record must fail with none and pass with one or two.
 The expected results stay the same even if Cognation mistakenly treats
 the child as optional.
 
-## Keep failures independent
+### Keep failures independent
 
 - Group variations of the same rule together. Add a separate test when it
   covers a distinct requirement, such as helping a user locate an error.
@@ -34,26 +54,14 @@ the child as optional.
   the affected rules in isolation where possible. Keep the original
   failure visible even if the isolated tests pass.
 
-## Testing
+## Documentation
 
-Complete the [setup](README.md#getting-started). After edits, run both commands.
-
-1. `blood check` checks Cognation’s source code for compiler errors.
-2. `blood test` runs Cognation’s automated tests to verify its behavior.
-
-To work offline, run the tests once with internet access and `curl`
-available. This caches verified GEDCOM declarations locally. For another
-offline checkout of the same revision, copy the `testdata` directory
-unchanged. Keep downloaded declarations out of version control.
-
-If the tests cannot verify the declarations, restore a trusted copy or
-rerun with internet access. A failure to obtain the reference data leaves
-the affected rules untested.
-
-## Keep documentation useful
+### Describe outcomes
 
 Explain what readers can accomplish, how to interpret the result and what
 to do next.
+
+### Keep one source of truth
 
 Document each topic in one place and link to it from other guides. When
 code or configuration already defines a value, link to its source. Leave
