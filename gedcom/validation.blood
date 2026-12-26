@@ -1,16 +1,16 @@
 namespace cognation
 
 /// Reports one violation in detection order.
-pub fn validate(text: str) needs { std.sys.Random } fails { Problem, std.sys.IoError } {
+pub fn validate(text: str) needs { std.sys.Random, Images } fails { Problem, std.sys.IoError } {
     let _ = assess(text, false)?
 }
 
 /// Includes nonfatal recommendations and limits of verification for a valid document.
-pub fn inspect(text: str) -> Vec<Notice> needs { std.sys.Random } fails { Problem, std.sys.IoError } {
+pub fn inspect(text: str) -> Vec<Notice> needs { std.sys.Random, Images } fails { Problem, std.sys.IoError } {
     assess(text, true)?
 }
 
-priv fn assess(text: str, details: bool) -> Vec<Notice> needs { std.sys.Random } fails { Problem, std.sys.IoError } {
+priv fn assess(text: str, details: bool) -> Vec<Notice> needs { std.sys.Random, Images } fails { Problem, std.sys.IoError } {
     let nodes = parse(text)?
     check_document(nodes)?
     let notices = check_records(nodes, details)?
@@ -42,17 +42,18 @@ priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
 }
 
 priv fn check_records(nodes: Vec<Structure>, details: bool) -> Vec<Notice>
-    needs { std.sys.Random } fails { Problem, std.sys.IoError } {
+    needs { std.sys.Random, Images } fails { Problem, std.sys.IoError } {
     let records = index_records(nodes)?
     let extensions = index_extensions(nodes)?
     let structures = check_structures(nodes, records, extensions)?
     check_places(nodes, structures)?
     check_uids(nodes, structures)?
-    check_crops(nodes, structures, records)?
     check_translations(nodes, structures)?
     check_source_cycles(nodes, structures, records)?
     check_reciprocal_family_links(nodes, records)?
-    if details { review_records(nodes, structures, extensions, records)? } else { [] }
+    let notices: Vec<Notice> = if details { review_records(nodes, structures, extensions)? } else { [] }
+    check_crops(nodes, structures, records, details, mut notices)?
+    move notices
 }
 
 priv struct Resolved {

@@ -90,3 +90,20 @@ test "detailed validation still rejects mandatory violations" {
         assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
     }
 }
+
+test "validation resolves local crops relative to the GEDCOM file and respects file order" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        std.sys.Fs.make_dir_all("tree/media")?
+        std.sys.Fs.write("tree/media/photo.gif", std.enc.hex_decode_vec("47494638396128001400f00000")?)?
+        let link = "0 INDI\n1 OBJE @M@\n2 CROP\n3 TOP 21\n0 @M@ OBJE\n"
+        let photo = "1 FILE media/photo.gif\n2 FORM image/gif\n"
+        let missing = "1 FILE media/missing.gif\n2 FORM image/gif\n"
+        std.sys.write_text("tree/a.ged", document("$link$photo"))?
+        std.sys.write_text("tree/b.ged", document("$link$missing$photo"))?
+        assert run(["validate", "tree/a.ged"])? == 1
+        assert run(["validate", "--details", "tree/b.ged"])? == 0
+        let errors = std.sys.Stdio.Capture.stderr_text()?
+        assert errors.contains("tree/a.ged:6: CROP") && errors.contains("40 by 20")
+        assert errors.contains("tree/b.ged:6: unverified:") && errors.contains("pixel")
+    }
+}

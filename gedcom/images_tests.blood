@@ -1,0 +1,44 @@
+namespace cognation
+
+test "read pixel dimensions from local raster image headers" {
+    let report = Report {}
+    // PNG IHDR, GIF logical screen, JPEG SOF, WebP VP8/VP8L/VP8X and TIFF IFD entries.
+    let cases = [
+        ("PNG", "89504e470d0a1a0a0000000d4948445200000028000000140103000000c588edf8"),
+        ("GIF", "47494638396128001400f00000"),
+        ("JPEG", "ffd8ffe000041122ffc0000b080014002801011100"),
+        ("WebP", "524946464c0000005745425056503820400000003003009d012a28001400"),
+        ("WebP lossless", "524946461c000000574542505650384c0f0000002f27c00400"),
+        ("WebP extended", "524946461600000057454250565038580a00000000000000270000130000"),
+        ("TIFF little-endian", "49492a00080000000200000104000100000028000000010103000100000014000000"),
+        ("TIFF big-endian", "4d4d002a000000080002010000030000000100280000010100040000000100000014")
+    ]
+    provide { std.sys.MemFs, LocalImages("tree") } {
+        std.sys.Fs.make_dir_all("tree/media")?
+        for (format, header) in cases {
+            std.sys.Fs.write("tree/media/a b", std.enc.hex_decode_vec(header)?)?
+            let actual = match Images.dimensions("media/a%20b") {
+                .Some(size) => "${size.width} by ${size.height}",
+                .None => "no dimensions"
+            }
+            compare_rule(mut report, format, "40 by 20", actual)
+        }
+    }
+    finish_report(report, "image dimensions")
+}
+
+test "unavailable or truncated image headers cannot establish crop bounds" {
+    let report = Report {}
+    provide { std.sys.MemFs, LocalImages("tree") } {
+        std.sys.Fs.make_dir_all("tree")?
+        for header in ["ffd8ff", "ffd8ffe0ffff0011223344", "4d4d002affffffff0000", "89504e470d0a1a0a0000000d"] {
+            std.sys.Fs.write("tree/a", std.enc.hex_decode_vec(header)?)?
+            compare_rule(mut report, header, "false", "${Images.dimensions("a").is_some()}")
+        }
+        std.sys.Fs.write("outside", std.enc.hex_decode_vec("47494638396128001400f00000")?)?
+        for url in ["%2Foutside", "%2e%2e/outside", "file:///outside", "https://example.org/outside", "missing"] {
+            compare_rule(mut report, url, "false", "${Images.dimensions(url).is_some()}")
+        }
+    }
+    finish_report(report, "unverified image dimensions")
+}

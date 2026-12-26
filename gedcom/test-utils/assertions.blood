@@ -17,6 +17,10 @@ priv fn actual_payload_declaration(kind: str) -> str {
 priv enum Scope { Document, Records }
 
 priv fn outcome(scope: Scope, text: str) -> Option<Problem> fails { std.sys.IoError } {
+    provide { NoImages } { image_outcome(scope, text)? }
+}
+
+priv fn image_outcome(scope: Scope, text: str) -> Option<Problem> needs { Images } fails { std.sys.IoError } {
     provide { std.sys.Random.Fixed } {
         try {
             match scope {
