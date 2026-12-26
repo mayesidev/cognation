@@ -13,7 +13,7 @@ test "preserve text, BOM, escapes, empty continuations and physical line numbers
 
 test "literal at signs and pointers are distinct" {
     let nodes = parse("0 _A @@I@\n0 _B @I@\n0 _C a@b\n")?
-    assert nodes[0].value == nodes[1].value
+    assert nodes[0].value == "@I@" && nodes[1].value == "@I@"
     assert !nodes[0].pointer && nodes[1].pointer
     assert nodes[2].value == "a@b"
 }

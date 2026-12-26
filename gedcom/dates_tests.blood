@@ -2,13 +2,14 @@ namespace cognation
 
 test "section 2.4 valid dates with independent calendars and qualifiers" {
     let report = Report {}
-    for date in ["", "1900", "ABT APR 1910", "BET 1 JAN 1901 AND FEB 1902", "TO 123 BCE",
+    expect_valid_records(mut report, "Date", "0 INDI\n1 BIRT\n2 DATE\n3 PHRASE Spring\n")?
+    for date in ["1900", "ABT APR 1910", "BET 1 JAN 1901 AND FEB 1902", "TO 123 BCE",
         "FROM JULIAN 29 FEB 1900 TO 1901", "29 FEB 2000", "FRENCH_R 1 VEND 3",
         "HEBREW 15 NSN 5784", "_CAL 2 _MONTH 45 _EPOCH"] {
-        check_payload(mut report, "Date", date, true)
+        expect_valid_records(mut report, "Date", "0 INDI\n1 BIRT\n2 DATE $date\n")?
     }
-    check_payload(mut report, "Date#period", "FROM 1900", true)
-    check_payload(mut report, "Date#exact", "1 JAN 1900", true)
+    expect_valid_records(mut report, "Date#period", "0 INDI\n1 NO BIRT\n2 DATE FROM 1900\n")?
+    expect_valid_records(mut report, "Date#exact", "0 INDI\n1 CHAN\n2 DATE 1 JAN 1900\n")?
     finish_gedcom_report(report, "§2.4 valid dates")
 }
 
@@ -17,20 +18,24 @@ test "section 2.4 invalid dates and incomplete periods" {
     for date in ["unknown", "0000", "29 FEB 1900", "31 APR 2000", "FEB", "0 JAN 1900",
         "1900-01-01", "1  MAY 1999", "BET 1900", "BET 1900 AND ", "TO ", "FROM 1 TO 2 TO 3",
         "FROM JULIAN 1 JAN 1900 TO 29 FEB 1900", "1 JAN 1900 AD", "HEBREW JAN 2000", "🔥"] {
-        check_payload(mut report, "Date", date, false)
+        expect_record_error(mut report, "Date", "0 INDI\n1 BIRT\n2 DATE $date\n", 3,
+            .InvalidPayload { structure: "DATE", tag: "DATE" })?
     }
-    check_payload(mut report, "Date#period", "1900", false)
-    check_payload(mut report, "Date#exact", "JAN 1900", false)
+    expect_record_error(mut report, "Date#period", "0 INDI\n1 NO BIRT\n2 DATE 1900\n", 3,
+        .InvalidPayload { structure: "NO-DATE", tag: "DATE" })?
+    expect_record_error(mut report, "Date#exact", "0 INDI\n1 CHAN\n2 DATE JAN 1900\n", 3,
+        .InvalidPayload { structure: "DATE-exact", tag: "DATE" })?
     finish_gedcom_report(report, "§2.4 invalid dates")
 }
 
 test "sections 2.5 and 2.6 valid ages and times" {
     let report = Report {}
-    for age in ["", "< 1y", "2y 13m 3w 1d", "> 0d"] {
-        check_payload(mut report, "Age", age, true)
+    expect_valid_records(mut report, "Age", "0 INDI\n1 DEAT\n2 AGE\n3 PHRASE Infant\n")?
+    for age in ["< 1y", "2y 13m 3w 1d", "> 0d"] {
+        expect_valid_records(mut report, "Age", "0 INDI\n1 DEAT\n2 AGE $age\n")?
     }
     for time in ["0:00", "12:00:59.42Z", "23:59Z"] {
-        check_payload(mut report, "Time", time, true)
+        expect_valid_records(mut report, "Time", "0 INDI\n1 CHAN\n2 DATE 1 JAN 1900\n3 TIME $time\n")?
     }
     finish_gedcom_report(report, "§§2.5–2.6 valid ages and times")
 }
@@ -38,10 +43,12 @@ test "sections 2.5 and 2.6 valid ages and times" {
 test "sections 2.5 and 2.6 invalid age units and time components" {
     let report = Report {}
     for age in ["1", "1y 1y", "4d 3m", "<1w", "2é", "1Y"] {
-        check_payload(mut report, "Age", age, false)
+        expect_record_error(mut report, "Age", "0 INDI\n1 DEAT\n2 AGE $age\n", 3,
+            .InvalidPayload { structure: "AGE", tag: "AGE" })?
     }
     for time in ["24:00", "08:60", "0:0", "Z", "1:23:60", "1:23:00.", "2:30z"] {
-        check_payload(mut report, "Time", time, false)
+        expect_record_error(mut report, "Time", "0 INDI\n1 CHAN\n2 DATE 1 JAN 1900\n3 TIME $time\n", 4,
+            .InvalidPayload { structure: "TIME", tag: "TIME" })?
     }
     finish_gedcom_report(report, "§§2.5–2.6 invalid ages and times")
 }
