@@ -7,3 +7,4 @@
 *.o
 *.obj
 /cognation
+/testdata/gedcom-*/*.tsv
