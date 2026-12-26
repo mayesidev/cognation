@@ -42,3 +42,19 @@ priv fn check_enumeration(mut report: Report, spec: Examples, kind: str, declare
         compare_rule(mut report, kind, expected, actual)
     }
 }
+
+priv fn check_enum_aliases(mut report: Report, spec: Examples, kind: str, set_name: str,
+    terms: Map<str, Vec<str>>) fails { std.NotFound, std.sys.IoError } {
+    let (prefix, level) = example_prefix(spec, kind, .Records)?
+    let branch = example_with_value(spec, kind, level, "", "_VALUE")?
+    let tag = spec.tags.get(kind)?
+    for term in terms.keys_view() {
+        let text = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n2 TAG _VALUE https://gedcom.io/terms/v7/$term\n$prefix$branch"
+        if terms.get(term)?.contains(set_name) {
+            expect_valid_records(mut report, kind, text)?
+        } else {
+            expect_record_error(mut report, kind, text, 6 + prefix.lines().len(),
+                .InvalidPayload { structure: kind.clone(), tag: tag.clone() })?
+        }
+    }
+}
