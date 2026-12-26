@@ -7,7 +7,7 @@ test "7.0.18 cardinality of every standard child" {
     assert spec.paths.len() == 180
     let report = Report {}
     for row in cards { check_cardinality(mut report, spec, row)? }
-    finish_report(report, "7.0.18 §3.2 cardinality")
+    finish_gedcom_report(report, "7.0.18 §3.2 cardinality")
 }
 
 test "7.0.18 enumeration membership and enforcement" {
@@ -54,5 +54,5 @@ test "7.0.18 enumeration membership and enforcement" {
         }
         spec.values.insert(kind.clone(), move original)
     }
-    finish_report(report, "7.0.18 §§2.3, 3.4 enumerations")
+    finish_gedcom_report(report, "7.0.18 §§2.3, 3.4 enumerations")
 }

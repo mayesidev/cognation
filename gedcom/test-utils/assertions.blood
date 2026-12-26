@@ -59,3 +59,7 @@ priv fn check_payload(mut report: Report, datatype: str, value: str, allowed: bo
     let actual = if accepted { "accept $label" } else { "reject $label" }
     compare_rule(mut report, datatype, expected, actual)
 }
+
+priv fn finish_gedcom_report(report: Report, section: str) needs { std.r#test.Asserts } {
+    finish_report(report, "GEDCOM $section")
+}

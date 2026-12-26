@@ -7,7 +7,7 @@ test "section 1.4 header and trailer ordering" {
         let actual = if result.is_err() { "reject" } else { "accepted $text" }
         compare_rule(mut report, "document order", "reject", actual)
     }
-    finish_report(report, "§1.4 header and trailer order")
+    finish_gedcom_report(report, "§1.4 header and trailer order")
 }
 
 test "sections 1.3 and 1.4 forbid header and trailer identifiers and values" {
@@ -16,7 +16,7 @@ test "sections 1.3 and 1.4 forbid header and trailer identifiers and values" {
         expect_records(mut report, "$tag identifier", "0 @A@ $tag\n", 1, "identifier")?
         expect_records(mut report, "$tag value", "0 $tag x\n", 1, "value")?
     }
-    finish_report(report, "§§1.3–1.4 pseudo-structures")
+    finish_gedcom_report(report, "§§1.3–1.4 pseudo-structures")
 }
 
 test "section 3.3.4 rejects unsupported and malformed GEDC versions" {
@@ -28,7 +28,7 @@ test "section 3.3.4 rejects unsupported and malformed GEDC versions" {
         let actual = if result.is_err() { "reject" } else { "accepted ${std.json.encode(version)}" }
         compare_rule(mut report, "GEDC.VERS", "reject", actual)
     }
-    finish_report(report, "§3.3.4 version")
+    finish_gedcom_report(report, "§3.3.4 version")
 }
 
 test "valid records with extensions, forward references and void pointers" {
@@ -36,7 +36,7 @@ test "valid records with extensions, forward references and void pointers" {
     expect_records(mut report, "§1.3 pointers", "0 INDI\n1 NAME René /Cook/\n1 SOUR @S@\n1 FAMC @VOID@\n0 @S@ SOUR\n1 TITL Book\n", 0, "")?
     expect_records(mut report, "§1.5 extensions", "0 @_1@ _LOC\n1 NAME Village\n2 DATE 1910\n0 INDI\n1 _LOC @_1@\n", 0, "")?
     expect_records(mut report, "§2.4 date phrase", "0 INDI\n1 BIRT\n2 DATE\n3 PHRASE Spring\n", 0, "")?
-    finish_report(report, "valid documents")
+    finish_gedcom_report(report, "valid documents")
 }
 
 test "sections 1.3 and 3.1 invalid identifiers and pointer types" {
@@ -46,7 +46,7 @@ test "sections 1.3 and 3.1 invalid identifiers and pointer types" {
     expect_records(mut report, "wrong target type", "0 @I@ INDI\n1 FAMC @I@\n", 2, "expected FAM")?
     expect_records(mut report, "escaped pointer", "0 INDI\n1 SOUR @@S@\n", 2, "pointer")?
     expect_records(mut report, "pointer in text", "0 INDI\n1 NOTE @VOID@\n", 2, "pointer")?
-    finish_report(report, "§§1.3, 3.1 references")
+    finish_gedcom_report(report, "§§1.3, 3.1 references")
 }
 
 test "sections 1.2 and 3.2 reject invalid content and placement" {
@@ -57,7 +57,7 @@ test "sections 1.2 and 3.2 reject invalid content and placement" {
     expect_records(mut report, "record payload", "0 INDI Ann\n1 NAME Ann\n", 1, "cannot have a value")?
     expect_records(mut report, "misplaced child", "0 INDI\n1 NAME Ann\n2 SEX F\n", 3, "not allowed")?
     expect_records(mut report, "event payload", "0 INDI\n1 BIRT N\n", 2, "only Y")?
-    finish_report(report, "§§1.2, 3.2 content and placement")
+    finish_gedcom_report(report, "§§1.2, 3.2 content and placement")
 }
 
 test "section 3.2.2 reciprocal links work in either record order" {
@@ -66,7 +66,7 @@ test "section 3.2.2 reciprocal links work in either record order" {
     let report = Report {}
     expect_records(mut report, "reciprocal links", "$family$people", 0, "")?
     expect_records(mut report, "reciprocal links", "$people$family", 0, "")?
-    finish_report(report, "§3.2.2 families")
+    finish_gedcom_report(report, "§3.2.2 families")
 }
 
 test "section 3.2.2 missing or misplaced reciprocal links" {
@@ -76,7 +76,7 @@ test "section 3.2.2 missing or misplaced reciprocal links" {
     expect_records(mut report, "CHIL needs FAMC", "$family${partner}0 @B@ INDI\n1 FAMS @F@\n", 4, "FAMC")?
     expect_records(mut report, "CHIL needs FAMC", "$family${partner}0 @B@ INDI\n1 BIRT\n2 FAMC @F@\n", 4, "FAMC")?
     expect_records(mut report, "WIFE needs FAMS", "${family}0 @B@ INDI\n1 FAMC @F@\n0 @A@ INDI\n1 NAME A\n", 2, "FAMS")?
-    finish_report(report, "§3.2.2 invalid links")
+    finish_gedcom_report(report, "§3.2.2 invalid links")
 }
 
 test "section 3.3.4 permits either or both language and media type for translations" {
@@ -87,12 +87,12 @@ test "section 3.3.4 permits either or both language and media type for translati
             expect_records(mut report, "NOTE-TRAN", "$prefix$fields", 0, "")?
         }
     }
-    finish_report(report, "§3.3.4 translations")
+    finish_gedcom_report(report, "§3.3.4 translations")
 }
 
 test "section 3.3.4 rejects translations lacking both language and media type" {
     let report = Report {}
     expect_records(mut report, "NOTE-TRAN", "0 INDI\n1 NOTE Text\n2 TRAN Texte\n", 3, "LANG or MIME")?
     expect_records(mut report, "NOTE-TRAN", "0 SNOTE Text\n1 TRAN Texte\n", 2, "LANG or MIME")?
-    finish_report(report, "§3.3.4 missing translation metadata")
+    finish_gedcom_report(report, "§3.3.4 missing translation metadata")
 }
