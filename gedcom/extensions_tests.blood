@@ -58,3 +58,28 @@ test "section 1.5.1 conflicting definitions cannot depend on declaration order" 
         "$schema${prefix}enum-PRIVACY\n${prefix}enum-PARENT\n0 INDI\n1 RESN _A\n1 ASSO @VOID@\n2 ROLE _A\n")?
     finish_gedcom_report(report, "§1.5.1 overlapping definitions")
 }
+
+test "sections 1.5 and 2.4 documented terms keep their role wherever the spelling appears" {
+    let report = Report {}
+    let schema = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n"
+    let prefix = "2 TAG _T https://gedcom.io/terms/v7/"
+    for term in ["DATE", "month-JAN", "cal-JULIAN"] {
+        let data = "$schema$prefix$term\n0 INDI\n1 RESN LOCKED, _T\n"
+        expect_record_error(mut report, "non-enum in list", data, 7,
+            .InvalidPayload { structure: "RESN", tag: "RESN" })?
+    }
+    for term in ["DATE", "enum-LOCKED"] {
+        for date in ["_T 1900", "_CUSTOM 1 _T 1900", "_CUSTOM 1900 _T"] {
+            let data = "$schema$prefix$term\n0 INDI\n1 BIRT\n2 DATE $date\n"
+            expect_record_error(mut report, "non-date term", data, 8,
+                .InvalidPayload { structure: "DATE", tag: "DATE" })?
+        }
+    }
+    for term in ["enum-LOCKED", "month-JAN", "cal-JULIAN"] {
+        let data = "$schema$prefix$term\n0 INDI\n1 _T text\n"
+        expect_record_error(mut report, "non-structure term", data, 7, .NotStructure { tag: "_T" })?
+    }
+    let definitions = "${prefix}DATE\n${prefix}enum-LOCKED\n"
+    expect_valid_records(mut report, "two disjoint uses", "$schema${definitions}0 INDI\n1 _T 2000\n1 RESN _T\n")?
+    finish_gedcom_report(report, "§1.5 URI context")
+}
