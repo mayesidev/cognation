@@ -61,22 +61,26 @@ priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
 priv fn check_records(nodes: Vec<Structure>, details: bool) -> Assessment
     needs { std.sys.Random, Images } fails { Problem, Violations, std.sys.IoError } {
     let version = header_version(nodes)?
-    let records = index_records(nodes)?
-    let extensions = index_extensions(nodes)?
     let problems: Vec<Problem> = []
+    let records = index_records(nodes, mut problems)?
+    let extensions = index_extensions(nodes)?
     let structures = check_structures(nodes, records, extensions, version, mut problems)
+    check_places(nodes, structures, mut problems)
+    check_uids(nodes, structures, mut problems)?
+    check_translations(nodes, structures, mut problems)?
+    check_reciprocal_family_links(nodes, structures, records, mut problems)
+    let notices: Vec<Notice> = []
+    check_record_cycles(nodes, structures, extensions, details, mut notices, mut problems)
+    check_crops(nodes, structures, details, mut notices, mut problems)
     if !problems.is_empty() {
         problems.sort_by_key() { entry => entry.line }
         fail Violations { problems: move problems }
     }
-    check_places(nodes, structures)?
-    check_uids(nodes, structures)?
-    check_translations(nodes, structures)?
-    check_reciprocal_family_links(nodes, records)?
-    let notices: Vec<Notice> = if details { review_records(nodes, structures, extensions)? } else { [] }
+    if details {
+        let recommendations = review_records(nodes, structures, extensions)?
+        for entry in recommendations { notices.push(entry.clone()) }
+        review_birth_order(nodes, structures, extensions, mut notices)
+    }
     if version.newer { notices.push(notice(version.line, .NewerVersion)) }
-    if details { review_birth_order(nodes, structures, records, extensions, mut notices) }
-    check_record_cycles(nodes, structures, records, extensions, details, mut notices)?
-    check_crops(nodes, structures, records, details, mut notices)?
     Assessment { version: move version.value, notices: move notices }
 }

@@ -27,7 +27,7 @@ priv fn born_before(a: CalendarDate, b: CalendarDate) -> bool {
     a.day != 0 && a.day < b.day
 }
 
-priv fn review_birth_order(nodes: Vec<Structure>, structures: Vec<Resolved>, records: std.SecureMap<str, u64>,
+priv fn review_birth_order(nodes: Vec<Structure>, structures: Vec<Resolved>,
     extensions: std.SecureMap<str, str>, mut notices: Vec<Notice>) {
     let births = Map.new<u64, CalendarDate>()
     for person in 0..structures.len() {
@@ -41,7 +41,7 @@ priv fn review_birth_order(nodes: Vec<Structure>, structures: Vec<Resolved>, rec
         let latest = Map.new<str, u64>()
         for link in structures[family].children {
             if structures[link].kind != "CHIL" { continue }
-            let .Some(person) = records.get_cloned(nodes[link].value) else { continue }
+            let .Some(person) = structures[link].target else { continue }
             let .Some(date) = births.lookup(person) else { continue }
             if latest.lookup(date.calendar) is .Some(previous) {
                 let .Some(prior) = births.lookup(previous) else { continue }

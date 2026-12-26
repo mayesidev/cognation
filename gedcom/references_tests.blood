@@ -63,3 +63,17 @@ test "section 3.3.4 a UID identifies only one structure" {
         "${person}0 INDI\n1 UID local Id\n1 UID Local Id \n1 _CUSTOM\n2 UID Local Id\n")?
     finish_gedcom_report(report, "§3.3.4 UID")
 }
+
+test "ambiguous and wrong targets do not produce secondary errors or mask independent violations" {
+    let people = "0 @A@ INDI\n1 NAME Alex\n1 SEX Z\n0 @B@ INDI\n1 UID x\n0 @B@ SOUR\n1 TITL Index\n"
+    let family = "0 @F@ FAM\n1 CHIL @A@\n1 HUSB @B@\n1 OBJE @A@\n2 CROP\n3 TOP 3\n"
+    let sources = "0 @S@ SOUR\n1 SNOTE @N@\n0 @N@ SNOTE Notes\n1 SOUR @S@\n1 UID x\n"
+    let errors = violations(document("$people$family$sources"))?
+    assert errors.len() == 6
+    assert errors[0].line == 6 && errors[0].kind is .InvalidPayload { tag: "SEX", .. }
+    assert errors[1].line == 9 && errors[1].kind is .DuplicateIdentifier { first_line: 7, .. }
+    assert errors[2].line == 12 && errors[2].kind is .MissingFamilyLink { required: "FAMC", .. }
+    assert errors[3].line == 14 && errors[3].kind is .WrongTarget { expected: "OBJE", .. }
+    assert errors[4].line == 20 && errors[4].kind is .SourceCycle { record_line: 17 }
+    assert errors[5].line == 21 && errors[5].kind is .DuplicateUid { first_line: 8 }
+}

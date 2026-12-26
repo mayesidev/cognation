@@ -14,25 +14,25 @@ priv fn place_format(node: Structure) -> PlaceFormat {
     PlaceFormat { line: node.line, count }
 }
 
-priv fn check_places(nodes: Vec<Structure>, structures: Vec<Resolved>) fails { Problem } {
+priv fn check_places(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>) {
     let default_format: Option<PlaceFormat> = .None
     for i in 0..structures.len() {
-        if structures[i].kind == "HEAD-PLAC-FORM" {
+        if !structures[i].invalid && structures[i].kind == "HEAD-PLAC-FORM" {
             default_format = .Some(place_format(nodes[i]))
         }
     }
     for i in 0..structures.len() {
-        if structures[i].kind != "PLAC" { continue }
+        if structures[i].invalid || structures[i].kind != "PLAC" { continue }
         let format = default_format
         for child in structures[i].children {
             if structures[child].kind == "PLAC-FORM" {
-                format = .Some(place_format(nodes[child]))
+                format = if structures[child].invalid { .None } else { .Some(place_format(nodes[child])) }
             }
         }
         let .Some(form) = format else { continue }
         let actual = place_format(nodes[i]).count
         if actual != form.count {
-            fail problem(nodes[i].line, .PlaceFormat { form_line: form.line, expected: form.count, actual })
+            problems.push(problem(nodes[i].line, .PlaceFormat { form_line: form.line, expected: form.count, actual }))
         }
     }
 }
