@@ -1,0 +1,31 @@
+namespace cognation
+
+// The schema suite checks type selection. Here the type comes from chapter 2.
+priv fn check_payload(mut report: Report, datatype: str, value: str, allowed: bool) {
+    let kind = if datatype == "List#Enum" { "RESN" } else { "" }
+    let accepted = valid_payload(datatype, kind, value)
+    let label = std.json.encode(value)
+    let expected = if allowed { "accept $label" } else { "reject $label" }
+    let actual = if accepted { "accept $label" } else { "reject $label" }
+    compare_rule(mut report, datatype, expected, actual)
+}
+
+test "valid lists and exact coordinate boundaries" {
+    let report = Report {}
+    check_payload(mut report, "List#Enum", "PRIVACY, LOCKED", true)
+    check_payload(mut report, "Latitude", "S90.0", true)
+    check_payload(mut report, "Longitude", "E180", true)
+    finish_report(report, "§§2.7, 2.15–16 valid payloads")
+}
+
+test "invalid integers, lists, surname delimiters and coordinates" {
+    let report = Report {}
+    check_payload(mut report, "nonNegativeInteger", "-1", false)
+    check_payload(mut report, "Name", "Doe/", false)
+    check_payload(mut report, "List#Enum", "PRIVACY, WRONG", false)
+    check_payload(mut report, "List#Enum", "PRIVACY,,LOCKED", false)
+    check_payload(mut report, "Latitude", "N90.00000000000000001", false)
+    check_payload(mut report, "Latitude", "E45", false)
+    check_payload(mut report, "Longitude", "W181", false)
+    finish_report(report, "§§2.2, 2.7–8, 2.15–16 invalid payloads")
+}
