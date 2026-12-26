@@ -34,9 +34,9 @@ the child as optional.
   the affected rules in isolation where possible. Keep the original
   failure visible even if the isolated tests pass.
 
-## Check the source code and run the test suite
+## Testing
 
-Follow the [setup instructions](README.md#getting-started), then run both commands.
+Complete the [setup](README.md#getting-started). After edits, run both commands.
 
 1. `blood check` checks Cognation’s source code for compiler errors.
 2. `blood test` runs Cognation’s automated tests to verify its behavior.
