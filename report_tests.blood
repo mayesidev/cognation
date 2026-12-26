@@ -1,0 +1,59 @@
+namespace cognation
+
+// Count distinct rules, even when several inputs exercise the same rule.
+// Only the final report asserts, so a mismatch cannot abort the remaining cases.
+priv struct Report {
+    rules: Set<str> = Set.new(),
+    failures: Map<str, Vec<str>> = Map.new(),
+    // A shared document error can prevent observation of many unrelated rules.
+    // Keep one entry per diagnostic, separate from the isolated rule verdicts.
+    context_errors: Map<str, Vec<str>> = Map.new(),
+}
+
+priv fn compare_rule(mut report: Report, rule: str, expected: str, actual: str) {
+    let _ = report.rules.insert(rule.clone())
+    if expected != actual {
+        report.failures.push_entry(rule.clone(), "expected $expected, got $actual")
+    }
+}
+
+priv fn Report.summary(report: Report, section: str) -> str {
+    let total = report.rules.len()
+    let failed = report.failures.len()
+    let text = "GEDCOM $section\nRules evaluated: $total, passed: ${total - failed}, failed: $failed"
+    for rule in report.failures.keys_view() {
+        text.push("\n  $rule")
+        if report.failures.lookup(rule) is .Some(details) {
+            for detail in details { text.push("\n    $detail") }
+        }
+    }
+    for reason in report.context_errors.keys_view() {
+        if report.context_errors.lookup(reason) is .Some(affected) {
+            text.push("\n  Document error: $reason\n    Rechecked in isolation (${affected.len()}): ")
+            text.push(std.text.join(affected, ", "))
+        }
+    }
+    move text
+}
+
+priv fn finish_report(report: Report, section: str) needs { std.r#test.Asserts } {
+    if !report.failures.is_empty() || !report.context_errors.is_empty() {
+        std.r#test.fail_msg(report.summary(section))
+    }
+}
+
+test "the report counts a rule once and retains later failures" {
+    let report = Report {}
+    compare_rule(mut report, "a", "yes", "no")
+    compare_rule(mut report, "a", "valid", "invalid")
+    compare_rule(mut report, "b", "yes", "yes")
+    compare_rule(mut report, "c", "no", "yes")
+    report.context_errors.push_entry("bad header", "a")
+    report.context_errors.push_entry("bad header", "b")
+    let text = report.summary("example")
+    assert text.contains("evaluated: 3, passed: 1, failed: 2")
+    assert text.contains("expected yes, got no")
+    assert text.contains("expected valid, got invalid")
+    assert text.contains("expected no, got yes")
+    assert text.contains("Rechecked in isolation (2): a, b")
+}

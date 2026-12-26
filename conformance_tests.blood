@@ -94,54 +94,113 @@ priv fn example_prefix(spec: Examples, path: Vec<str>, child: str) -> str fails 
     move text
 }
 
-test "7.0.18 validate zero, one and two children for every declared cardinality" {
+// If an enclosing structure fails, the public validator stops before the
+// target. Exercise its actual child checks directly in a fresh parent frame.
+// Supply all other prerequisites, including the prose rule for NOTE-TRAN.
+priv fn isolated_cardinality(parent: str, tag: str) -> str {
+    let rules = children(parent)
+    let seen: Vec<str> = []
+    for other in rules.required.split(" ") {
+        if !other.is_empty() && other != tag { seen.push(other.clone()) }
+    }
+    if parent == "NOTE-TRAN" { seen.push(if tag == "LANG" { "MIME" } else { "LANG" }) }
+    let frame = Frame { kind: parent.clone(), index: 0, rules: move rules, seen: move seen }
+    let node = Structure { line: 1, level: 0, tag: parent.clone(), xref: "", value: "", pointer: false }
+    let child = Structure { line: 2, level: 1, tag: tag.clone(), xref: "", value: "", pointer: false }
+    let absent = try finish(frame, node, true)
+    let first = try accept(mut frame, child)
+    if first.is_err() { return "child forbidden" }
+    let twice = try accept(mut frame, child)
+    let minimum = if absent.is_ok() { "0" } else { "1" }
+    let maximum = if twice.is_ok() { "M" } else { "1" }
+    "{$minimum:$maximum}"
+}
+
+priv fn check_cardinality(mut report: Report, spec: Examples, row: Vec<str>)
+    fails { std.NotFound, std.sys.IoError } {
+    let parent = row[0]
+    let tag = spec.tags.get(row[1])?
+    let rule = "$parent.$tag"
+    let path = spec.paths.get(parent)?
+    let prefix = example_prefix(spec, path, row[1])?
+    let child = branch(spec, row[1], path.len(), "")?
+    let second = if tag == "TAG" { "${path.len()} TAG _TWO https://example.org/two\n" } else { child }
+
+    // Evaluate all three before interpreting any verdict.
+    let single = problem("$prefix${child}0 TRLR\n")?
+    let absent = problem("${prefix}0 TRLR\n")?
+    let repeated = problem("$prefix$child${second}0 TRLR\n")?
+    if single.message == "$tag is not allowed under $parent" {
+        compare_rule(mut report, rule, row[2], "child forbidden")
+        return
+    }
+    let context = if single.line != 0 { single.message }
+        else if absent.line != 0 && !absent.message.ends_with(" requires $tag") { absent.message }
+        else if repeated.line != 0 && !repeated.message.starts_with("duplicate $tag under ") { repeated.message }
+        else { "" }
+    if !context.is_empty() {
+        report.context_errors.push_entry(context.clone(), rule.clone())
+        compare_rule(mut report, rule, row[2], isolated_cardinality(parent, tag))
+        return
+    }
+    let minimum = if absent.line == 0 { "0" } else { "1" }
+    let maximum = if repeated.line == 0 { "M" } else { "1" }
+    compare_rule(mut report, rule, row[2], "{$minimum:$maximum}")
+}
+
+test "7.0.18 cardinality of every standard child" {
     let cards = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("cardinalities")? }
     assert cards.len() == 1379
     let spec = provide { std.sys.SystemFs, std.sys.SystemProcess } { examples(cards)? }
     assert spec.paths.len() == 180
-    for row in cards {
-        let path = spec.paths.get(row[0])?
-        let prefix = example_prefix(spec, path, row[1])?
-        let child = branch(spec, row[1], path.len(), "")?
-        let second = if row[1] == "TAG" { "${path.len()} TAG _TWO https://example.org/two\n" } else { child }
-        let label = "${row[0]} -> ${row[1]} ${row[2]}"
-        let single = problem("$prefix${child}0 TRLR\n")?
-        if single.line != 0 { std.r#test.fail_msg("$label: ${single.message}\n$prefix$child") }
-        let absent = problem("${prefix}0 TRLR\n")?
-        let repeated = problem("$prefix$child${second}0 TRLR\n")?
-        let tag = spec.tags.get(row[1])?
-        let minimum = if absent.line == 0 { "0" } else { "1" }
-        let maximum = if repeated.line == 0 { "M" } else { "1" }
-        std.r#test.assert_eq_str(label, "{$minimum:$maximum}", row[2])
-        if absent.line != 0 && !absent.message.contains("requires $tag") {
-            std.r#test.fail_msg("$label: unexpected omission diagnostic: ${absent.message}")
-        }
-        if repeated.line != 0 && !repeated.message.contains("duplicate $tag") {
-            std.r#test.fail_msg("$label: unexpected duplicate diagnostic: ${repeated.message}")
-        }
-    }
+    let report = Report {}
+    for row in cards { check_cardinality(mut report, spec, row)? }
+    finish_report(report, "7.0.18 §3.2 cardinality")
 }
 
-test "7.0.18 validator accepts every declared enumeration in its own context" {
+test "7.0.18 enumeration membership and enforcement" {
     let spec = provide { std.sys.SystemFs, std.sys.SystemProcess } { examples(declarations("cardinalities")?)? }
     let bindings = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerations")? }
     let entries = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerationsets")? }
+    assert bindings.len() == 13
+    assert entries.len() == 147
+    let report = Report {}
     for binding in bindings {
         let kind = binding[0]
-        let original = spec.values.get(kind)?
+        let tag = spec.tags.get(kind)?
         let path = spec.paths.get(kind)?
+        let original = spec.values.get(kind)?
         let values = declared_values(entries, binding[1])
-        for value in values {
+        assert !values.is_empty()
+        // Probe every declared value and an undeclared standard token. Keep
+        // membership and behavior under the same rule if both disagree.
+        let cases = values.clone()
+        cases.push("UNDECLARED")
+        let listed = Set.new<str>()
+        for token in choices(kind).split(" ") {
+            if !listed.insert(token.clone()) {
+                compare_rule(mut report, kind, "one entry for $token", "duplicate entry")
+            }
+            if !cases.contains(token) { cases.push(token.clone()) }
+        }
+        for value in cases {
+            let allowed = values.contains(value)
             spec.values.insert(kind.clone(), value.clone())
             let text = example_prefix(spec, path, "")?
             let error = problem("${text}0 TRLR\n")?
-            if error.line != 0 { std.r#test.fail_msg("$kind $value: ${error.message}\n$text") }
+            let accepted = error.line == 0
+            if !accepted && !error.message.ends_with(" for $tag") {
+                report.context_errors.push_entry(error.message.clone(), "$kind $value")
+                accepted = valid_payload(payload_type(kind), kind, value)
+            }
+            let want = if allowed { "allow" } else { "reject" }
+            let got = if accepted { "allow" } else { "reject" }
+            compare_rule(mut report, kind, "$want $value", "$got $value")
+            if accepted == allowed && listed.contains(value) != allowed {
+                compare_rule(mut report, kind, "$want $value", "inconsistent enumeration table")
+            }
         }
-        // Section 2.3 permits extension tags, but an undeclared standard token must fail.
-        spec.values.insert(kind.clone(), "UNDECLARED")
-        let invalid = example_prefix(spec, path, "")?
-        let error = problem("${invalid}0 TRLR\n")?
-        assert error.line != 0 && error.message.contains(spec.tags.get(kind)?)
         spec.values.insert(kind.clone(), move original)
     }
+    finish_report(report, "7.0.18 §§2.3, 3.4 enumerations")
 }

@@ -39,16 +39,14 @@ priv fn payload_declaration(kind: str) -> str {
 test "7.0.18 payload declarations match every standard structure" {
     let rows = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("payloads")? }
     assert rows.len() == 180
+    let report = Report {}
     for row in rows {
         assert row.len() == 2
-        // CONT is folded by the parser, never passed to the payload checker.
-        if row[0] == "CONT" {
-            assert row[1].is_empty()
-            assert parse("0 SNOTE one\n1 CONT two\n")?[0].value == "one\ntwo"
-        } else {
-            std.r#test.assert_eq_str(row[0], payload_declaration(row[0]), row[1])
-        }
+        // The parser owns CONT. It never enters the structure validator.
+        if row[0] == "CONT" { continue }
+        compare_rule(mut report, row[0], row[1], payload_declaration(row[0]))
     }
+    finish_report(report, "7.0.18 §3.2 payload types")
 }
 
 priv fn declared_values(entries: Vec<Vec<str>>, set_name: str) -> Vec<str> {
@@ -63,40 +61,27 @@ priv fn declared_values(entries: Vec<Vec<str>>, set_name: str) -> Vec<str> {
     move expected
 }
 
-test "7.0.18 enumeration sets contain exactly the declared standard values" {
-    let bindings = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerations")? }
-    let entries = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerationsets")? }
-    assert bindings.len() == 13
-    assert entries.len() == 147
-    for binding in bindings {
-        let expected = declared_values(entries, binding[1])
-        assert !expected.is_empty()
-        let actual = choices(binding[0]).split(" ")
-        actual.sort()
-        expected.sort()
-        std.r#test.assert_eq_str(binding[0], std.text.join(actual, " "), std.text.join(expected, " "))
-    }
-}
-
-// Compare both ways so an extra rule in Cognation fails just as a missing one does.
-test "7.0.18 parent and tag pairs resolve to exactly the declared types" {
+// The mapping and the permission to use it are distinct. The cardinality
+// suite checks whether the validator actually accepts a declared child.
+test "7.0.18 resolve declared structure types and detect extra children" {
     let rows = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("substructures")? }
     assert rows.len() == 1389
-    let expected = Map.new<str, str>()
+    let report = Report {}
+    let expected = Set.new<str>()
     let types = Set.new<str>()
     for row in rows {
+        assert row.len() == 3
+        let tag = row[1]
+        if tag == "CONT" { continue }
         let _ = types.insert(row[2].clone())
         if row[0].is_empty() {
-            // The continuation pseudo-structure is only legal below another line.
-            if row[1] == "CONT" {
-                let result = try parse("0 CONT x\n")
-                assert result.is_err()
-            } else {
-                let roots = parse("0 ${row[1]}\n")?
-                std.r#test.assert_eq_str(row[1], root_kind(roots[0])?, row[2])
-            }
+            let root = Structure { line: 1, level: 0, xref: "", tag: tag.clone(), value: "", pointer: false }
+            let actual = root_kind(root) catch { Problem { message, .. } => message }
+            compare_rule(mut report, tag, row[2], actual)
         } else {
-            expected.insert("${row[0]}.${row[1]}", row[2].clone())
+            let key = "${row[0]}.$tag"
+            let _ = expected.insert(key.clone())
+            compare_rule(mut report, key, row[2], child_kind(row[0], tag))
         }
     }
     assert expected.len() == 1379
@@ -106,10 +91,9 @@ test "7.0.18 parent and tag pairs resolve to exactly the declared types" {
             if list.is_empty() { continue }
             for tag in list.split(" ") {
                 let key = "$parent.$tag"
-                let declared = expected.remove(key) ?? "undeclared"
-                std.r#test.assert_eq_str(key, child_kind(parent, tag), declared)
+                if !expected.contains(key) { compare_rule(mut report, key, "undeclared", "allowed") }
             }
         }
     }
-    assert expected.is_empty()
+    finish_report(report, "7.0.18 §3.2 parent and tag mappings")
 }
