@@ -1,0 +1,37 @@
+namespace cognation
+
+test "section 2.10 registered and extension media names" {
+    let report = Report {}
+    let longest = std.text.repeat("a", 127)
+    let file = "0 OBJE\n1 FILE media/photo.jpg\n2 FORM"
+    for value in ["image/jpeg", "application/vnd.example+json", "model/3mf", "X-custom/x-a%*{}",
+        "application/$longest", "application/x-$longest"] {
+        expect_valid_records(mut report, "RFC 2045 §5.1 and RFC 6838 §4.2", "$file $value\n")?
+    }
+    expect_record_error(mut report, "RFC 2045 §5.1", "$file\n", 3,
+        .InvalidPayload { structure: "FORM", tag: "FORM" })?
+    for value in ["image", "/jpeg", "image/", "image/jpeg/extra", "image /jpeg", "image/ jpeg",
+        "image/*", " image/jpeg", "!image/jpeg", "image/.jpeg", "image/jp%g", "image/jpég", "image/x-",
+        "X-/jpeg", "image/x-a?", "image/${longest}a", "${longest}a/jpeg"] {
+        expect_record_error(mut report, "RFC 2045 §5.1 and RFC 6838 §4.2", "$file $value\n", 3,
+            .InvalidPayload { structure: "FORM", tag: "FORM" })?
+    }
+    finish_gedcom_report(report, "§2.10 media names")
+}
+
+test "section 2.10 media parameters, tokens and quoted pairs" {
+    let report = Report {}
+    for value in ["text/html;charset=utf-8", "Text/HTML;Charset=\"utf-8\"", "text/plain \t;\t a=b; c=d",
+        "text/plain;; ; ", "text/plain;foo*=a%20b", "text/plain;a=\"\"",
+        "text/plain;a=\"café; = \\\" \\\\\";b=z"] {
+        expect_valid_records(mut report, "RFC 9110 §§5.6.2–6, 8.3.1", "0 SNOTE Note\n1 MIME $value\n")?
+    }
+    for value in ["text/plain ", "text/plain a=b", "text/plain;a", "text/plain;=b", "text/plain;a=",
+        "text/plain;a =b", "text/plain;a= b", "text/plain;a={b}", "text/plain;a=café",
+        "text/plain;a=\"b", "text/plain;a=\"b\\", "text/plain;a=\"b\\\"", "text/plain;a=\"b\"c",
+        "text/plain;a=\"b\n2 CONT c\""] {
+        expect_record_error(mut report, "RFC 9110 §§5.6.2–6", "0 SNOTE Note\n1 MIME $value\n", 2,
+            .InvalidPayload { structure: "MIME", tag: "MIME" })?
+    }
+    finish_gedcom_report(report, "§2.10 media parameters")
+}
