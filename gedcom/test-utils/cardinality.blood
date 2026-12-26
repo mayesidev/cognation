@@ -10,7 +10,12 @@ priv fn check_cardinality(mut report: Report, spec: Examples, row: Vec<str>)
     let parent_line = prefix.lines().len() + 1
     prefix.push(example_branch(spec, parent, level, child_kind)?)
     let child = example_branch(spec, child_kind, level + 1, "")?
-    let second = if tag == "TAG" { "${level + 1} TAG _TWO https://example.org/two\n" } else { child }
+    let second = match child_kind {
+        "TAG" => "${level + 1} TAG _TWO https://example.org/two\n",
+        "FILE-TRAN" => "${level + 1} TRAN media/copy.pdf\n${level + 2} FORM application/pdf\n",
+        "NAME-TRAN" | "PLAC-TRAN" | "NOTE-TRAN" => "${level + 1} TRAN Exemple\n${level + 2} LANG fr\n",
+        _ => child
+    }
 
     let without_child = "${prefix}0 TRLR\n"
     let with_two = "$prefix$child${second}0 TRLR\n"
