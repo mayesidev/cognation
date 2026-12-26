@@ -18,9 +18,13 @@ Replace `family.ged` with the path to your file.
 blood run -- validate family.ged
 ```
 
-Use `validate --details family.ged` to also see recommendations and
-checks that need outside evidence. Neither a warning nor an unverified
-check makes a file invalid.
+Keep linked images alongside the file in their original folders so
+Cognation can check crop boundaries. Validation works offline and
+doesn’t fetch remote media.
+
+Use `validate --details family.ged` to see recommendations and any checks
+that need more evidence, such as a crop whose image is unavailable.
+Neither a warning nor an unverified check makes a file invalid.
 
 If Cognation finds a problem, use the reported location and explanation
 to correct it, then run validation again. For example, if a family refers
