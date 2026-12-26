@@ -22,3 +22,20 @@ test "section 3.2.2 permits shared targets and disregards void and unrelated ext
     expect_valid_records(mut report, "shared target", "${sources}0 @N@ SNOTE Note\n1 _LINK @A@\n")?
     finish_gedcom_report(report, "§3.2.2 acyclic references")
 }
+
+test "section 3.2.2 warns when a person is their own ancestor" {
+    let report = Report {}
+    let family = "0 @F@ FAM\n1 WIFE @A@\n1 CHIL @A@\n"
+    let person = "0 @A@ INDI\n1 FAMS @F@\n1 FAMC @F@\n"
+    expect_notices(mut report, "self", "\u{FEFF}${document("$family$person")}", [(9, .AncestryCycle, false)])?
+    expect_notices(mut report, "disproven", "\u{FEFF}${document("$family${person}2 STAT DISPROVEN\n")}", [])?
+
+    let parents = "0 @F@ FAM\n1 HUSB @A@\n1 CHIL @B@\n0 @G@ FAM\n1 WIFE @B@\n1 CHIL @A@\n"
+    let people = "0 @A@ INDI\n1 FAMS @F@\n1 FAMC @G@\n0 @B@ INDI\n1 FAMS @G@\n1 FAMC @F@\n"
+    expect_notices(mut report, "two generations", "\u{FEFF}${document("$parents$people")}", [(15, .AncestryCycle, false)])?
+
+    let shared = "0 @F@ FAM\n1 HUSB @A@\n1 WIFE @B@\n0 @G@ FAM\n1 CHIL @A@\n1 CHIL @B@\n"
+    let siblings = "0 @A@ INDI\n1 FAMS @F@\n1 FAMC @G@\n1 BIRT\n2 FAMC @F@\n0 @B@ INDI\n1 FAMS @F@\n1 FAMC @G@\n"
+    expect_notices(mut report, "shared ancestry and event links", "\u{FEFF}${document("$shared$siblings")}", [])?
+    finish_gedcom_report(report, "§3.2.2 ancestry cycles")
+}
