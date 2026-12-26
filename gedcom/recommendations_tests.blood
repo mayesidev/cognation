@@ -77,3 +77,37 @@ test "section 3.4 PEDI SEALING refers to an ordinance for the same person and fa
     expect_notices(mut report, "unrelated sealings", "\u{FEFF}${document(other)}", [(6, .MissingSealing, false)])?
     finish_gedcom_report(report, "§3.4 PEDI")
 }
+
+test "section 3.3.4 legacy address lines follow the formatted address" {
+    let report = Report {}
+    let address = "0 REPO\n1 NAME Archive\n1 ADDR Main\n2 CONT Paris\n2 CONT France\n"
+    let lines = "2 ADR1 Main\n2 ADR2 Paris\n2 ADR3 France\n"
+    expect_notices(mut report, "matching lines", "\u{FEFF}${document("$address$lines")}",
+        [(9, .DeprecatedAddress, false), (10, .DeprecatedAddress, false), (11, .DeprecatedAddress, false)])?
+    let conflicts = "2 ADR2 France\n2 ADR3 France\n3 CONT Paris\n"
+    expect_notices(mut report, "wrong position and multiple lines", "\u{FEFF}${document("$address$conflicts")}",
+        [(9, .AddressConflict, false), (10, .AddressConflict, false)])?
+    finish_gedcom_report(report, "§3.3.4 ADR1, ADR2 and ADR3")
+}
+
+test "section 3.3.4 residences should add to the address or place" {
+    let report = Report {}
+    let person = "0 INDI\n1 RESI Main\n2 ADDR Main\n"
+    let family = "0 FAM\n1 RESI Paris\n2 PLAC Paris\n"
+    expect_notices(mut report, "repeated text", "\u{FEFF}${document("$person$family")}",
+        [(5, .RepeatedResidence, false), (8, .RepeatedResidence, false)])?
+    let other = "0 INDI\n1 RESI in a mobile caravan\n2 PLAC , , Austro-Hungarian Empire\n"
+    expect_notices(mut report, "additional context", "\u{FEFF}${document(other)}", [])?
+    finish_gedcom_report(report, "§3.3.4 RESI")
+}
+
+test "section 2.12 discourages local file names reserved for packaging" {
+    let report = Report {}
+    for path in ["gedcom.ged", "MANIFEST.MF", "META-INF/photo.jpg"] {
+        let file = "0 OBJE\n1 FILE $path\n2 FORM image/jpeg\n"
+        expect_notices(mut report, path, "\u{FEFF}${document(file)}", [(5, .ReservedPath, false)])?
+    }
+    let file = "0 OBJE\n1 FILE media/gedcom.ged\n2 FORM text/plain\n"
+    expect_notices(mut report, "different directory", "\u{FEFF}${document(file)}", [])?
+    finish_gedcom_report(report, "§2.12 file names")
+}

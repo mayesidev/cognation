@@ -30,6 +30,9 @@ priv fn recommendation(nodes: Vec<Structure>, structures: Vec<Resolved>, i: u64,
     }
     if datatype == "Name" && value.contains("  ") { return .Some(.RepeatedSpace) }
     if datatype == "FilePath" && scheme_colon(value) == value.len() && !value.starts_with("media/") {
+        if value == "gedcom.ged" || value == "MANIFEST.MF" || value.starts_with("META-INF/") {
+            return .Some(.ReservedPath)
+        }
         return .Some(.LocalPath)
     }
     if datatype == "Enum" {
@@ -43,7 +46,22 @@ priv fn recommendation(nodes: Vec<Structure>, structures: Vec<Resolved>, i: u64,
     match kind {
         "GEDC" if owner == "HEAD" && i != 1 => .Some(.HeaderOrder),
         "HEAD-SOUR-DATA" => .Some(.DeprecatedData),
-        "ADR1" | "ADR2" | "ADR3" => .Some(.DeprecatedAddress),
+        "ADR1" | "ADR2" | "ADR3" => {
+            if owner == "ADDR" {
+                let lines = nodes[parent].value.split("\n")
+                let index: u64 = match kind { "ADR1" => 0, "ADR2" => 1, _ => 2 }
+                if index >= lines.len() || lines[index] != value { return .Some(.AddressConflict) }
+            }
+            .Some(.DeprecatedAddress)
+        },
+        "INDI-RESI" | "FAM-RESI" if !value.is_empty() => {
+            for child in structures[i].children {
+                if contains_token("ADDR PLAC", structures[child].kind) && nodes[child].value == value {
+                    return .Some(.RepeatedResidence)
+                }
+            }
+            .None
+        },
         "EXID" if !has_child(structures, i, "EXID-TYPE") => .Some(.MissingAuthority),
         "ALIA" if value == nodes[parent].xref => .Some(.SelfAlias),
         "TIME" if payload_type(owner) == "Date#exact" && !value.ends_with("Z") => .Some(.LocalTime),
