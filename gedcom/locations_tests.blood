@@ -47,9 +47,17 @@ test "tag definitions pair an extension with a URI reference" {
     let report = Report {}
     let prefix = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n2 TAG"
     expect_valid_records(mut report, "TagDef", "$prefix _X #term\n")?
+    expect_valid_records(mut report, "TagDef with empty URI-reference", "$prefix _X \n")?
     for value in ["X #term", "_X  #term", "_X", "_X #%zz", "_X #é"] {
         expect_record_error(mut report, "TagDef", "$prefix $value\n", 5,
             .InvalidPayload { structure: "TAG", tag: "TAG" })?
     }
     finish_gedcom_report(report, "§2.14 tag definitions")
+}
+
+test "an undocumented child of EXID.TYPE still receives extension advice under section 1.5" {
+    let report = Report {}
+    let text = versioned_document("7.0", "0 @R@ FAM\n1 EXID Sample\n2 TYPE\n3 _P yes\n")
+    expect_notices(mut report, "extension", text, [(7, .UndocumentedTag, false), (7, .ExtensionMeaning, true)])?
+    finish_gedcom_report(report, "§1.5 extension advice")
 }
