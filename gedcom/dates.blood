@@ -1,7 +1,19 @@
 namespace cognation
 
 priv fn calendar_date(s: str, exact: bool, extensions: std.SecureMap<str, str>) -> bool {
-    if s.is_empty() || s.contains("  ") || s.starts_with(" ") || s.ends_with(" ") { return false }
+    parse_calendar_date(s, exact, extensions) is .Some(_)
+}
+
+priv struct CalendarDate {
+    calendar: str,
+    year: str,
+    bce: bool,
+    month: u64 = 0,
+    day: u64 = 0,
+}
+
+priv fn parse_calendar_date(s: str, exact: bool, extensions: std.SecureMap<str, str>) -> Option<CalendarDate> {
+    if s.is_empty() || s.contains("  ") || s.starts_with(" ") || s.ends_with(" ") { return .None }
     let parts = s.split(" ")
     let start: u64 = 0
     let end = parts.len()
@@ -9,35 +21,40 @@ priv fn calendar_date(s: str, exact: bool, extensions: std.SecureMap<str, str>) 
     let first = parts[0]
     let custom = is_extension(first) && !extensions.contains("month:GREGORIAN:$first")
     if !exact && (standard_calendar(first) || custom) {
-        if custom && known_term(extensions, first) && !extensions.contains("cal:$first") { return false }
+        if custom && known_term(extensions, first) && !extensions.contains("cal:$first") { return .None }
         calendar = extensions.get("cal:$first") ?? first.clone()
         start += 1
     }
     let bce = parts[end - 1] == "BCE"
     if !exact && (bce || is_extension(parts[end - 1])) {
-        if !bce && known_term(extensions, parts[end - 1]) { return false }
-        if !is_extension(calendar) && (!bce || calendar == "HEBREW" || calendar == "FRENCH_R") { return false }
+        if !bce && known_term(extensions, parts[end - 1]) { return .None }
+        if !is_extension(calendar) && (!bce || calendar == "HEBREW" || calendar == "FRENCH_R") { return .None }
         end -= 1
     }
-    if end <= start || end - start > 3 || (exact && end - start != 3) { return false }
+    if end <= start || end - start > 3 || (exact && end - start != 3) { return .None }
     let year = parts[end - 1]
-    if !digits(year) || (!is_extension(calendar) && (std.num.parse_u64(year) ?? 1) == 0) { return false }
-    if end - start == 1 { return true }
+    if !digits(year) || (!is_extension(calendar) && (std.num.parse_u64(year) ?? 1) == 0) { return .None }
+    let significant: u64 = 0
+    while significant + 1 < year.len() && year.byte(significant) == '0' { significant += 1 }
+    let date = CalendarDate { calendar: calendar.clone(), year: year[significant..year.len()].clone(), bce }
+    if end - start == 1 { return .Some(move date) }
     let month = parts[end - 2].clone()
     // §2.4 constrains the tag spelling even when the URI identifies a known calendar.
-    if custom && !is_extension(month) { return false }
+    if custom && !is_extension(month) { return .None }
+    if end - start == 3 {
+        if !digits(parts[start]) { return .None }
+        date.day = std.num.parse_u64(parts[start]) ?? std.u64.MAX
+    }
     if is_extension(calendar) {
-        if known_term(extensions, month) && !extensions.contains("month:$month") { return false }
-        return is_extension(month) && (end - start == 2 || digits(parts[start]))
+        if known_term(extensions, month) && !extensions.contains("month:$month") { return .None }
+        return .Some(move date)
     }
-    if is_extension(month) {
-        month = extensions.get("month:$calendar:$month") ?? ""
-    }
-    let limit = day_limit(calendar, month, year, bce)
-    if end - start == 2 { return limit > 0 }
-    if !digits(parts[start]) { return false }
-    let day = std.num.parse_u64(parts[start]) ?? 0
-    day > 0 && day <= limit
+    if is_extension(month) { month = extensions.get("month:$calendar:$month") ?? "" }
+    date.month = month_number(calendar, month)
+    if date.month == 0 { return .None }
+    if end - start == 3 && (date.day == 0 || date.day > day_limit(calendar, month, year, bce)) { return .None }
+    if month == "ADR" && !hebrew_leap_year(year_remainder(year, 19)) { date.month += 1 }
+    .Some(move date)
 }
 
 priv fn valid_date(s: str, period_only: bool, extensions: std.SecureMap<str, str>) -> bool {
