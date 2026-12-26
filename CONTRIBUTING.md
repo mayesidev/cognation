@@ -13,7 +13,9 @@ Use Blood’s built-in guides for the version you have installed.
 ### Organize tests
 
 Keep test cases in `*_tests.blood` files beside the code they exercise.
-Put helpers in the test-only directory listed in [package.blood](package.blood).
+Keep helpers that depend on a file format alongside that format’s code.
+Use the root `test-utils/` directory for helpers that work across formats.
+Mark helper directories as test-only in [package.blood](package.blood).
 Run `blood build` after moving files to verify that the CLI builds without
 test code.
 

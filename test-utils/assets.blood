@@ -1,0 +1,30 @@
+namespace cognation
+
+priv struct FixtureError {
+    message: str,
+}
+
+priv fn verified_text_asset(path: str, url: str, expected: str) -> str
+    needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, FixtureError } {
+    let cached: std.Option<str> = try { std.Option.Some(std.sys.Fs.read_text(path)?) } catch {
+        std.sys.IoError { kind: .NotFound, .. } | std.Malformed { .. } => std.Option.None,
+        _ => ?
+    }
+    if cached is .Some(text) && std.enc.hex_str(std.crypto.sha256(text)) == expected {
+        return move text
+    }
+
+    let cmd = std.sys.command("curl")
+    cmd.args = ["-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
+                "--max-time", "20", "--max-filesize", "1048576", url.clone()]
+    let output = std.sys.Process.run(cmd) catch {
+        std.sys.IoError { .. } => fail FixtureError { message: "Unable to run curl to download $url" },
+        std.sys.Nonzero { output } => fail FixtureError { message: "Unable to download $url: ${output.stderr}" }
+    }
+    if std.enc.hex_str(std.crypto.sha256(output.stdout)) != expected {
+        fail FixtureError { message: "SHA-256 mismatch for $url" }
+    }
+    // Suites running concurrently must only see complete, verified files.
+    std.sys.Fs.write_atomic(path, output.stdout)?
+    move output.stdout
+}
