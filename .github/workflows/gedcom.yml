@@ -64,8 +64,7 @@ jobs:
               (.workflow_run.head_repository_id | tostring) == env.GITHUB_REPOSITORY_ID
             ) then "reported" else "new" end')
           echo "state=$state" >> "$GITHUB_OUTPUT"
-      # Renew the marker on repeat runs so long-lived changes stay quiet.
-      - name: Remember the change
+      - name: Refresh alert history for this change
         if: steps.compare.outputs.marker
         uses: actions/upload-artifact@v7
         with:

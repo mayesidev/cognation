@@ -49,7 +49,6 @@ priv fn review_birth_order(nodes: Vec<Structure>, structures: Vec<Resolved>,
                     notices.push(notice(nodes[link].line, .BirthOrder))
                     continue
                 }
-                // Retain the strongest lower bound across overlapping partial dates.
                 if !born_before(prior, date) && (date.month == 0 || (prior.month != 0 && date.day == 0)) { continue }
             }
             latest.insert(date.calendar.clone(), person)

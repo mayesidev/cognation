@@ -1,12 +1,12 @@
 namespace cognation
 
-/// The value includes CONT lines. Escaped text can match a pointer byte for byte.
 pub struct Structure {
     line: u64,
     level: u64,
     xref: str,
     tag: str,
     value: str,
+    // Decoded text and a pointer can have identical values after @@ unescaping.
     pointer: bool,
     incomplete: bool = false,
 }

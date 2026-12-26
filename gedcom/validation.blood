@@ -1,6 +1,5 @@
 namespace cognation
 
-/// Reports independent violations in physical line order.
 pub fn validate(text: str) -> Assessment needs { std.sys.Random, Images } fails { Violations, std.sys.IoError } {
     assess(text, false)?
 }
@@ -14,6 +13,7 @@ pub struct Assessment {
     pub notices: Vec<Notice>,
 }
 
+/// Independent violations in physical line order.
 pub struct Violations {
     pub problems: Vec<Problem>,
 }
