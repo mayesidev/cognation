@@ -1,5 +1,63 @@
 namespace cognation
 
+/// Reports one violation in detection order.
+pub fn validate(text: str) needs { std.sys.Random } fails { Problem, std.sys.IoError } {
+    let nodes = parse(text)?
+    check_document(nodes)?
+    check_records(nodes)?
+}
+
+priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
+    if nodes.is_empty() || nodes[0].tag != "HEAD" {
+        fail problem(1, .MissingHeader)
+    }
+    for i in 0..nodes.len() {
+        let node = nodes[i]
+        if node.tag == "HEAD" && i != 0 {
+            fail problem(node.line, .RepeatedHeader)
+        }
+        if node.tag == "TRLR" && (node.level != 0 || i + 1 != nodes.len()) {
+            fail problem(node.line, .MisplacedTrailer)
+        }
+    }
+    let last = nodes[nodes.len() - 1]
+    if last.tag != "TRLR" {
+        fail problem(last.line, .MissingTrailer)
+    }
+}
+
+priv fn check_records(nodes: Vec<Structure>) needs { std.sys.Random } fails { Problem, std.sys.IoError } {
+    let records = index_records(nodes)?
+    check_structures(nodes, records)?
+    check_reciprocal_family_links(nodes, records)?
+}
+
+priv fn check_structures(nodes: Vec<Structure>, records: std.SecureMap<str, u64>) fails { Problem } {
+    let stack: Vec<Frame> = []
+    for i in 0..nodes.len() {
+        let node = nodes[i]
+        close_frames(mut stack, nodes, i, node.level)?
+        let kind = if node.level == 0 { root_kind(node)? } else { accept(mut stack[node.level - 1], node)? }
+        if node.pointer {
+            check_pointer(node, kind, records, nodes)?
+        } else if !kind.is_empty() {
+            check_text_payload(node, kind)?
+        }
+        let rules = children(kind)
+        stack.push(Frame { index: i, kind: move kind, rules: move rules, seen: [] })
+    }
+    close_frames(mut stack, nodes, nodes.len(), 0)?
+}
+
+priv fn close_frames(mut stack: Vec<Frame>, nodes: Vec<Structure>, next_index: u64, level: u64) fails { Problem } {
+    while stack.len() > level {
+        let top = stack.len() - 1
+        let index = stack[top].index
+        finish(stack[top], nodes[index], next_index > index + 1)?
+        stack.truncate(top)
+    }
+}
+
 priv struct Frame {
     index: u64,
     kind: str,
@@ -46,7 +104,9 @@ priv fn finish(frame: Frame, node: Structure, has_children: bool) fails { Proble
     if !frame.rules.required.is_empty() {
         for tag in frame.rules.required.split(" ") {
             if !frame.seen.contains(tag) {
-                fail problem(node.line, .MissingChild { parent: frame.kind.clone(), tag: node.tag.clone(), child: tag.clone() })
+                fail problem(node.line, .MissingChild {
+                    parent: frame.kind.clone(), tag: node.tag.clone(), child: tag.clone()
+                })
             }
         }
     }
@@ -56,113 +116,4 @@ priv fn finish(frame: Frame, node: Structure, has_children: bool) fails { Proble
     if !has_children && node.value.is_empty() && frame.kind != "TRLR" {
         fail problem(node.line, .EmptyStructure { tag: node.tag.clone() })
     }
-}
-
-priv fn check_value(node: Structure, kind: str, records: std.SecureMap<str, u64>, nodes: Vec<Structure>) fails { Problem } {
-    let expected = payload_type(kind)
-    if !kind.is_empty() && expected.starts_with("@") != node.pointer {
-        if node.pointer { fail problem(node.line, .UnexpectedPointer { tag: node.tag.clone() }) }
-        fail problem(node.line, .RequiredPointer { tag: node.tag.clone(), expected: expected[1..expected.len()].clone() })
-    }
-    if node.pointer {
-        if node.value == "@VOID@" { return }
-        let .Some(index) = records.get_cloned(node.value) else {
-            fail problem(node.line, .UnresolvedPointer { id: node.value.clone() })
-        }
-        let target = nodes[index].tag
-        if !kind.is_empty() && !target.starts_with("_") && expected != "@$target" {
-            fail problem(node.line, .WrongTarget { tag: node.tag.clone(), target: target.clone(), expected: expected[1..expected.len()].clone() })
-        }
-    } else if !kind.is_empty() {
-        if kind == "GEDC-VERS" && !version_seven(node.value) {
-            fail problem(node.line, .UnsupportedVersion)
-        }
-        if !valid_payload(expected, kind, node.value) {
-            fail problem(node.line, .InvalidPayload { structure: kind.clone(), tag: node.tag.clone() })
-        }
-    }
-}
-
-priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
-    if nodes.is_empty() || nodes[0].tag != "HEAD" {
-        fail problem(1, .MissingHeader)
-    }
-    for i in 0..nodes.len() {
-        let node = nodes[i]
-        if node.tag == "HEAD" && i != 0 {
-            fail problem(node.line, .RepeatedHeader)
-        }
-        if node.tag == "TRLR" && (node.level != 0 || i + 1 != nodes.len()) {
-            fail problem(node.line, .MisplacedTrailer)
-        }
-    }
-    let last = nodes[nodes.len() - 1]
-    if last.tag != "TRLR" {
-        fail problem(last.line, .MissingTrailer)
-    }
-}
-
-priv fn check_reciprocal_family_links(nodes: Vec<Structure>, records: std.SecureMap<str, u64>)
-    needs { std.sys.Random } fails { Problem, std.sys.IoError } {
-    let links = std.SecureMap.new<str, bool>()?
-    let record: u64 = 0
-    for i in 0..nodes.len() {
-        let node = nodes[i]
-        if node.level == 0 { record = i }
-        // A nested BIRT.FAMC cannot satisfy the INDI.FAMC requirement (§3.2.2).
-        if node.level == 1 && nodes[record].tag == "INDI" && (node.tag == "FAMS" || node.tag == "FAMC") {
-            if records.get_cloned(node.value) is .Some(family) {
-                links.insert("$record:${node.tag}:$family", true)
-            }
-        }
-    }
-    for i in 0..nodes.len() {
-        let node = nodes[i]
-        if node.level == 0 { record = i }
-        if node.level != 1 || nodes[record].tag != "FAM" || node.value == "@VOID@" { continue }
-        if node.tag != "HUSB" && node.tag != "WIFE" && node.tag != "CHIL" { continue }
-        let .Some(person) = records.get_cloned(node.value) else { continue }
-        if nodes[person].tag != "INDI" { continue }
-        let back = if node.tag == "CHIL" { "FAMC" } else { "FAMS" }
-        if !links.contains("$person:$back:$record") {
-            fail problem(node.line, .MissingFamilyLink { person: node.value.clone(), required: back.clone(), family_line: nodes[record].line })
-        }
-    }
-}
-
-/// Reports one violation in detection order.
-pub fn validate(text: str) needs { std.sys.Random } fails { Problem, std.sys.IoError } {
-    let nodes = parse(text)?
-    check_document(nodes)?
-    check_records(nodes)?
-}
-
-priv fn check_records(nodes: Vec<Structure>) needs { std.sys.Random } fails { Problem, std.sys.IoError } {
-    let records = std.SecureMap.new<str, u64>()?
-    for i in 0..nodes.len() {
-        let node = nodes[i]
-        if !node.xref.is_empty() {
-            if records.get_cloned(node.xref) is .Some(previous) {
-                fail problem(node.line, .DuplicateIdentifier { id: node.xref.clone(), first_line: nodes[previous].line })
-            }
-            records.insert(node.xref.clone(), i)
-        }
-    }
-    let stack: Vec<Frame> = []
-    for i in 0..=nodes.len() {
-        let level = if i == nodes.len() { 0 } else { nodes[i].level }
-        while stack.len() > level {
-            let top = stack.len() - 1
-            let index = stack[top].index
-            finish(stack[top], nodes[index], i > index + 1)?
-            stack.truncate(top)
-        }
-        if i == nodes.len() { break }
-        let node = nodes[i]
-        let kind = if level == 0 { root_kind(node)? } else { accept(mut stack[level - 1], node)? }
-        check_value(node, kind, records, nodes)?
-        let rules = children(kind)
-        stack.push(Frame { index: i, kind: move kind, rules: move rules, seen: [] })
-    }
-    check_reciprocal_family_links(nodes, records)?
 }
