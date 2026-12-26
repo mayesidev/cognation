@@ -39,10 +39,9 @@ the affected rules untested.
 
 ### Test against the GEDCOM specification
 
-**The specification determines the expected result.** Run Cognation to
-observe the actual result. Before submitting a test, ask whether it would
-still catch the defect if Cognation omitted a rule or interpreted it
-incorrectly.
+**The specification determines the expected result.** Test each rule
+through the entry point responsible for enforcing it. A helper can
+apply a rule correctly even when the validator never calls it.
 
 Use the [GEDCOM release pinned by the tests](gedcom/test-utils/fixtures.blood).
 Identify the rule in the test name, a comment or the failure report so
@@ -70,6 +69,9 @@ the child as optional.
 - If a shared problem blocks several tests, report it once and exercise
   the affected rules in isolation where possible. Keep the original
   failure visible even if the isolated tests pass.
+- If you're unsure whether a test would catch a defect, try temporarily
+  skipping or misapplying the rule. Confirm that the intended test fails
+  and unrelated tests still pass, then undo the temporary change.
 
 ## Documentation
 
