@@ -1,8 +1,6 @@
-[**Cognation**](https://www.ahdictionary.com/word/search.html?q=cognation)
-is kinship by blood. It’s also a toolkit for validating and visualizing
-family tree data in GEDCOM format.
+**Cognation** is kinship by blood.
 
-Written in [Blood](https://blood-lang.org/).
+It’s also a toolkit for validating and visualizing family tree data in GEDCOM format. Written in [Blood](https://blood-lang.org/).
 
 ## Getting started
 
