@@ -1,0 +1,25 @@
+namespace iana
+
+test "IANA media names exclude inline obsolescence notes and contributor names" {
+    let index = Index {}
+    let data = r#"<registry><registry id="message">
+        <record><name>news (OBSOLETED by <xref type="rfc" data="rfc5537"/>)</name></record>
+    </registry><people><person><name>Editor</name></person></people></registry>"#
+    read_media(mut index, data)?
+    assert index.groups.len() == 2
+    assert index.groups.get("media")? == ["message"]
+    assert index.groups.get("message:4")? == ["news"]
+}
+
+test "an incomplete XML document cannot supply a partial media index" {
+    let index = Index {}
+    let data = r#"<registry><registry id="image"><record><name>png</name></record>"#
+    let error = try {
+        read_media(mut index, data)?
+        ""
+    } catch {
+        InvalidRegistry { message } => message,
+        _ => ?
+    }
+    assert error == "Incomplete media registry"
+}

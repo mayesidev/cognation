@@ -1,0 +1,17 @@
+namespace iana
+
+test "empty downloads leave the last successful index intact" {
+    provide { std.sys.MemFs, std.sys.Process.Test } {
+        let path = "iana.blood"
+        std.sys.write_text(path, "previous")?
+        let error = try {
+            update(path)?
+            ""
+        } catch {
+            InvalidRegistry { message } => message,
+            _ => ?
+        }
+        assert error.starts_with("Missing registry group")
+        assert std.sys.Fs.read_text(path)? == "previous"
+    }
+}

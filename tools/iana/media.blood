@@ -1,0 +1,43 @@
+namespace iana
+
+priv fn read_media(mut index: Index, data: str) fails { xml.Error, InvalidRegistry, std.Malformed } {
+    let scanner = xml.Scanner.new()
+    scanner.try_push(data)?
+    scanner.finish()
+    let path: Vec<str> = []
+    let kind = ""
+    let subtype = ""
+    loop {
+        let .Token { token } = scanner.next()? else { break }
+        let buf = scanner.buffer()
+        match token.kind {
+            .StartTag => {
+                path.push(std.bytes.to_str(token.local(buf))?)
+                if path.len() == 2 && path[1] == "registry" {
+                    let .Some(id) = token.attr(buf, "id") else { fail InvalidRegistry { message: "Missing media type" } }
+                    kind = id.value(buf)
+                }
+            },
+            .EndTag => {
+                if path.is_empty() || !token.named(buf, path[path.len() - 1]) {
+                    fail InvalidRegistry { message: "Mismatched XML tags" }
+                }
+                if path.len() == 3 && path[1] == "registry" && path[2] == "record" {
+                    add(mut index, "media", kind)?
+                    add(mut index, "$kind:${subtype.len()}", subtype)?
+                    subtype = ""
+                }
+                path.truncate(path.len() - 1)
+            },
+            .Text if path.len() == 4 && path[1] == "registry" && path[2] == "record" && path[3] == "name" => {
+                // Obsolete entries may include prose and inline cross-references after the subtype.
+                if subtype.is_empty() {
+                    let words = std.text.split_whitespace(xml.decode(token.content(buf)))
+                    if !words.is_empty() { subtype = std.text.ascii_lower_str(words[0]) }
+                }
+            },
+            _ => ()
+        }
+    }
+    if !path.is_empty() { fail InvalidRegistry { message: "Incomplete media registry" } }
+}
