@@ -1,18 +1,48 @@
 namespace cognation
 
-test "validate command distinguishes valid, invalid and unreadable input" {
+test "validate exits successfully and names the checked file" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
         std.sys.write_text("good.ged", document(""))?
         assert run(["validate", "good.ged"])? == 0
-        assert std.sys.Stdio.Capture.stdout_text()?.contains("checks passed")
-        std.sys.write_text("bad.ged", document("0 INDI\n1 SEX INVALID\n"))?
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("good.ged: GEDCOM 7.0 structural checks passed")
+        assert std.sys.Stdio.Capture.stderr_text()?.is_empty()
+    }
+}
+
+test "validate reports a data error with path and physical line" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        std.sys.write_text("bad.ged", document("0 INDI\n1 NAME Alex\n\n"))?
         assert run(["validate", "bad.ged"])? == 1
-        assert std.sys.Stdio.Capture.stderr_text()?.contains("bad.ged:5:")
-        std.sys.Fs.write("bytes.ged", [255])?
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("bad.ged:6:")
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
+}
+
+test "validate reports the byte offset of invalid UTF-8" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        std.sys.Fs.write("bytes.ged", [48, 32, 255])?
         assert run(["validate", "bytes.ged"])? == 1
-        assert std.sys.Stdio.Capture.stderr_text()?.contains("invalid UTF-8")
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("bytes.ged: invalid UTF-8 at byte offset 2")
+    }
+}
+
+test "validate distinguishes unreadable input from invalid data" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
         assert run(["validate", "missing.ged"])? == 2
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("missing.ged: unable to read file")
+    }
+}
+
+test "usage errors go to stderr" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
         assert run([])? == 2
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("Usage:")
+    }
+}
+
+test "help exits successfully and goes to stdout" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
         assert run(["--help"])? == 0
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("Usage:")
     }
 }

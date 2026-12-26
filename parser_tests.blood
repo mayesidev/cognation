@@ -18,22 +18,44 @@ test "literal at signs and pointers are distinct" {
     assert nodes[2].value == "a@b"
 }
 
-test "reject invalid levels, delimiters, characters, tags and references" {
-    for s in ["", " 0 HEAD", "00 HEAD", "0", "0 ", "0  HEAD", "0 HEAD ", "0 _", "0 5TAG",
-        "0 Name", "0 NOTE \u{0000}", "0 NOTE \u{0081}", "0 NOTE \u{FFFF}", "0 INDI @x@",
-        "0 @VOID@ INDI", "0 @@ INDI", "0 @A@  INDI", "0 NOTE @", "0 CONC x", "1 NOTE x",
-        "18446744073709551616 NOTE"] {
-        let result = try parse("$s\n")
-        assert result.is_err()
-    }
-    let unterminated = try parse("0 TRLR")
-    assert unterminated.is_err()
+priv fn expect_syntax_error(mut report: Report, rule: str, input: str) {
+    let result = try parse(input)
+    let actual = if result.is_err() { "reject" } else { "accepted ${std.json.encode(input)}" }
+    compare_rule(mut report, rule, "reject", actual)
 }
 
-test "reject misplaced continuations, substructure identifiers and skipped levels" {
-    for line in ["1 @I@ NAME", "2 NAME A", "1 CONT @X@", "1 CONT\n2 CONT x",
-        "1 NOTE x\n1 CONT y", "1 FAMS @X@\n2 CONT y"] {
-        let result = try parse("0 INDI\n$line\n")
-        assert result.is_err()
+test "sections 1.1 and 1.3 reject malformed physical lines" {
+    let report = Report {}
+    for s in ["", " 0 HEAD", "00 HEAD", "18446744073709551616 NOTE"] {
+        expect_syntax_error(mut report, "Level", "$s\n")
     }
+    for s in ["0", "0 ", "0  HEAD", "0 HEAD ", "0 @A@  INDI"] {
+        expect_syntax_error(mut report, "delimiters", "$s\n")
+    }
+    for s in ["0 _", "0 5TAG", "0 Name", "0 CONC x"] {
+        expect_syntax_error(mut report, "Tag", "$s\n")
+    }
+    for c in ["\u{0000}", "\u{0081}", "\u{FFFF}"] {
+        expect_syntax_error(mut report, "banned characters", "0 NOTE $c\n")
+    }
+    for s in ["0 @VOID@ INDI", "0 @@ INDI"] {
+        expect_syntax_error(mut report, "Xref", "$s\n")
+    }
+    for s in ["0 INDI @x@", "0 NOTE @"] {
+        expect_syntax_error(mut report, "LineVal", "$s\n")
+    }
+    expect_syntax_error(mut report, "EOL", "0 TRLR")
+    finish_report(report, "§§1.1, 1.3 line grammar")
+}
+
+test "sections 1.2 and 1.3 reject skipped parents and misplaced continuations" {
+    let report = Report {}
+    expect_syntax_error(mut report, "level", "1 NOTE x\n")
+    expect_syntax_error(mut report, "level", "0 INDI\n2 NAME A\n")
+    expect_syntax_error(mut report, "record identifier", "0 INDI\n1 @I@ NAME\n")
+    expect_syntax_error(mut report, "CONT", "0 CONT x\n")
+    for line in ["1 CONT @X@", "1 CONT\n2 CONT x", "1 NOTE x\n1 CONT y", "1 FAMS @X@\n2 CONT y"] {
+        expect_syntax_error(mut report, "CONT", "0 INDI\n$line\n")
+    }
+    finish_report(report, "§§1.2–1.3 hierarchy")
 }
