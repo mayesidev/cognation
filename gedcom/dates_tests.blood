@@ -9,7 +9,7 @@ test "section 2.4 valid dates with independent calendars and qualifiers" {
     }
     check_payload(mut report, "Date#period", "FROM 1900", true)
     check_payload(mut report, "Date#exact", "1 JAN 1900", true)
-    finish_report(report, "§2.4 valid dates")
+    finish_gedcom_report(report, "§2.4 valid dates")
 }
 
 test "section 2.4 invalid dates and incomplete periods" {
@@ -21,7 +21,7 @@ test "section 2.4 invalid dates and incomplete periods" {
     }
     check_payload(mut report, "Date#period", "1900", false)
     check_payload(mut report, "Date#exact", "JAN 1900", false)
-    finish_report(report, "§2.4 invalid dates")
+    finish_gedcom_report(report, "§2.4 invalid dates")
 }
 
 test "sections 2.5 and 2.6 valid ages and times" {
@@ -32,7 +32,7 @@ test "sections 2.5 and 2.6 valid ages and times" {
     for time in ["0:00", "12:00:59.42Z", "23:59Z"] {
         check_payload(mut report, "Time", time, true)
     }
-    finish_report(report, "§§2.5–2.6 valid ages and times")
+    finish_gedcom_report(report, "§§2.5–2.6 valid ages and times")
 }
 
 test "sections 2.5 and 2.6 invalid age units and time components" {
@@ -43,5 +43,5 @@ test "sections 2.5 and 2.6 invalid age units and time components" {
     for time in ["24:00", "08:60", "0:0", "Z", "1:23:60", "1:23:00.", "2:30z"] {
         check_payload(mut report, "Time", time, false)
     }
-    finish_report(report, "§§2.5–2.6 invalid ages and times")
+    finish_gedcom_report(report, "§§2.5–2.6 invalid ages and times")
 }

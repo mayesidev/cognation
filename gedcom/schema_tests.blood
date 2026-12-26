@@ -10,7 +10,7 @@ test "7.0.18 payload declarations match every standard structure" {
         if row[0] == "CONT" { continue }
         compare_rule(mut report, row[0], row[1], payload_declaration(row[0]))
     }
-    finish_report(report, "7.0.18 §3.2 payload types")
+    finish_gedcom_report(report, "7.0.18 §3.2 payload types")
 }
 
 // The mapping and the permission to use it are distinct. The cardinality
@@ -47,5 +47,5 @@ test "7.0.18 resolve declared structure types and detect extra children" {
             }
         }
     }
-    finish_report(report, "7.0.18 §3.2 parent and tag mappings")
+    finish_gedcom_report(report, "7.0.18 §3.2 parent and tag mappings")
 }
