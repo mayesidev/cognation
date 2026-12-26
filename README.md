@@ -1,6 +1,6 @@
-**Cognation** is a toolkit for validating and visualizing GEDCOM files. Written in Blood.
-
-[*Cognation*](https://www.merriam-webster.com/dictionary/cognation) means “a relation by blood or shared ancestry.”
+**Cognation** is a toolkit for validating and visualizing GEDCOM files.
+Named for [kinship by blood](https://www.merriam-webster.com/dictionary/cognation),
+it’s written in [Blood](https://blood-lang.org/).
 
 ## Getting started
 
