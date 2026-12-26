@@ -43,7 +43,8 @@ the affected rules untested.
 through the entry point responsible for enforcing it. A helper can
 apply a rule correctly even when the validator never calls it.
 
-Use the [GEDCOM release pinned by the tests](gedcom/test-utils/release.sha256).
+Use the [coverage audit](gedcom/CONFORMANCE.md) to find the pinned release,
+applicable rules and existing evidence.
 Identify the rule in the test name, a comment or the failure report so
 another contributor can verify the expectation.
 
