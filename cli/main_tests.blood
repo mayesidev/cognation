@@ -5,7 +5,7 @@ test "validate exits successfully and names the checked file" {
         std.sys.write_text("good.ged", "\u{FEFF}0 HEAD\r1 SOUR Test\r2 VERS 1.2\r1 GEDC\r2 VERS 7.0.18\r0 TRLR\r")?
         let status = run(["validate", "good.ged"])?
         std.r#test.assert_eq(std.sys.Stdio.Capture.stderr_text()?, status, 0)
-        assert std.sys.Stdio.Capture.stdout_text()?.contains("good.ged: GEDCOM 7.0 structural checks passed")
+        assert std.sys.Stdio.Capture.stdout_text()?.trim() == "good.ged: GEDCOM 7.0 structural checks passed"
         assert std.sys.Stdio.Capture.stderr_text()?.is_empty()
     }
 }
@@ -16,37 +16,56 @@ test "validate locates a mistyped pointer and names the actual and expected reco
         std.sys.write_text("bad.ged", document(records))?
         assert run(["validate", "bad.ged"])? == 1
         let error = std.sys.Stdio.Capture.stderr_text()?
-        assert error.contains("bad.ged:8:")
-        assert error.contains("HUSB") && error.contains("SOUR") && error.contains("INDI")
+        assert error.starts_with("bad.ged:8:")
+        assert error.contains("HUSB") && error.contains("SOUR") && error.contains("expected INDI")
         assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
     }
 }
 
 test "validate reports the byte offset of invalid UTF-8" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
-        std.sys.Fs.write("bytes.ged", [48, 32, 255])?
+        let bytes = std.bytes.of_str("0 NOTE É")
+        bytes.push(255)
+        std.sys.Fs.write("bytes.ged", bytes)?
         assert run(["validate", "bytes.ged"])? == 1
-        assert std.sys.Stdio.Capture.stderr_text()?.contains("bytes.ged: invalid UTF-8 at byte offset 2")
+        assert std.sys.Stdio.Capture.stderr_text()?.trim() == "bytes.ged: invalid UTF-8 at byte offset 9"
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
     }
 }
 
 test "validate distinguishes unreadable input from invalid data" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
         assert run(["validate", "missing.ged"])? == 2
-        assert std.sys.Stdio.Capture.stderr_text()?.contains("missing.ged: unable to read file")
+        assert std.sys.Stdio.Capture.stderr_text()?.trim() == "missing.ged: unable to read file"
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
+}
+
+priv fn check_usage(mut report: Report, args: Vec<str>, expected_status: u8)
+    fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let status = run(args)?
+        let output = std.sys.Stdio.Capture.stdout_text()?
+        let error = std.sys.Stdio.Capture.stderr_text()?
+        let label = std.json.encode(args)
+        let expected_stream = if expected_status == 0 { "stdout" } else { "stderr" }
+        let stream = if output.contains("Usage: cognation validate") && error.is_empty() { "stdout" }
+            else if error.contains("Usage: cognation validate") && output.is_empty() { "stderr" }
+            else { "stdout=$output stderr=$error" }
+        compare_rule(mut report, "status", "$label: $expected_status", "$label: $status")
+        compare_rule(mut report, "usage", "$label: $expected_stream", "$label: $stream")
     }
 }
 
 test "usage errors go to stderr" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
-        assert run([])? == 2
-        assert std.sys.Stdio.Capture.stderr_text()?.contains("Usage:")
-    }
+    let report = Report {}
+    let cases: Vec<Vec<str>> = [[], ["validate"], ["validate", "a.ged", "b.ged"], ["unknown", "a.ged"]]
+    for args in cases { check_usage(mut report, args, 2)? }
+    finish_report(report, "invalid arguments")
 }
 
 test "help exits successfully and goes to stdout" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
-        assert run(["--help"])? == 0
-        assert std.sys.Stdio.Capture.stdout_text()?.contains("Usage:")
-    }
+    let report = Report {}
+    for flag in ["-h", "--help"] { check_usage(mut report, [flag.clone()], 0)? }
+    finish_report(report, "help flags")
 }
