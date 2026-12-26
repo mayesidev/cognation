@@ -15,10 +15,10 @@ test "sections 2.2, 2.5, 2.8 and 3.2.3 distinguish discouraged forms from invali
 test "sections 3.2.1 and 3.2.3 flag deprecated metadata in context" {
     let report = Report {}
     let header = "\u{FEFF}0 HEAD\n1 SOUR App\n2 DATA Database\n1 GEDC\n2 VERS 7.0\n"
-    let record = "0 REPO\n1 NAME Archive\n1 ADDR Main\n2 ADR1 Main\n1 EXID x\n1 EMAIL a@example.org\n"
+    let record = "0 REPO\n1 NAME Archive\n1 ADDR Main\n2 ADR1 Main\n1 EXID x\n"
     expect_notices(mut report, "metadata", "$header${record}0 TRLR\n",
         [(3, .DeprecatedData, false), (4, .HeaderOrder, false), (9, .DeprecatedAddress, false),
-         (10, .MissingAuthority, false), (10, .IdentifierScope, true), (11, .Contact, true)])?
+         (10, .MissingAuthority, false)])?
     finish_gedcom_report(report, "§3.2 metadata")
 }
 
@@ -110,4 +110,14 @@ test "section 2.12 discourages local file names reserved for packaging" {
     let file = "0 OBJE\n1 FILE media/gedcom.ged\n2 FORM text/plain\n"
     expect_notices(mut report, "different directory", "\u{FEFF}${document(file)}", [])?
     finish_gedcom_report(report, "§2.12 file names")
+}
+
+test "section 3.3.4 ordinary identifiers and contact details need no diagnostic" {
+    let report = Report {}
+    let archive = "0 REPO\n1 NAME Archive\n"
+    let ids = "1 UID 4051c691-f423-4b6a-a5f7-0a3600df2c1f\n1 REFN 007\n1 EXID A\n2 TYPE https://example.org/id/\n"
+    let contact = "1 PHON +1 (555) 555-1234\n1 FAX +1 (555) 555-1235\n1 EMAIL a@example.org\n1 WWW https://example.org/\n"
+    expect_notices(mut report, "identifiers", "\u{FEFF}${document("$archive$ids")}", [])?
+    expect_notices(mut report, "contact details", "\u{FEFF}${document("$archive$contact")}", [])?
+    finish_gedcom_report(report, "§3.3.4 identifiers and contact details")
 }
