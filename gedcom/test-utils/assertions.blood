@@ -68,3 +68,15 @@ priv fn expect_syntax_error(mut report: Report, rule: str, input: str, line: u64
 priv fn finish_gedcom_report(report: Report, section: str) needs { std.r#test.Asserts } {
     finish_report(report, "GEDCOM $section")
 }
+
+priv fn violations(text: str) -> Vec<Problem> fails { std.sys.IoError } {
+    provide { std.sys.Random.Fixed, NoImages } {
+        try {
+            let _ = validate(text)?
+            []
+        } catch {
+            Violations { problems } => move problems,
+            _ => ?
+        }
+    }
+}

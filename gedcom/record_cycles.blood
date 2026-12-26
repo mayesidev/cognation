@@ -32,8 +32,8 @@ priv fn ancestry_link(nodes: Vec<Structure>, structures: Vec<Resolved>, i: u64,
     true
 }
 
-priv fn check_record_cycles(nodes: Vec<Structure>, structures: Vec<Resolved>, records: std.SecureMap<str, u64>,
-    extensions: std.SecureMap<str, str>, details: bool, mut notices: Vec<Notice>) fails { Problem } {
+priv fn check_record_cycles(nodes: Vec<Structure>, structures: Vec<Resolved>,
+    extensions: std.SecureMap<str, str>, details: bool, mut notices: Vec<Notice>, mut problems: Vec<Problem>) {
     let visits = Vec.filled<Visit>(nodes.len(), .Unseen)
     let stack: Vec<RecordWalk> = []
     for start in 0..nodes.len() {
@@ -56,10 +56,10 @@ priv fn check_record_cycles(nodes: Vec<Structure>, structures: Vec<Resolved>, re
             if family {
                 if !ancestry_link(nodes, structures, i, extensions) { continue }
             } else if !source_link(structures[record].kind, structures[i].kind) { continue }
-            let .Some(target) = records.get_cloned(nodes[i].value) else { continue }
+            let .Some(target) = structures[i].target else { continue }
             match visits[target] {
                 .Active if family => notices.push(notice(nodes[i].line, .AncestryCycle)),
-                .Active => fail problem(nodes[i].line, .SourceCycle { record_line: nodes[target].line }),
+                .Active => problems.push(problem(nodes[i].line, .SourceCycle { record_line: nodes[target].line })),
                 .Done => continue,
                 .Unseen => {
                     visits[target] = .Active
