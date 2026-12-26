@@ -73,6 +73,11 @@ the child as optional.
 
 ## Documentation
 
+### Code comments
+
+Prefer clearer names and simpler code. Reserve comments for constraints,
+decisions or public guarantees that readers cannot infer from the code.
+
 ### Describe outcomes
 
 Explain what readers can accomplish, how to interpret the result and what
