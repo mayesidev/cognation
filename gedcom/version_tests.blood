@@ -30,3 +30,49 @@ test "the GEDCOM version guide preserves earlier minor versions and ignores patc
     }
     finish_gedcom_report(report, "A Guide to Version Numbers")
 }
+
+test "the version guide treats unfamiliar structures, enumerations and calendars as extensions only in later minors" {
+    let report = Report {}
+    let cases: Vec<(str, str, u64, ProblemKind)> = [
+        ("record", "0 GROUP Example\n", 4, .UnknownRecord { tag: "GROUP" }),
+        ("substructure", "0 INDI\n1 LIKES Cycling\n2 DATE Free text\n", 5,
+            .ForbiddenChild { parent: "record-INDI", child: "LIKES" }),
+        ("new context", "0 INDI\n1 NAME Jo\n2 DATE 1900\n", 6,
+            .ForbiddenChild { parent: "INDI-NAME", child: "DATE" }),
+        ("enumeration", "0 INDI\n1 SEX UNKNOWN\n", 5, .InvalidPayload { structure: "SEX", tag: "SEX" }),
+        ("list", "0 INDI\n1 RESN LOCKED, LIMITED\n", 5, .InvalidPayload { structure: "RESN", tag: "RESN" }),
+        ("calendar", "0 INDI\n1 BIRT\n2 DATE BET ROMAN 1 IAN 701 AND ROMAN 702\n", 6,
+            .InvalidPayload { structure: "DATE", tag: "DATE" })
+    ]
+    for (rule, body, line, error) in cases {
+        let current = versioned_document(GEDCOM_RELEASE, body)
+        compare_problem(mut report, rule, current, outcome(.Document, current)?, line, error)
+        expect_notices(mut report, rule, versioned_document("7.9999", body), [(3, .NewerVersion, true)])?
+    }
+    let header = "\u{FEFF}0 HEAD\n1 FUTURE Text\n1 GEDC\n2 VERS 7.9999\n0 TRLR\n"
+    expect_notices(mut report, "late GEDC", header, [(3, .HeaderOrder, false), (4, .NewerVersion, true)])?
+    finish_gedcom_report(report, "A Guide to Version Numbers, unexpected terms")
+}
+
+test "forward compatibility retains mandatory checks and ignores unrelated VERS fields" {
+    let report = Report {}
+    let cases: Vec<(str, str, u64, ProblemKind)> = [
+        ("pointer", "0 GROUP @G@\n", 4, .UnresolvedPointer { id: "@G@" }),
+        ("required child", "0 INDI\n1 EVEN Event\n2 FUTURE value\n", 5,
+            .MissingChild { parent: "INDI-EVEN", tag: "EVEN", child: "TYPE" }),
+        ("duplicate", "0 INDI\n1 SEX X\n1 SEX U\n", 6,
+            .DuplicateChild { parent: "record-INDI", child: "SEX" }),
+        ("enum spelling", "0 INDI\n1 SEX two words\n", 5, .InvalidPayload { structure: "SEX", tag: "SEX" }),
+        ("empty list item", "0 INDI\n1 RESN LOCKED,,NEW\n", 5, .InvalidPayload { structure: "RESN", tag: "RESN" }),
+        ("date", "0 INDI\n1 BIRT\n2 DATE 31 FEB 1900\n", 6, .InvalidPayload { structure: "DATE", tag: "DATE" }),
+        ("date grammar", "0 INDI\n1 BIRT\n2 DATE ROMAN X IAN 701\n", 6,
+            .InvalidPayload { structure: "DATE", tag: "DATE" })
+    ]
+    for (rule, body, line, error) in cases {
+        let text = versioned_document("7.9999.0", body)
+        compare_problem(mut report, rule, text, outcome(.Document, text)?, line, error)
+    }
+    let app = "0 HEAD\n1 SOUR App\n2 VERS 7.9999\n1 GEDC\n2 VERS 7.0\n0 GROUP Text\n0 TRLR\n"
+    compare_problem(mut report, "application version", app, outcome(.Document, app)?, 6, .UnknownRecord { tag: "GROUP" })
+    finish_gedcom_report(report, "A Guide to Version Numbers, known rules")
+}

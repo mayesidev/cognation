@@ -25,7 +25,7 @@ test "resolve declared structure types and detect extra children" {
         let _ = types.insert(row[2].clone())
         if row[0].is_empty() {
             let root = Structure { line: 1, level: 0, xref: "", tag: tag.clone(), value: "", pointer: false }
-            let actual = root_kind(root) catch { Problem { message, .. } => message }
+            let actual = root_kind(root, false) catch { Problem { message, .. } => message }
             compare_rule(mut report, tag, row[2], actual)
         } else {
             let key = "${row[0]}.$tag"
