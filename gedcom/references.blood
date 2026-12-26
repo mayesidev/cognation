@@ -1,0 +1,75 @@
+namespace cognation
+
+priv fn index_records(nodes: Vec<Structure>) -> std.SecureMap<str, u64>
+    needs { std.sys.Random } fails { Problem, std.sys.IoError } {
+    let records = std.SecureMap.new<str, u64>()?
+    for i in 0..nodes.len() {
+        let node = nodes[i]
+        if node.xref.is_empty() { continue }
+        if records.get_cloned(node.xref) is .Some(previous) {
+            fail problem(node.line, .DuplicateIdentifier {
+                id: node.xref.clone(), first_line: nodes[previous].line
+            })
+        }
+        records.insert(node.xref.clone(), i)
+    }
+    move records
+}
+
+priv fn check_pointer(node: Structure, kind: str, records: std.SecureMap<str, u64>,
+    nodes: Vec<Structure>) fails { Problem } {
+    let datatype = payload_type(kind)
+    if !kind.is_empty() && !datatype.starts_with("@") {
+        fail problem(node.line, .UnexpectedPointer { tag: node.tag.clone() })
+    }
+    if node.value == "@VOID@" { return }
+    let .Some(index) = records.get_cloned(node.value) else {
+        fail problem(node.line, .UnresolvedPointer { id: node.value.clone() })
+    }
+    let target = nodes[index].tag
+    if !kind.is_empty() && !target.starts_with("_") && datatype != "@$target" {
+        fail problem(node.line, .WrongTarget {
+            tag: node.tag.clone(), target: target.clone(), expected: datatype[1..datatype.len()].clone()
+        })
+    }
+}
+
+priv fn individual_links(nodes: Vec<Structure>, records: std.SecureMap<str, u64>) -> std.SecureMap<str, bool>
+    needs { std.sys.Random } fails { std.sys.IoError } {
+    let links = std.SecureMap.new<str, bool>()?
+    let person: u64 = 0
+    for i in 0..nodes.len() {
+        let node = nodes[i]
+        if node.level == 0 { person = i }
+        // A nested BIRT.FAMC cannot satisfy the INDI.FAMC requirement (§3.2.2).
+        if node.level != 1 || nodes[person].tag != "INDI" { continue }
+        if node.tag != "FAMS" && node.tag != "FAMC" { continue }
+        if records.get_cloned(node.value) is .Some(family) {
+            links.insert("$person:${node.tag}:$family", true)
+        }
+    }
+    move links
+}
+
+priv fn check_reciprocal_family_links(nodes: Vec<Structure>, records: std.SecureMap<str, u64>)
+    needs { std.sys.Random } fails { Problem, std.sys.IoError } {
+    let links = individual_links(nodes, records)?
+    let family: u64 = 0
+    for i in 0..nodes.len() {
+        let node = nodes[i]
+        if node.level == 0 { family = i }
+        if node.level != 1 || nodes[family].tag != "FAM" || node.value == "@VOID@" { continue }
+        let required = match node.tag {
+            "HUSB" | "WIFE" => "FAMS",
+            "CHIL" => "FAMC",
+            _ => continue
+        }
+        let .Some(person) = records.get_cloned(node.value) else { continue }
+        if nodes[person].tag != "INDI" { continue }
+        if !links.contains("$person:$required:$family") {
+            fail problem(node.line, .MissingFamilyLink {
+                person: node.value.clone(), required: move required, family_line: nodes[family].line
+            })
+        }
+    }
+}

@@ -37,6 +37,21 @@ priv fn coordinate(value: str, latitude: bool) -> bool {
     true
 }
 
+priv fn check_text_payload(node: Structure, kind: str) fails { Problem } {
+    let datatype = payload_type(kind)
+    if datatype.starts_with("@") {
+        fail problem(node.line, .RequiredPointer {
+            tag: node.tag.clone(), expected: datatype[1..datatype.len()].clone()
+        })
+    }
+    if kind == "GEDC-VERS" && !version_seven(node.value) {
+        fail problem(node.line, .UnsupportedVersion)
+    }
+    if !valid_payload(datatype, kind, node.value) {
+        fail problem(node.line, .InvalidPayload { structure: kind.clone(), tag: node.tag.clone() })
+    }
+}
+
 priv fn valid_payload(expected: str, kind: str, value: str) -> bool {
     match expected {
         "None" => value.is_empty(),
