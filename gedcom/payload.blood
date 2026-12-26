@@ -37,7 +37,7 @@ priv fn coordinate(value: str, latitude: bool) -> bool {
     true
 }
 
-priv fn check_text_payload(node: Structure, kind: str) fails { Problem } {
+priv fn check_text_payload(node: Structure, kind: str, extensions: std.SecureMap<str, str>) fails { Problem } {
     let datatype = payload_type(kind)
     if datatype.starts_with("@") {
         fail problem(node.line, .RequiredPointer {
@@ -47,7 +47,12 @@ priv fn check_text_payload(node: Structure, kind: str) fails { Problem } {
     if kind == "GEDC-VERS" && !version_seven(node.value) {
         fail problem(node.line, .UnsupportedVersion)
     }
-    if !valid_payload(datatype, kind, node.value) {
+    let valid = match datatype {
+        "Date" | "Date#period" => valid_date(node.value, datatype == "Date#period", extensions),
+        "Date#exact" => calendar_date(node.value, true, extensions),
+        _ => valid_payload(datatype, kind, node.value)
+    }
+    if !valid {
         fail problem(node.line, .InvalidPayload { structure: kind.clone(), tag: node.tag.clone() })
     }
 }
@@ -87,9 +92,6 @@ priv fn valid_payload(expected: str, kind: str, value: str) -> bool {
             parts.len() == 2 && is_extension(parts[0]) && !parts[1].is_empty()
         },
         "Age" => valid_age(value),
-        "Date" => valid_date(value, false),
-        "Date#period" => valid_date(value, true),
-        "Date#exact" => calendar_date(value, true),
         "Time" => valid_time(value),
         "Latitude" => coordinate(value, true),
         "Longitude" => coordinate(value, false),

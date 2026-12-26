@@ -1,7 +1,7 @@
 namespace cognation
 
 priv fn day_limit(calendar: str, month: str, year: str, bce: bool) -> u64 {
-    if is_extension(calendar) || is_extension(month) { return 36 }
+    if is_extension(calendar) { return if is_extension(month) { 36 } else { 0 } }
     if calendar == "FRENCH_R" {
         if month == "COMP" { return 6 }
         if contains_token("VEND BRUM FRIM NIVO PLUV VENT GERM FLOR PRAI MESS THER FRUC", month) { return 30 }
@@ -22,49 +22,55 @@ priv fn day_limit(calendar: str, month: str, year: str, bce: bool) -> u64 {
     if cycle_year % 4 == 0 && (calendar == "JULIAN" || cycle_year % 100 != 0 || cycle_year == 0) { 29 } else { 28 }
 }
 
-priv fn calendar_date(s: str, exact: bool) -> bool {
+priv fn calendar_date(s: str, exact: bool, extensions: std.SecureMap<str, str>) -> bool {
     if s.is_empty() || s.contains("  ") || s.starts_with(" ") || s.ends_with(" ") { return false }
     let parts = s.split(" ")
     let start: u64 = 0
     let end = parts.len()
     let calendar = "GREGORIAN"
-    if !exact && (contains_token("GREGORIAN JULIAN HEBREW FRENCH_R", parts[0]) || is_extension(parts[0])) {
-        calendar = parts[0].clone()
+    let first = parts[0]
+    let custom = is_extension(first) && !extensions.contains("month:$first")
+    if !exact && (contains_token("GREGORIAN JULIAN HEBREW FRENCH_R", first) || custom) {
+        calendar = extensions.get("cal:$first") ?? first.clone()
         start += 1
     }
     let bce = parts[end - 1] == "BCE"
     if !exact && (bce || is_extension(parts[end - 1])) {
-        if bce && (calendar == "HEBREW" || calendar == "FRENCH_R") { return false }
+        if !is_extension(calendar) && (!bce || calendar == "HEBREW" || calendar == "FRENCH_R") { return false }
         end -= 1
     }
     if end <= start || end - start > 3 || (exact && end - start != 3) { return false }
     let year = parts[end - 1]
     if !digits(year) || (!is_extension(calendar) && (std.num.parse_u64(year) ?? 1) == 0) { return false }
     if end - start == 1 { return true }
-    let limit = day_limit(calendar, parts[end - 2], year, bce)
+    let month = parts[end - 2].clone()
+    if !is_extension(calendar) && is_extension(month) {
+        month = extensions.get("month:$month") ?? ""
+    }
+    let limit = day_limit(calendar, month, year, bce)
     if end - start == 2 { return limit > 0 }
     if !digits(parts[start]) { return false }
     let day = std.num.parse_u64(parts[start]) ?? 0
     day > 0 && day <= limit
 }
 
-priv fn valid_date(s: str, period_only: bool) -> bool {
+priv fn valid_date(s: str, period_only: bool, extensions: std.SecureMap<str, str>) -> bool {
     if s.is_empty() { return true }
-    if s.starts_with("TO ") { return calendar_date(s[3..s.len()], false) }
+    if s.starts_with("TO ") { return calendar_date(s[3..s.len()], false, extensions) }
     if s.starts_with("FROM ") {
         let pair = s[5..s.len()].clone().split(" TO ")
-        return pair.len() <= 2 && calendar_date(pair[0], false) &&
-            (pair.len() == 1 || calendar_date(pair[1], false))
+        return pair.len() <= 2 && calendar_date(pair[0], false, extensions) &&
+            (pair.len() == 1 || calendar_date(pair[1], false, extensions))
     }
     if period_only { return false }
     if s.starts_with("BET ") {
         let pair = s[4..s.len()].clone().split(" AND ")
-        return pair.len() == 2 && calendar_date(pair[0], false) && calendar_date(pair[1], false)
+        return pair.len() == 2 && calendar_date(pair[0], false, extensions) && calendar_date(pair[1], false, extensions)
     }
     if s.len() >= 4 && s.byte(3) == ' ' && contains_token("ABT AFT BEF CAL EST", s[0..3]) {
-        return calendar_date(s[4..s.len()], false)
+        return calendar_date(s[4..s.len()], false, extensions)
     }
-    calendar_date(s, false)
+    calendar_date(s, false, extensions)
 }
 
 priv fn valid_time(s: str) -> bool {

@@ -21,6 +21,14 @@ priv fn index_extensions(nodes: Vec<Structure>) -> std.SecureMap<str, str>
         definitions.insert(node.value.clone(), true)
         if !uri.starts_with(prefix) { continue }
         let kind = uri[prefix.len()..uri.len()]
+        if kind.starts_with("month-") {
+            standard.insert("month:$tag", kind[6..kind.len()].clone())
+            continue
+        }
+        if kind.starts_with("cal-") {
+            standard.insert("cal:$tag", kind[4..kind.len()].clone())
+            continue
+        }
         if payload_type(kind).is_empty() && kind != "CONT" { continue }
         if standard.contains(tag) {
             fail problem(node.line, .DuplicateDefinition { tag: tag.clone() })
