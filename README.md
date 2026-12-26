@@ -10,22 +10,23 @@ Install the [Blood](https://blood-lang.org/) toolchain specified in
 
 ## Validate a GEDCOM file or GEDZIP archive
 
-Check a family tree before sharing it or importing it into another
-application. Validation works offline, leaves your file unchanged and
-doesn’t fetch remote media.
+Use Cognation to find problems in a family tree before sharing it or
+importing it into another application. Validation leaves your file unchanged.
 
-From the repository root, run the command for your file type, replacing
-the example filename with the path to your file.
+Run this command from the repository root, replacing `family.ged` with
+the path to your `.ged` or `.gdz` file.
 
 ```sh
 blood run -- validate family.ged
-blood run -- validate family.gdz
 ```
 
-Use the reported locations to correct errors, then validate again. Fixing
-a record or an ambiguous reference can let other checks run. Add
-`--details` before the filename to see warnings and checks that need more
-evidence. Neither makes the file invalid.
+Validation works offline and doesn’t fetch remote media. Add `--details`
+before the filename to see warnings and checks that need more evidence.
+A file can pass with warnings or unverified checks.
+
+Use the reported locations to correct errors, then validate again. Some
+checks need a readable record or an unambiguous reference before they
+can run.
 
 Passing Cognation’s
 [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
@@ -33,21 +34,23 @@ checks doesn’t guarantee full conformance or historical accuracy. For
 newer minor releases, Cognation applies the rules it knows and flags the
 version as unverified.
 
-### Checking a GEDZIP archive
+### Troubleshoot a GEDZIP archive
 
-Cognation checks the [GEDZIP archive](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html#gedzip)
-and the `gedcom.ged` file at its root without extracting files. Line
-numbers refer to `gedcom.ged`.
+You can check a [GEDZIP archive](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html#gedzip)
+without unpacking it.
 
-If a local file is missing, include it in the archive and match the path
-and capitalization in the dataset. For example, `FILE media/Jo%20Lee.jpg`
-requires an entry named `media/Jo Lee.jpg`. A file beside the archive
-won’t satisfy the reference.
+```sh
+blood run -- validate --details family.gdz
+```
 
-If Cognation can’t read the archive, validation is incomplete. For
-encryption or compression errors, export an unencrypted copy using Store
-or Deflate. If the archive exceeds a size or entry limit, try a smaller
-export.
+Line numbers refer to `gedcom.ged` at the archive root. For missing media,
+compare the reported path with the name inside the archive, including
+capitalization. For example, `FILE media/Jo%20Lee.jpg` requires an entry
+named `media/Jo Lee.jpg`.
+
+If the whole archive is unverified, validation didn’t finish. Export a
+copy with encryption or unsupported compression turned off, then try
+again. If the archive exceeded a size or entry limit, try a smaller export.
 
 ## Contributing
 
