@@ -52,3 +52,18 @@ test "sections 2.5 and 2.6 invalid age units and time components" {
     }
     finish_gedcom_report(report, "§§2.5–2.6 invalid ages and times")
 }
+
+test "sections 2.4 and 6.1 restrict month and epoch tags by calendar" {
+    let report = Report {}
+    let prefix = "0 INDI\n1 BIRT\n2 DATE"
+    for date in ["_CAL 1 JAN 2000", "_CAL 3 ! 1999", "1 _MONTH 1900", "HEBREW 1 NSN 5784 _ERA",
+        "FRENCH_R 1 VEND 3 _ERA", "1999 _ERA", "BET _CAL 2 _M 1 AND _CAL JAN 2"] {
+        expect_record_error(mut report, "calendar constraints", "$prefix $date\n", 3,
+            .InvalidPayload { structure: "DATE", tag: "DATE" })?
+    }
+    let schema = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n2 TAG _FEB https://gedcom.io/terms/v7/month-FEB\n"
+    expect_valid_records(mut report, "documented month", "$schema$prefix JULIAN 29 _FEB 1900\n")?
+    expect_record_error(mut report, "documented month", "$schema$prefix 29 _FEB 1900\n", 8,
+        .InvalidPayload { structure: "DATE", tag: "DATE" })?
+    finish_gedcom_report(report, "§§2.4 and 6.1 calendar extensions")
+}

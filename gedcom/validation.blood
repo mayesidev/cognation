@@ -53,7 +53,7 @@ priv fn check_structures(nodes: Vec<Structure>, records: std.SecureMap<str, u64>
         if node.pointer {
             check_pointer(node, kind, records, nodes)?
         } else if !kind.is_empty() {
-            check_text_payload(node, kind)?
+            check_text_payload(node, kind, extensions)?
         }
         if node.level > 0 {
             structures[stack[node.level - 1].index].children.push(i)
