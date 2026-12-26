@@ -86,7 +86,7 @@ priv fn branch(spec: Examples, kind: str, level: u64, omit: str) -> str fails { 
 }
 
 priv fn example_prefix(spec: Examples, path: Vec<str>, child: str) -> str fails { std.NotFound } {
-    let text = if path[0] == "HEAD" { "" } else { "0 HEAD\n1 GEDC\n2 VERS 7.0\n" }
+    let text = ""
     for i in 0..path.len() {
         let omit = if i + 1 == path.len() { child } else { path[i + 1] }
         text.push(branch(spec, path[i], i, omit)?)
@@ -122,14 +122,15 @@ priv fn check_cardinality(mut report: Report, spec: Examples, row: Vec<str>)
     let tag = spec.tags.get(row[1])?
     let rule = "$parent.$tag"
     let path = spec.paths.get(parent)?
-    let prefix = example_prefix(spec, path, row[1])?
+    let prefix = if path[0] == "HEAD" { "" } else { "0 HEAD\n1 GEDC\n2 VERS 7.0\n" }
+    prefix.push(example_prefix(spec, path, row[1])?)
     let child = branch(spec, row[1], path.len(), "")?
     let second = if tag == "TAG" { "${path.len()} TAG _TWO https://example.org/two\n" } else { child }
 
     // Evaluate all three before interpreting any verdict.
-    let single = problem("$prefix${child}0 TRLR\n")?
-    let absent = problem("${prefix}0 TRLR\n")?
-    let repeated = problem("$prefix$child${second}0 TRLR\n")?
+    let single = outcome(.Document, "$prefix${child}0 TRLR\n")?
+    let absent = outcome(.Document, "${prefix}0 TRLR\n")?
+    let repeated = outcome(.Document, "$prefix$child${second}0 TRLR\n")?
     if single.message == "$tag is not allowed under $parent" {
         compare_rule(mut report, rule, row[2], "child forbidden")
         return
@@ -187,7 +188,7 @@ test "7.0.18 enumeration membership and enforcement" {
             let allowed = values.contains(value)
             spec.values.insert(kind.clone(), value.clone())
             let text = example_prefix(spec, path, "")?
-            let error = problem("${text}0 TRLR\n")?
+            let error = outcome(.Records, text)?
             let accepted = error.line == 0
             if !accepted && !error.message.ends_with(" for $tag") {
                 report.context_errors.push_entry(error.message.clone(), "$kind $value")

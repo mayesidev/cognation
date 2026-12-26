@@ -148,6 +148,12 @@ priv fn check_families(nodes: Vec<Structure>, records: std.SecureMap<str, u64>)
 pub fn validate(text: str) needs { std.sys.Random } fails { Problem, std.sys.IoError } {
     let nodes = parse(text)?
     check_document(nodes)?
+    check_records(nodes)?
+}
+
+// The parser has established nesting. Record checks do not depend on the
+// document's header and trailer being present.
+priv fn check_records(nodes: Vec<Structure>) needs { std.sys.Random } fails { Problem, std.sys.IoError } {
     // Index before checking pointers so forward and backward links behave alike.
     let records = std.SecureMap.new<str, u64>()?
     for i in 0..nodes.len() {
