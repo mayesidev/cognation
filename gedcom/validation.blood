@@ -28,7 +28,8 @@ priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
 
 priv fn check_records(nodes: Vec<Structure>) needs { std.sys.Random } fails { Problem, std.sys.IoError } {
     let records = index_records(nodes)?
-    let structures = check_structures(nodes, records)?
+    let extensions = index_extensions(nodes)?
+    let structures = check_structures(nodes, records, extensions)?
     check_places(nodes, structures)?
     check_source_cycles(nodes, structures, records)?
     check_reciprocal_family_links(nodes, records)?
@@ -39,14 +40,15 @@ priv struct Resolved {
     children: Vec<u64> = [],
 }
 
-priv fn check_structures(nodes: Vec<Structure>, records: std.SecureMap<str, u64>) -> Vec<Resolved>
-    fails { Problem } {
+priv fn check_structures(nodes: Vec<Structure>, records: std.SecureMap<str, u64>,
+    extensions: std.SecureMap<str, str>) -> Vec<Resolved> fails { Problem } {
     let structures = Vec.with_capacity<Resolved>(nodes.len())
     let stack: Vec<Frame> = []
     for i in 0..nodes.len() {
         let node = nodes[i]
         close_frames(mut stack, nodes, i, node.level)?
-        let kind = if node.level == 0 { root_kind(node)? }
+        let kind = if node.tag.starts_with("_") { extension_kind(node, stack, extensions)? }
+            else if node.level == 0 { root_kind(node)? }
             else { accept_child(mut stack[node.level - 1], node)? }
         if node.pointer {
             check_pointer(node, kind, records, nodes)?
@@ -87,7 +89,6 @@ priv fn root_kind(node: Structure) -> str fails { Problem } {
         }
         return node.tag.clone()
     }
-    if node.tag.starts_with("_") { return "" }
     if !contains_token("INDI FAM OBJE REPO SNOTE SOUR SUBM", node.tag) {
         fail problem(node.line, .UnknownRecord { tag: node.tag.clone() })
     }
@@ -96,7 +97,7 @@ priv fn root_kind(node: Structure) -> str fails { Problem } {
 
 priv fn accept_child(mut parent: Frame, node: Structure) -> str fails { Problem } {
     // Extensions can redefine standard tags beneath them.
-    if parent.kind.is_empty() || node.tag.starts_with("_") { return "" }
+    if parent.kind.is_empty() { return "" }
     let single = contains_token(parent.rules.one, node.tag)
     if !single && !contains_token(parent.rules.many, node.tag) {
         fail problem(node.line, .ForbiddenChild { parent: parent.kind.clone(), child: node.tag.clone() })
