@@ -43,8 +43,8 @@ the affected rules untested.
 through the entry point responsible for enforcing it. A helper can
 apply a rule correctly even when the validator never calls it.
 
-Use the [coverage audit](gedcom/CONFORMANCE.md) to find the pinned release,
-applicable rules and existing evidence.
+Use the [published specification](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
+and the [release pinned by the tests](gedcom/test-utils/release.sha256).
 Identify the rule in the test name, a comment or the failure report so
 another contributor can verify the expectation.
 
@@ -58,6 +58,15 @@ For example, if a declaration requires one or more child structures,
 an otherwise valid record must fail with none and pass with one or two.
 The expected results stay the same even if Cognation mistakenly treats
 the child as optional.
+
+Treat a mandatory violation as an error. Keep recommendations separate
+from errors, and report missing evidence when a check depends on data
+that is unavailable.
+
+When the [upstream checks](.github/workflows/gedcom.yml) flag a change,
+review the affected rules before updating the release pin. To refresh
+language and media type registrations, run `python3 tools/update_iana.py`
+and review the resulting changes.
 
 ### Keep failures independent
 
