@@ -1,25 +1,55 @@
 namespace cognation
 
-test "EXID.TYPE allows an empty URI reference only with a child structure" {
+priv fn validate_exid(path: str, branch: str) -> (u8, str)
+    fails { zip.Error, std.sys.IoError, std.Malformed } {
+    let text = versioned_document("7.0", "0 @R@ FAM\n1 EXID Sample\n$branch\n")
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        if path.ends_with(".gdz") { write_gedzip(path, text)? }
+        else { std.sys.write_text(path, text)? }
+        let status = run(["validate", path.clone()])?
+        (status, std.sys.Stdio.Capture.stderr_text()?.trim())
+    }
+}
+
+test "EXID.TYPE accepts a URI reference including an omitted value with a child" {
     let report = Report {}
-    let cases = [
-        ("2 TYPE\n3 _P yes", ""),
-        ("2 TYPE", "TYPE needs a value or a child structure"),
-        ("2 TYPE bad%zz", "TYPE requires a URI reference"),
-        ("2 TYPE #source", "")
-    ]
-    for (branch, error) in cases {
-        let text = versioned_document("7.0", "0 @R@ FAM\n1 EXID Sample\n$branch\n")
-        for (path, location) in [("tree.ged", "tree.ged"), ("tree.gdz", "tree.gdz:gedcom.ged")] {
-            provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
-                if path.ends_with(".gdz") { write_gedzip(path, text)? }
-                else { std.sys.write_text(path, text)? }
-                let status = run(["validate", path.clone()])?
-                let expected = if error.is_empty() { "0" } else { "1 $location:6: $error" }
-                compare_rule(mut report, "$path ${std.json.encode(branch)}", expected,
-                    "$status ${std.sys.Stdio.Capture.stderr_text()?}".trim())
-            }
+    for branch in ["2 TYPE\n3 _P yes", "2 TYPE #source"] {
+        for path in ["tree.ged", "tree.gdz"] {
+            let (status, errors) = validate_exid(path, branch)?
+            let label = "$path ${std.json.encode(branch)}"
+            compare_rule(mut report, "valid URI reference", "$label: 0", "$label: $status $errors".trim())
         }
     }
     finish_gedcom_report(report, "§§1.2, 1.3, 2.13, 3.1 and RFC 3986 §§3.3, 4.1–4.2")
+}
+
+test "EXID.TYPE rejects empty structures and malformed URI references for distinct reasons" {
+    let report = Report {}
+    let cases: Vec<(str, str, ProblemKind)> = [
+        ("empty structure", "2 TYPE", .EmptyStructure { tag: "TYPE" }),
+        ("malformed URI", "2 TYPE bad%zz", .InvalidPayload { structure: "EXID-TYPE", tag: "TYPE" })
+    ]
+    for (rule, branch, problem) in cases {
+        for path in ["tree.ged", "tree.gdz"] {
+            let (status, errors) = validate_exid(path, branch)?
+            let label = "$path $branch"
+            let parts = errors.split(": ")
+            let cause = if parts.len() == 2 { parts[1].clone() } else { errors.clone() }
+            compare_rule(mut report, rule, "$label: 1 ${problem_message(problem)}", "$label: $status $cause")
+        }
+    }
+    finish_gedcom_report(report, "§§1.2 and 2.13 EXID.TYPE")
+}
+
+test "EXID.TYPE diagnostics identify the physical line in the dataset" {
+    let report = Report {}
+    for branch in ["2 TYPE", "2 TYPE bad%zz"] {
+        for (path, source) in [("tree.ged", "tree.ged"), ("tree.gdz", "tree.gdz:gedcom.ged")] {
+            let (_, errors) = validate_exid(path, branch)?
+            let label = "$path $branch"
+            let location = errors[0..(errors.find(": ") ?? errors.len())]
+            compare_rule(mut report, "TYPE location", "$label: $source:6", "$label: $location")
+        }
+    }
+    finish_gedcom_report(report, "§§1.2, 2.13 and §4 embedded dataset")
 }
