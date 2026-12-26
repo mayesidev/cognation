@@ -21,13 +21,14 @@ priv fn declarations(name: str) -> Vec<Vec<str>>
     move rows
 }
 
-priv fn declared_values(entries: Vec<Vec<str>>, set_name: str) -> Vec<str> {
-    let expected: Vec<str> = []
+priv fn enumeration_sets(entries: Vec<Vec<str>>) -> (Map<str, Vec<str>>, Set<str>) {
+    let sets = Map.new<str, Vec<str>>()
+    let vocabulary = Set.new<str>()
     for entry in entries {
-        if entry[0] == set_name {
-            let parts = entry[1].split("-")
-            expected.push(parts[parts.len() - 1].clone())
-        }
+        let parts = entry[1].split("-")
+        let value = parts[parts.len() - 1]
+        sets.push_entry(entry[0].clone(), value.clone())
+        let _ = vocabulary.insert(value.clone())
     }
-    move expected
+    (move sets, move vocabulary)
 }
