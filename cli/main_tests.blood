@@ -137,3 +137,57 @@ test "validate reports independent errors in physical line order without cascadi
         assert errors[5].starts_with("bad.ged:15:") && errors[5].contains("unresolved pointer @MISSING@")
     }
 }
+
+test "validate reports GEDZIP version and distinguishes archive warnings from dataset notices" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let archive = zip.Archive.new()
+        archive.put("gedcom.ged", document(""), .Deflated)?
+        archive.put("META-INF/MANIFEST.MF", "", .Stored)?
+        std.sys.Fs.write("tree.GDZ", archive.to_bytes())?
+        assert run(["validate", "tree.GDZ"])? == 0
+        assert std.sys.Stdio.Capture.stderr_text()?.is_empty()
+        assert std.sys.Stdio.Capture.stdout_text()?.trim() == "tree.GDZ: GEDZIP $GEDCOM_RELEASE structural checks passed"
+        std.sys.Fs.write("tree.zip", archive.to_bytes())?
+        assert run(["validate", "--details", "tree.zip"])? == 0
+        let warnings = std.sys.Stdio.Capture.stderr_text()?
+        assert warnings.contains("tree.zip: warning: use the .gdz")
+        assert warnings.contains("tree.zip: warning: avoid MANIFEST.MF")
+        assert warnings.contains("tree.zip:gedcom.ged:1: warning:")
+    }
+}
+
+test "validate locates errors in the embedded GEDCOM stream" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let archive = zip.Archive.new()
+        archive.put("gedcom.ged", document("0 INDI\n1 NAME A/\n"), .Deflated)?
+        std.sys.Fs.write("broken.gdz", archive.to_bytes())?
+        assert run(["validate", "--details", "broken.gdz"])? == 1
+        let error = std.sys.Stdio.Capture.stderr_text()?
+        assert error.starts_with("broken.gdz:gedcom.ged:5:") && error.contains("NAME")
+        let invalid: Vec<u8> = ['0', ' ', 255]
+        archive.put("gedcom.ged", invalid, .Stored)?
+        std.sys.Fs.write("bytes.gdz", archive.to_bytes())?
+        assert run(["validate", "bytes.gdz"])? == 1
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("bytes.gdz:gedcom.ged: invalid UTF-8 at byte offset 2")
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
+}
+
+test "GEDZIP validates crops using only packaged image data" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let link = "0 INDI\n1 OBJE @M@\n2 CROP\n3 TOP 21\n"
+        let file = "0 @M@ OBJE\n1 FILE a%20b.jpg\n2 FORM image/jpeg\n"
+        let archive = zip.Archive.new()
+        archive.put("gedcom.ged", document("$link$file"), .Stored)?
+        std.sys.write_text("a b.jpg", "external")?
+        std.sys.Fs.write("missing.gdz", archive.to_bytes())?
+        assert run(["validate", "missing.gdz"])? == 1
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("missing.gdz:gedcom.ged:9: missing GEDZIP entry")
+        archive.put("a b.jpg", std.enc.hex_decode_vec("ffd8ffe000041122ffc0000b080014002801011100")?, .Deflated)?
+        std.sys.Fs.write("crop.gdz", archive.to_bytes())?
+        assert run(["validate", "crop.gdz"])? == 1
+        let error = std.sys.Stdio.Capture.stderr_text()?
+        assert error.contains("crop.gdz:gedcom.ged:6: CROP") && error.contains("40 by 20")
+        assert std.sys.Fs.read_text("a b.jpg")? == "external"
+    }
+}

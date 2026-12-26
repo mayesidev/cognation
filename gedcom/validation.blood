@@ -1,11 +1,11 @@
 namespace cognation
 
 pub fn validate(text: str) -> Assessment needs { std.sys.Random, Images } fails { Violations, std.sys.IoError } {
-    assess(text, false)?
+    assess(text, false, .None)?
 }
 
 pub fn inspect(text: str) -> Assessment needs { std.sys.Random, Images } fails { Violations, std.sys.IoError } {
-    assess(text, true)?
+    assess(text, true, .None)?
 }
 
 pub struct Assessment {
@@ -18,11 +18,11 @@ pub struct Violations {
     pub problems: Vec<Problem>,
 }
 
-priv fn assess(text: str, details: bool) -> Assessment needs { std.sys.Random, Images }
+priv fn assess(text: str, details: bool, files: Option<view PackagedFiles>) -> Assessment needs { std.sys.Random, Images }
     fails { Violations, std.sys.IoError } {
     let parsed = parse(text)
     if !parsed.lost_record { check_document(parsed.nodes, mut parsed.problems) }
-    let result = check_records(move parsed, details)?
+    let result = check_records(move parsed, details, files)?
     if details {
         review_encoding(mut result.notices, text)
         result.notices.sort_by_key() { entry => entry.line }
@@ -59,7 +59,7 @@ priv fn violations_in_order(move problems: Vec<Problem>) -> Violations {
     Violations { problems: move problems }
 }
 
-priv fn check_records(move parsed: Parsed, details: bool) -> Assessment
+priv fn check_records(move parsed: Parsed, details: bool, files: Option<view PackagedFiles>) -> Assessment
     needs { std.sys.Random, Images } fails { Violations, std.sys.IoError } {
     let nodes = parsed.nodes
     let problems = move parsed.problems
@@ -80,6 +80,9 @@ priv fn check_records(move parsed: Parsed, details: bool) -> Assessment
     check_reciprocal_family_links(nodes, structures, records, mut problems)
     let notices: Vec<Notice> = []
     check_record_cycles(nodes, structures, extensions, details, mut notices, mut problems)
+    if files is .Some(index) {
+        check_packaged_files(nodes, structures, index, details, mut notices, mut problems)
+    }
     check_crops(nodes, structures, details, mut notices, mut problems)
     if !problems.is_empty() {
         fail violations_in_order(move problems)

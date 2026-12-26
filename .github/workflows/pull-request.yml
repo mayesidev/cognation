@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
       - &blood
         uses: ./.github/actions/setup-blood
-      - if: matrix.directory == 'tools/iana'
+      - if: hashFiles(format('{0}/package.lock', matrix.directory)) != ''
         run: blood pkg fetch
       - run: blood check
       - run: blood lint
@@ -49,4 +49,5 @@ jobs:
     steps:
       - *checkout
       - *blood
+      - run: blood pkg fetch
       - run: blood build --release

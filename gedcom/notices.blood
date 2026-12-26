@@ -1,6 +1,7 @@
 namespace cognation
 
 pub struct Notice {
+    /// Archive-wide notices use line zero.
     line: u64,
     kind: NoticeKind,
     unverified: bool,
@@ -12,10 +13,10 @@ pub enum NoticeKind {
     MissingBom, MixedEndings, HeaderOrder, DeprecatedData, DeprecatedAddress, MissingAuthority,
     LeadingZero, RepeatedSpace, LocalTime, PeriodTime, UndocumentedTag, LateSchema, ReusedUri,
     RepeatedLink, BirthOrder, AncestryCycle, SelfAlias, EventContext, MissingPhrase, Privacy, PlaceTranslation,
-    AddressConflict, RepeatedResidence, ReservedPath,
+    AddressConflict, RepeatedResidence, ReservedPath, ReservedEntry,
     MultipleFiles, ExtendedText, OrdinanceStatus, LocalPath,
     Delimiter, SortDate, CalendarSpelling, OrdinanceDate, MissingSealing, NameTranslation,
-    NewerVersion, ExtensionMeaning, CropDimensions,
+    NewerVersion, ExtensionMeaning, CropDimensions, FileHost,
 }
 
 priv fn notice(line: u64, move kind: NoticeKind) -> Notice {
@@ -26,6 +27,7 @@ priv fn notice(line: u64, move kind: NoticeKind) -> Notice {
         .DeprecatedData => "HEAD.SOUR.DATA is deprecated, use HEAD.SOUR.NAME",
         .AddressConflict => "the legacy address line disagrees with ADDR, use the formatted address",
         .RepeatedResidence => "omit residence text that repeats the address or place",
+        .ReservedEntry => "avoid MANIFEST.MF and META-INF/ in GEDZIP archives",
         .ReservedPath => "move this file under media/ to avoid a reserved archive name",
         .DeprecatedAddress => "omit ADR1, ADR2 and ADR3 in new files",
         .MissingAuthority => "identify the EXID authority with TYPE",
@@ -56,10 +58,11 @@ priv fn notice(line: u64, move kind: NoticeKind) -> Notice {
         .LocalPath => "prefer local media paths under media/",
         .NewerVersion => "newer minor version, only rules reviewed through GEDCOM $GEDCOM_RELEASE were checked",
         .ExtensionMeaning => "extension semantics require the defining specification",
+        .FileHost => "cannot verify offline whether this file URL points to the local machine",
         .CropDimensions => "pixel units and crop bounds require the external file"
     }
     let unverified = match kind {
-        .NewerVersion | .ExtensionMeaning | .CropDimensions => true,
+        .NewerVersion | .ExtensionMeaning | .CropDimensions | .FileHost => true,
         _ => false
     }
     Notice { line, kind: move kind, unverified, message: move message }

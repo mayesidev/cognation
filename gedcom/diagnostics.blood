@@ -42,6 +42,9 @@ pub enum ProblemKind {
     UnsupportedVersion,
     InvalidPayload { structure: str, tag: str },
 
+    LocalFileUrl,
+    DatasetAsMedia,
+    MissingMedia { path: str },
     InvalidCrop,
     CropBounds { width: u64, height: u64 },
     DuplicateUid { first_line: u64 },
@@ -99,6 +102,9 @@ priv fn problem_message(kind: ProblemKind) -> str {
         .UnsupportedVersion => "unsupported GEDCOM major version, expected ${GEDCOM_RELEASE.split(".")[0]}",
         .InvalidPayload { structure, tag } => payload_message(structure, tag),
 
+        .LocalFileUrl => "local file URLs are forbidden in GEDZIP, use a relative path",
+        .DatasetAsMedia => "rename the media file, gedcom.ged is reserved for the dataset",
+        .MissingMedia { path } => "missing GEDZIP entry for $path",
         .InvalidCrop => "CROP requires a linked multimedia record with a pixel image",
         .CropBounds { width, height } => "CROP exceeds the $width by $height pixel image",
         .DuplicateUid { first_line } => "UID already identifies another structure on line $first_line",
