@@ -4,7 +4,9 @@ priv fn expect_notices(mut report: Report, rule: str, text: str, expected: Vec<(
     fails { std.sys.IoError } {
     let assessment = provide { std.sys.Random.Fixed, NoImages } {
         inspect(text) catch {
-            Problem { line, message, .. } => {
+            Violations { problems } => {
+                let line = problems[0].line
+                let message = problems[0].message
                 compare_rule(mut report, rule, "valid", "line $line: $message")
                 return
             },

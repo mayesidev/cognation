@@ -1,12 +1,12 @@
 namespace cognation
 
-/// Reports the declared version and any limit on version support. Fails on the first violation.
-pub fn validate(text: str) -> Assessment needs { std.sys.Random, Images } fails { Problem, std.sys.IoError } {
+/// Reports independent violations in physical line order.
+pub fn validate(text: str) -> Assessment needs { std.sys.Random, Images } fails { Violations, std.sys.IoError } {
     assess(text, false)?
 }
 
 /// Includes nonfatal recommendations and limits of verification for a valid document.
-pub fn inspect(text: str) -> Assessment needs { std.sys.Random, Images } fails { Problem, std.sys.IoError } {
+pub fn inspect(text: str) -> Assessment needs { std.sys.Random, Images } fails { Violations, std.sys.IoError } {
     assess(text, true)?
 }
 
@@ -15,10 +15,22 @@ pub struct Assessment {
     pub notices: Vec<Notice>,
 }
 
-priv fn assess(text: str, details: bool) -> Assessment needs { std.sys.Random, Images } fails { Problem, std.sys.IoError } {
-    let nodes = parse(text)?
-    check_document(nodes)?
-    let result = check_records(nodes, details)?
+pub struct Violations {
+    pub problems: Vec<Problem>,
+}
+
+priv fn assess(text: str, details: bool) -> Assessment needs { std.sys.Random, Images }
+    fails { Violations, std.sys.IoError } {
+    let result = try {
+        let nodes = parse(text)?
+        check_document(nodes)?
+        check_records(nodes, details)?
+    } catch {
+        Problem { line, kind, message } => fail Violations {
+            problems: [Problem { line, kind: move kind, message: move message }]
+        },
+        _ => ?
+    }
     if details {
         review_encoding(mut result.notices, text)
         result.notices.sort_by_key() { entry => entry.line }
@@ -47,11 +59,16 @@ priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
 }
 
 priv fn check_records(nodes: Vec<Structure>, details: bool) -> Assessment
-    needs { std.sys.Random, Images } fails { Problem, std.sys.IoError } {
+    needs { std.sys.Random, Images } fails { Problem, Violations, std.sys.IoError } {
     let version = header_version(nodes)?
     let records = index_records(nodes)?
     let extensions = index_extensions(nodes)?
-    let structures = check_structures(nodes, records, extensions, version)?
+    let problems: Vec<Problem> = []
+    let structures = check_structures(nodes, records, extensions, version, mut problems)
+    if !problems.is_empty() {
+        problems.sort_by_key() { entry => entry.line }
+        fail Violations { problems: move problems }
+    }
     check_places(nodes, structures)?
     check_uids(nodes, structures)?
     check_translations(nodes, structures)?
@@ -62,107 +79,4 @@ priv fn check_records(nodes: Vec<Structure>, details: bool) -> Assessment
     check_record_cycles(nodes, structures, records, extensions, details, mut notices)?
     check_crops(nodes, structures, records, details, mut notices)?
     Assessment { version: move version.value, notices: move notices }
-}
-
-priv struct Resolved {
-    parent: u64,
-    kind: str,
-    children: Vec<u64> = [],
-}
-
-priv fn check_structures(nodes: Vec<Structure>, records: std.SecureMap<str, u64>,
-    extensions: std.SecureMap<str, str>, version: DocumentVersion) -> Vec<Resolved> fails { Problem } {
-    let structures = Vec.with_capacity<Resolved>(nodes.len())
-    let stack: Vec<Frame> = []
-    for i in 0..nodes.len() {
-        let node = nodes[i]
-        close_frames(mut stack, nodes, i, node.level)?
-        let kind = if node.tag.starts_with("_") { extension_kind(node, stack, extensions)? }
-            else if node.level == 0 { root_kind(node, version.newer)? }
-            else { accept_child(mut stack[node.level - 1], node, version.newer)? }
-        if node.pointer {
-            check_pointer(node, kind, records, nodes)?
-        } else if kind == "GEDC-VERS" {
-            if node.line != version.line { let _ = document_version(node)? }
-        } else if !kind.is_empty() {
-            check_text_payload(node, kind, extensions, version.newer)?
-        }
-        let parent = if node.level == 0 { i } else { stack[node.level - 1].index }
-        if parent != i { structures[parent].children.push(i) }
-        structures.push(Resolved { parent, kind: kind.clone() })
-        let rules = children(kind)
-        stack.push(Frame { index: i, kind: move kind, rules: move rules, seen: [] })
-    }
-    close_frames(mut stack, nodes, nodes.len(), 0)?
-    move structures
-}
-
-priv fn close_frames(mut stack: Vec<Frame>, nodes: Vec<Structure>, next_index: u64, level: u64) fails { Problem } {
-    while stack.len() > level {
-        let top = stack.len() - 1
-        let index = stack[top].index
-        finish_structure(stack[top], nodes[index], next_index > index + 1)?
-        stack.truncate(top)
-    }
-}
-
-priv struct Frame {
-    index: u64,
-    kind: str,
-    rules: Children,
-    seen: Vec<str>,
-}
-
-priv fn root_kind(node: Structure, newer: bool) -> str fails { Problem } {
-    if node.tag == "HEAD" || node.tag == "TRLR" {
-        if !node.xref.is_empty() {
-            fail problem(node.line, .UnexpectedIdentifier { tag: node.tag.clone() })
-        }
-        return node.tag.clone()
-    }
-    if !contains_token("INDI FAM OBJE REPO SNOTE SOUR SUBM", node.tag) {
-        if newer { return "" }
-        fail problem(node.line, .UnknownRecord { tag: node.tag.clone() })
-    }
-    "record-${node.tag}"
-}
-
-priv fn accept_child(mut parent: Frame, node: Structure, newer: bool) -> str fails { Problem } {
-    // Extensions can redefine standard tags beneath them.
-    if parent.kind.is_empty() { return "" }
-    let single = contains_token(parent.rules.one, node.tag)
-    if !single && !contains_token(parent.rules.many, node.tag) {
-        if newer && node.tag != "HEAD" && node.tag != "TRLR" { return "" }
-        fail problem(node.line, .ForbiddenChild { parent: parent.kind.clone(), child: node.tag.clone() })
-    }
-    if parent.kind == "HEAD" && ((node.tag == "NOTE" && parent.seen.contains("SNOTE")) ||
-        (node.tag == "SNOTE" && parent.seen.contains("NOTE"))) {
-        fail problem(node.line, .ConflictingHeaderNotes)
-    }
-    if parent.seen.contains(node.tag) {
-        if single {
-            fail problem(node.line, .DuplicateChild { parent: parent.kind.clone(), child: node.tag.clone() })
-        }
-    } else {
-        parent.seen.push(node.tag.clone())
-    }
-    child_kind(parent.kind, node.tag)
-}
-
-priv fn finish_structure(frame: Frame, node: Structure, has_children: bool) fails { Problem } {
-    if !frame.rules.required.is_empty() {
-        for tag in frame.rules.required.split(" ") {
-            if !frame.seen.contains(tag) {
-                fail problem(node.line, .MissingChild {
-                    parent: frame.kind.clone(), tag: node.tag.clone(), child: tag.clone()
-                })
-            }
-        }
-    }
-    if frame.kind == "NOTE-TRAN" && !frame.seen.contains("LANG") && !frame.seen.contains("MIME") {
-        fail problem(node.line, .MissingTranslationMetadata)
-    }
-    if !has_children && node.value.is_empty() && frame.kind != "TRLR" {
-        fail problem(node.line, .EmptyStructure { tag: node.tag.clone() })
-    }
 }

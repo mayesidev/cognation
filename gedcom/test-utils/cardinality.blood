@@ -78,10 +78,11 @@ priv fn isolated_cardinality(parent: str, tag: str) -> str {
     let frame = Frame { kind: parent.clone(), index: 0, rules: move rules, seen: move seen }
     let node = Structure { line: 1, level: 0, tag: parent.clone(), xref: "", value: "", pointer: false }
     let child = Structure { line: 2, level: 1, tag: tag.clone(), xref: "", value: "", pointer: false }
-    let absent = try finish_structure(frame, node, true)
+    let absent: Vec<Problem> = []
+    finish_structure(frame, node, true, mut absent)
     let single = try accept_child(mut frame, child, false)
     let repeated = try accept_child(mut frame, child, false)
-    observed_cardinality(parent, tag, absent.err(), single.err(), repeated.err()) catch {
+    observed_cardinality(parent, tag, absent.get_cloned(0), single.err(), repeated.err()) catch {
         Problem { message, .. } => "blocked in isolation: $message"
     }
 }
