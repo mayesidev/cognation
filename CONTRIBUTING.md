@@ -21,15 +21,14 @@ succeed without any test code.
 
 ### Run the tests
 
-Complete the [setup](README.md#getting-started). After edits, run both commands.
-
-1. `blood check` checks Cognation’s source code for compiler errors.
-2. `blood test` runs Cognation’s automated tests to verify its behavior.
+After [setup](README.md#getting-started), run `blood check` and `blood test`
+in each affected package’s directory. If dependencies are missing, run
+`blood pkg fetch` there first.
 
 ### Work offline
 
-To work offline, run the tests once with internet access and `curl`
-available. This caches verified GEDCOM declarations locally. For another
+Before working offline, run the GEDCOM tests once with internet access
+and `curl`. This caches verified GEDCOM declarations locally. For another
 offline checkout of the same revision, copy `gedcom/testdata/` to the
 same location. Keep downloaded declarations out of version control.
 
@@ -63,15 +62,9 @@ Treat a mandatory violation as an error. Keep recommendations separate
 from errors, and report missing evidence when a check depends on data
 that is unavailable.
 
-When the [upstream checks](.github/workflows/gedcom.yml) flag a change,
-review the affected rules before updating the release pin.
-
-To refresh language and media type registrations, run the following
-from the repository root and review the changes to the offline index.
-
-```sh
-(cd tools/iana && blood pkg fetch && blood run)
-```
+Follow the [upstream workflow](.github/workflows/gedcom.yml) to check for
+GEDCOM changes or refresh IANA registrations. Review affected rules before
+updating the release pin.
 
 ### Keep failures independent
 

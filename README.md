@@ -5,26 +5,23 @@ It’s also a toolkit for validating and visualizing family tree data in GEDCOM 
 ## Getting started
 
 Install the [Blood](https://blood-lang.org/) toolchain specified in
-[package.blood](package.blood). Run project commands from the repository root.
+[package.blood](package.blood).
 
 ## Validate a GEDCOM file
 
 Use Cognation to find problems in a family tree before sharing it or
 importing it into another application. Validation leaves your file unchanged.
 
-Replace `family.ged` with the path to your file.
+Run this command from the repository root, replacing `family.ged` with
+the path to your file.
 
 ```sh
 blood run -- validate family.ged
 ```
 
-Keep linked images alongside the file in their original folders so
-Cognation can check crop boundaries. Validation works offline and
-doesn’t fetch remote media.
-
-Use `validate --details family.ged` to see recommendations and any checks
-that need more evidence, such as a crop whose image is unavailable.
-Neither a warning nor an unverified check makes a file invalid.
+Validation works offline and doesn’t fetch remote media. Add `--details`
+before the filename to see warnings and checks that need more evidence.
+Neither makes the file invalid.
 
 If Cognation finds a problem, use the reported location and explanation
 to correct it, then run validation again. For example, if a family refers
