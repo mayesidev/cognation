@@ -25,10 +25,10 @@ After [setup](README.md#getting-started), run `blood check`, `blood lint`
 and `blood test` in each affected package’s directory. If dependencies
 are missing, run `blood pkg fetch` there first.
 
-The [pull request checks](.github/workflows/pull-request.yml) run these
-commands in the repository root, `tools/drift` and `tools/iana`. To reproduce
-the release build, run `blood build --release` from the root. Blood excludes
-the test batch defined in [package.blood](package.blood).
+If a [pull request check](.github/workflows/pull-request.yml) fails, open
+the job log and rerun the failing command in the affected package. To
+verify that Cognation builds without test code, run `blood build --release`
+from the repository root.
 
 ### Work offline
 
