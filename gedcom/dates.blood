@@ -1,27 +1,5 @@
 namespace cognation
 
-priv fn day_limit(calendar: str, month: str, year: str, bce: bool) -> u64 {
-    if is_extension(calendar) { return if is_extension(month) { 36 } else { 0 } }
-    if calendar == "FRENCH_R" {
-        if month == "COMP" { return 6 }
-        if contains_token("VEND BRUM FRIM NIVO PLUV VENT GERM FLOR PRAI MESS THER FRUC", month) { return 30 }
-        return 0
-    }
-    if calendar == "HEBREW" {
-        if contains_token("TVT ADS IYR TMZ ELL", month) { return 29 }
-        if contains_token("TSH CSH KSL SHV ADR NSN SVN AAV", month) { return 30 }
-        return 0
-    }
-    if contains_token("APR JUN SEP NOV", month) { return 30 }
-    if contains_token("JAN MAR MAY JUL AUG OCT DEC", month) { return 31 }
-    if month != "FEB" { return 0 }
-    // GEDCOM years can exceed u64 capacity.
-    let cycle_year: u64 = 0
-    for c in year.chars() { cycle_year = (10 * cycle_year + c.to_u64() - 48) % 400 }
-    if bce { cycle_year = (401 - cycle_year) % 400 }
-    if cycle_year % 4 == 0 && (calendar == "JULIAN" || cycle_year % 100 != 0 || cycle_year == 0) { 29 } else { 28 }
-}
-
 priv fn calendar_date(s: str, exact: bool, extensions: std.SecureMap<str, str>) -> bool {
     if s.is_empty() || s.contains("  ") || s.starts_with(" ") || s.ends_with(" ") { return false }
     let parts = s.split(" ")
@@ -30,8 +8,10 @@ priv fn calendar_date(s: str, exact: bool, extensions: std.SecureMap<str, str>) 
     let calendar = "GREGORIAN"
     let first = parts[0]
     let custom = is_extension(first) && !extensions.contains("month:$first")
-    if !exact && (contains_token("GREGORIAN JULIAN HEBREW FRENCH_R", first) || custom) {
-        calendar = extensions.get("cal:$first") ?? first.clone()
+    let known = "GREGORIAN JULIAN HEBREW FRENCH_R"
+    if !exact && (contains_token(known, first) || custom) {
+        let name = extensions.get("cal:$first") ?? ""
+        calendar = if contains_token(known, name) { name.clone() } else { first.clone() }
         start += 1
     }
     let bce = parts[end - 1] == "BCE"
@@ -44,7 +24,12 @@ priv fn calendar_date(s: str, exact: bool, extensions: std.SecureMap<str, str>) 
     if !digits(year) || (!is_extension(calendar) && (std.num.parse_u64(year) ?? 1) == 0) { return false }
     if end - start == 1 { return true }
     let month = parts[end - 2].clone()
-    if !is_extension(calendar) && is_extension(month) {
+    // §2.4 constrains the tag spelling even when the URI identifies a known calendar.
+    if custom && !is_extension(month) { return false }
+    if is_extension(calendar) {
+        return is_extension(month) && (end - start == 2 || digits(parts[start]))
+    }
+    if is_extension(month) {
         month = extensions.get("month:$month") ?? ""
     }
     let limit = day_limit(calendar, month, year, bce)
