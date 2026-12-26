@@ -1,5 +1,6 @@
 namespace cognation
 
+@derive(Copy)
 priv struct PlaceFormat {
     line: u64,
     count: u64,
@@ -22,7 +23,7 @@ priv fn check_places(nodes: Vec<Structure>, structures: Vec<Resolved>) fails { P
     }
     for i in 0..structures.len() {
         if structures[i].kind != "PLAC" { continue }
-        let format = default_format.clone()
+        let format = default_format
         for child in structures[i].children {
             if structures[child].kind == "PLAC-FORM" {
                 format = .Some(place_format(nodes[child]))

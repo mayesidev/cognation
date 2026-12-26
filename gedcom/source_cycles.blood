@@ -3,6 +3,7 @@ namespace cognation
 @derive(Copy)
 priv enum Visit { Unseen, Active, Done }
 
+@derive(Copy)
 priv struct SourceWalk {
     record: u64,
     next: u64,
