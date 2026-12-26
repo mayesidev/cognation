@@ -1,0 +1,122 @@
+namespace drift
+
+priv layer Server(move pages: Map<str, str>): Upstream {
+    fn fetch(url: str) -> str fails { Unavailable } {
+        if pages.lookup(url) is .Some(text) { return move text }
+        fail Unavailable { url: url.clone() }
+    }
+}
+
+priv fn reviewed() -> Map<str, str> {
+    let hashes = Map.new<str, str>()
+    hashes.insert("payloads.tsv", std.enc.hex_str(std.crypto.sha256("NAME\ttext\n")))
+    hashes.insert("grammar.abnf", std.enc.hex_str(std.crypto.sha256("abc")))
+    hashes.insert("release-notes.txt", std.enc.hex_str(std.crypto.sha256("Original")))
+    hashes.insert("FamilySearchGEDCOMv7.html", std.enc.hex_str(std.crypto.sha256("<html>GEDCOM</html>")))
+    move hashes
+}
+
+priv fn upstream(tag: str) -> Map<str, str> {
+    let pages = Map.new<str, str>()
+    pages.insert(SPEC.clone(), "<html>GEDCOM</html>")
+    for version in ["v7.0.1", tag.clone()] {
+        let url = if version == tag { "$API/latest" } else { "$API/tags/$version" }
+        let metadata = r#"{"tag_name":"TAG","body":"Original","draft":false,"prerelease":false,
+            "assets":[{"name":"payloads.tsv","size":10},{"name":"grammar.abnf","size":3}]}"#
+        pages.insert(move url, metadata.replace("TAG", version))
+        pages.insert("$REPO/releases/download/$version/payloads.tsv", "NAME\ttext\n")
+        pages.insert("$REPO/releases/download/$version/grammar.abnf", "abc")
+    }
+    move pages
+}
+
+priv fn inspect(move pages: Map<str, str>) -> Review fails { Unavailable } {
+    provide { Server(move pages) } { compare("v7.0.1", reviewed())? }
+}
+
+test "matching files and version require no review" {
+    let review = inspect(upstream("v7.0.1"))?
+    assert fingerprint(review).is_empty()
+    assert review.summary.contains("match the reviewed checksums")
+}
+
+test "each stable release needs review even with byte-identical declarations" {
+    let failures: Vec<str> = []
+    for tag in ["v7.0.2", "v7.1.0", "v8.0.0"] {
+        let result = try inspect(upstream(tag))
+        if result is .Ok(review) && !fingerprint(review).is_empty() &&
+            review.summary.contains("/compare/v7.0.1...$tag") && review.summary.contains("outside the tables") {
+            continue
+        }
+        failures.push(tag.clone())
+    }
+    assert std.text.join(failures, ", ") == ""
+}
+
+test "declaration changes count added and removed rows and flag missing grammars" {
+    let pages = upstream("v7.1.0")
+    let metadata = pages.lookup("$API/latest").unwrap_or("")
+    pages.insert("$API/latest", metadata.replace("grammar.abnf", "syntax.abnf"))
+    pages.insert("$REPO/releases/download/v7.1.0/syntax.abnf", "abc")
+    pages.insert("$REPO/releases/download/v7.1.0/payloads.tsv", "NAME\tdate\n")
+    let review = inspect(move pages)?
+    assert review.summary.contains("payloads.tsv) (+1 −1 distinct lines) — review payload types")
+    assert review.summary.contains("`grammar.abnf` (removed)")
+    assert review.summary.contains("syntax.abnf) (added)")
+}
+
+test "a replaced pinned grammar is detected even when a newer release exists" {
+    let pages = upstream("v7.1.0")
+    pages.insert("$REPO/releases/download/v7.0.1/grammar.abnf", "def")
+    let review = inspect(move pages)?
+    assert review.summary.contains("v7.0.1/grammar.abnf")
+    assert !review.summary.contains("v7.1.0/grammar.abnf")
+    assert review.summary.contains("grammar.abnf) (checksum changed) — review syntax")
+}
+
+test "changes at the same tag have stable, content-specific identities" {
+    let identities = Set.new<str>()
+    for body in ["def", "ghi", "def"] {
+        let pages = upstream("v7.0.1")
+        pages.insert("$REPO/releases/download/v7.0.1/grammar.abnf", body.clone())
+        let review = inspect(move pages)?
+        assert !fingerprint(review).is_empty()
+        let _ = identities.insert(fingerprint(review))
+    }
+    assert identities.len() == 2
+}
+
+test "edited release notes are reported as text, including on a previously reviewed tag" {
+    let pages = upstream("v7.0.1")
+    let metadata = pages.lookup("$API/latest").unwrap_or("")
+    pages.insert("$API/latest", metadata.replace("Original", "Check <rules>"))
+    let review = inspect(move pages)?
+    assert !fingerprint(review).is_empty()
+    assert review.summary.contains("Check &lt;rules&gt;")
+    assert review.summary.contains("/releases/tag/v7.0.1")
+}
+
+test "normative text can change independently of a release" {
+    let pages = upstream("v7.0.1")
+    pages.insert(SPEC.clone(), "<html>GEDCOM revision</html>")
+    let review = inspect(move pages)?
+    assert !fingerprint(review).is_empty()
+    assert review.summary.contains("checksum changed")
+    assert review.summary.contains("outside the tables")
+}
+
+test "missing, malformed and truncated evidence identifies the unavailable source" {
+    let failures: Vec<str> = []
+    for url in ["$API/latest", "$API/tags/v7.0.1", "$REPO/releases/download/v7.1.0/payloads.tsv", SPEC.clone()] {
+        let pages = upstream("v7.1.0")
+        if url == "$API/tags/v7.0.1" {
+            let _ = pages.remove(url)
+        } else {
+            pages.insert(url.clone(), "bad")
+        }
+        let result = try inspect(move pages)
+        if result is .Err(Unavailable { url: source }) && source == url { continue }
+        failures.push(url.clone())
+    }
+    assert std.text.join(failures, ", ") == ""
+}
