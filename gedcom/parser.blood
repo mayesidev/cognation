@@ -3,8 +3,7 @@ namespace cognation
 /// Physical line numbers start at 1.
 pub struct Problem { line: u64, message: str }
 
-/// CONT lines are folded into the value. Escaped text starting with @ is
-/// distinct from a pointer, even if both decode to the same string.
+/// The value includes CONT lines. Escaped text can match a pointer byte for byte.
 pub struct Structure {
     line: u64,
     level: u64,
@@ -89,7 +88,7 @@ priv fn parse_line(s: str, line: u64) -> Structure fails { Problem } {
     Structure { line, level, xref: move xref, tag: move tag, value: move value, pointer }
 }
 
-/// Parse the container syntax (GEDCOM 7 sections 1.1–1.3) without trimming payloads.
+/// Preserves payload whitespace (GEDCOM §§1.1–1.3).
 pub fn parse(text: str) -> Vec<Structure> fails { Problem } {
     let nodes: Vec<Structure> = []
     let start: u64 = if text.starts_with("\u{FEFF}") { 3 } else { 0 }

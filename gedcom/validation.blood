@@ -1,6 +1,5 @@
 namespace cognation
 
-// The stack is bounded by actual nesting, never by a level read from the file.
 priv struct Frame {
     index: u64,
     kind: str,
@@ -27,7 +26,7 @@ priv fn root_kind(node: Structure) -> str fails { Problem } {
 }
 
 priv fn accept(mut parent: Frame, node: Structure) -> str fails { Problem } {
-    // Standard-looking descendants of an extension are defined by that extension.
+    // Extensions can redefine standard tags beneath them.
     if parent.kind.is_empty() || node.tag.starts_with("_") { return "" }
     let single = member(parent.rules.one, node.tag)
     if !single && !member(parent.rules.many, node.tag) {
@@ -115,15 +114,14 @@ priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
     }
 }
 
-// Section 3.2.2 requires a reciprocal link for each named partner and child.
-// Index direct links only. For example, BIRT.FAMC cannot stand in for INDI.FAMC.
-priv fn check_families(nodes: Vec<Structure>, records: std.SecureMap<str, u64>)
+priv fn check_reciprocal_family_links(nodes: Vec<Structure>, records: std.SecureMap<str, u64>)
     needs { std.sys.Random } fails { Problem, std.sys.IoError } {
     let links = std.SecureMap.new<str, bool>()?
     let record: u64 = 0
     for i in 0..nodes.len() {
         let node = nodes[i]
         if node.level == 0 { record = i }
+        // A nested BIRT.FAMC cannot satisfy the INDI.FAMC requirement (§3.2.2).
         if node.level == 1 && nodes[record].tag == "INDI" && (node.tag == "FAMS" || node.tag == "FAMC") {
             if records.get_cloned(node.value) is .Some(family) {
                 links.insert("$record:${node.tag}:$family", true)
@@ -144,17 +142,14 @@ priv fn check_families(nodes: Vec<Structure>, records: std.SecureMap<str, u64>)
     }
 }
 
-/// Check a GEDCOM 7.0 text stream. Stop at the first problem detected.
+/// Reports one violation in detection order.
 pub fn validate(text: str) needs { std.sys.Random } fails { Problem, std.sys.IoError } {
     let nodes = parse(text)?
     check_document(nodes)?
     check_records(nodes)?
 }
 
-// The parser has established nesting. Record checks do not depend on the
-// document's header and trailer being present.
 priv fn check_records(nodes: Vec<Structure>) needs { std.sys.Random } fails { Problem, std.sys.IoError } {
-    // Index before checking pointers so forward and backward links behave alike.
     let records = std.SecureMap.new<str, u64>()?
     for i in 0..nodes.len() {
         let node = nodes[i]
@@ -181,5 +176,5 @@ priv fn check_records(nodes: Vec<Structure>) needs { std.sys.Random } fails { Pr
         let rules = children(kind)
         stack.push(Frame { index: i, kind: move kind, rules: move rules, seen: [] })
     }
-    check_families(nodes, records)?
+    check_reciprocal_family_links(nodes, records)?
 }

@@ -1,6 +1,5 @@
 namespace cognation
 
-// Years have no digit limit. Keep only the remainder needed for leap years.
 priv fn day_limit(calendar: str, month: str, year: str, bce: bool) -> u64 {
     if extension(calendar) || extension(month) { return 36 }
     if calendar == "FRENCH_R" {
@@ -16,10 +15,11 @@ priv fn day_limit(calendar: str, month: str, year: str, bce: bool) -> u64 {
     if member("APR JUN SEP NOV", month) { return 30 }
     if member("JAN MAR MAY JUL AUG OCT DEC", month) { return 31 }
     if month != "FEB" { return 0 }
-    let y: u64 = 0
-    for c in year.chars() { y = (10 * y + c.to_u64() - 48) % 400 }
-    if bce { y = (401 - y) % 400 }
-    if y % 4 == 0 && (calendar == "JULIAN" || y % 100 != 0 || y == 0) { 29 } else { 28 }
+    // GEDCOM years can exceed u64 capacity.
+    let cycle_year: u64 = 0
+    for c in year.chars() { cycle_year = (10 * cycle_year + c.to_u64() - 48) % 400 }
+    if bce { cycle_year = (401 - cycle_year) % 400 }
+    if cycle_year % 4 == 0 && (calendar == "JULIAN" || cycle_year % 100 != 0 || cycle_year == 0) { 29 } else { 28 }
 }
 
 priv fn calendar_date(s: str, exact: bool) -> bool {
