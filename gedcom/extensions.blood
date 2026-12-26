@@ -1,5 +1,21 @@
 namespace cognation
 
+priv fn type_or_enum_set(uri: str) -> bool {
+    let xsd = "http://www.w3.org/2001/XMLSchema#"
+    if uri.starts_with(xsd) {
+        return contains_token("string nonNegativeInteger Language anyURI", uri[xsd.len()..uri.len()])
+    }
+    if uri == "http://www.w3.org/ns/dcat#mediaType" { return true }
+    let types = "https://gedcom.io/terms/v7/type-"
+    if uri.starts_with(types) {
+        return contains_token("Age Date Date#exact Date#period Enum FilePath Latitude List#Enum List#Text Longitude Name TagDef Time",
+            uri[types.len()..uri.len()])
+    }
+    let sets = "https://gedcom.io/terms/v7/enumset-"
+    uri.starts_with(sets) && contains_token("ADOP EVEN EVENATTR FAMC-STAT MEDI NAME-TYPE PEDI QUAY RESN ROLE SEX ord-STAT",
+        uri[sets.len()..uri.len()])
+}
+
 priv fn index_extensions(nodes: Vec<Structure>) -> std.SecureMap<str, str>
     needs { std.sys.Random } fails { Problem, std.sys.IoError } {
     let standard = std.SecureMap.new<str, str>()?
@@ -19,6 +35,10 @@ priv fn index_extensions(nodes: Vec<Structure>) -> std.SecureMap<str, str>
             fail problem(node.line, .DuplicateDefinition { tag: tag.clone() })
         }
         definitions.insert(node.value.clone(), true)
+        if type_or_enum_set(uri) {
+            standard.insert("known:$tag", "")
+            continue
+        }
         if !uri.starts_with(prefix) {
             standard.insert("external:$tag", "")
             continue
