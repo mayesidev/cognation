@@ -8,9 +8,8 @@ test "a verified cache entry works without a download" {
     }
 }
 
-test "a corrupt cache entry and a bad download are both rejected" {
+test "a corrupt cache entry and an empty download are both rejected" {
     provide { std.sys.MemFs, std.sys.Process.Test } {
-        // The test process returns a successful exit with empty stdout.
         let path = "asset.txt"
         std.sys.write_text(path, "damaged")?
         let digest = std.enc.hex_str(std.crypto.sha256("expected content"))

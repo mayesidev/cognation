@@ -1,7 +1,6 @@
 namespace cognation
 
-// Expand the implementation's shorthand into the vocabulary of payloads.tsv.
-priv fn payload_declaration(kind: str) -> str {
+priv fn actual_payload_declaration(kind: str) -> str {
     let name = payload_type(kind)
     match name {
         "None" => "",
@@ -14,8 +13,6 @@ priv fn payload_declaration(kind: str) -> str {
     }
 }
 
-// A zero line is reserved for an accepted document. Validation errors are
-// observations, not test failures, until the entire group has been exercised.
 @derive(Copy)
 priv enum Scope { Document, Records }
 
@@ -50,7 +47,6 @@ priv fn expect_syntax_error(mut report: Report, rule: str, input: str) {
     compare_rule(mut report, rule, "reject", actual)
 }
 
-// The schema suite checks type selection. Here the type comes from chapter 2.
 priv fn check_payload(mut report: Report, datatype: str, value: str, allowed: bool) {
     let kind = if datatype == "List#Enum" { "RESN" } else { "" }
     let accepted = valid_payload(datatype, kind, value)

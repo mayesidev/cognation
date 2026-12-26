@@ -1,6 +1,5 @@
 namespace cognation
 
-// SHA-256 digests published with the five FamilySearch GEDCOM release assets.
 priv fn fixture(name: str) -> str
     needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, FixtureError } {
     let version = "7.0.18"

@@ -24,8 +24,6 @@ test "7.0.18 enumeration membership and enforcement" {
         let original = spec.values.get(kind)?
         let values = declared_values(entries, binding[1])
         assert !values.is_empty()
-        // Probe every declared value and an undeclared standard token. Keep
-        // membership and behavior under the same rule if both disagree.
         let cases = values.clone()
         cases.push("UNDECLARED")
         let listed = Set.new<str>()

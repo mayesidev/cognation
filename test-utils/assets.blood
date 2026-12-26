@@ -24,7 +24,7 @@ priv fn verified_text_asset(path: str, url: str, expected: str) -> str
     if std.enc.hex_str(std.crypto.sha256(output.stdout)) != expected {
         fail FixtureError { message: "SHA-256 mismatch for $url" }
     }
-    // Suites running concurrently must only see complete, verified files.
+    // Concurrent suites can request the same asset.
     std.sys.Fs.write_atomic(path, output.stdout)?
     move output.stdout
 }
