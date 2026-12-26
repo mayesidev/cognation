@@ -1,6 +1,7 @@
 **Cognation** is a toolkit for validating and visualizing GEDCOM files.
-Named for [kinship by blood](https://www.merriam-webster.com/dictionary/cognation),
-it’s written in [Blood](https://blood-lang.org/).
+
+[*Cognate*](https://www.ahdictionary.com/word/search.html?q=cognation) means
+“related by blood.” Cognation is written in [Blood](https://blood-lang.org/).
 
 ## Getting started
 
