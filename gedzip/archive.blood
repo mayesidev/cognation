@@ -2,6 +2,7 @@ namespace cognation
 
 pub struct GedzipError {
     message: str,
+    /// True when a reader limitation prevents a verdict on the archive.
     unverified: bool = false,
 }
 
@@ -34,7 +35,6 @@ priv fn archive_error(error: zip.Error) -> GedzipError {
     }
 }
 
-// APPNOTE §4.4.17.1 and GEDCOM §4. Never reinterpret archive paths as host paths.
 priv fn check_entry_name(path: str) fails { GedzipError } {
     let drive = path.len() >= 2 && std.text.is_ascii_alpha(path.byte(0)) && path.byte(1) == ':'
     if drive || path.starts_with("/") || path.contains("\\") || path.split("/").contains("..") {
@@ -44,7 +44,7 @@ priv fn check_entry_name(path: str) fails { GedzipError } {
 
 priv fn regular_entry(entry: zip.Entry) -> bool {
     if entry.path.ends_with("/") || (entry.external_attrs & 0x10) != 0 { return false }
-    // Unix creators can also encode a directory or a symlink in the high mode bits.
+    // Unix (3) and macOS (19) store the file type in the upper mode bits. Zero means unspecified.
     let creator = entry.version_made_by >> 8
     if creator != 3 && creator != 19 { return true }
     let kind = entry.external_attrs >> 28
@@ -70,7 +70,7 @@ priv fn read_gedzip(data: [u8]) -> (str, PackagedFiles) needs { std.sys.Random }
         let entry = entries[i]
         let path = entry.path
         check_entry_name(path)?
-        // Parsing the directory alone does not verify the compressed data or CRC.
+        // The ZIP reader checks length and CRC only when it decodes an entry.
         bytes.clear()
         let _ = archive.bytes_at_into(i, zip.Options.default(), mut scratch, mut bytes) catch {
             zip.Error.CrcMismatch => fail GedzipError { message: "ZIP checksum mismatch for ${std.json.encode(path)}" },
@@ -90,7 +90,7 @@ priv fn read_gedzip(data: [u8]) -> (str, PackagedFiles) needs { std.sys.Random }
     (move text, move files)
 }
 
-/// Validate the embedded dataset and its files without extracting entries or accessing the host filesystem.
+/// Resolves local references within the archive without extracting files or consulting the host filesystem.
 pub fn validate_gedzip(data: [u8], details: bool) -> Assessment needs { std.sys.Random }
     fails { GedzipError, std.Malformed, Violations, std.sys.IoError } {
     let (text, files) = read_gedzip(data)?

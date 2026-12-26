@@ -7,8 +7,7 @@ priv layer PackagedImages(files: view PackagedFiles): Images {
     }
 }
 
-// RFC 8089 §1.1 also considers a host that resolves to this machine local.
-// Do not resolve arbitrary hostnames during offline validation.
+// RFC 8089 §1.1 includes hosts that resolve to this machine. Offline validation cannot rule out aliases.
 priv fn check_file_host(node: Structure, details: bool, mut notices: Vec<Notice>, mut problems: Vec<Problem>) {
     if !std.text.ascii_lower_str(node.value).starts_with("file:") { return }
     let url = std.url.parse(node.value) catch {
@@ -26,7 +25,6 @@ priv fn check_file_host(node: Structure, details: bool, mut notices: Vec<Notice>
     }
 }
 
-// GEDCOM §§2.12 and 4 apply to every resolved FilePath, including FILE.TRAN.
 priv fn check_packaged_files(nodes: Vec<Structure>, structures: Vec<Resolved>, files: PackagedFiles,
     details: bool, mut notices: Vec<Notice>, mut problems: Vec<Problem>) {
     if details && files.reserved { notices.push(notice(0, .ReservedEntry)) }
