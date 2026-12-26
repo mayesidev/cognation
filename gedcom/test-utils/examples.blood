@@ -9,6 +9,7 @@ priv struct Examples {
 
 priv fn sample_value(kind: str, datatype: str) -> str {
     if kind == "GEDC-VERS" { return "7.0" }
+    if kind == "FILE-TRAN" { return "media/transcript.txt" }
     if datatype.starts_with("@<") { return "@VOID@" }
     match datatype {
         "" => "",
@@ -72,7 +73,12 @@ priv fn example_with_value(spec: Examples, kind: str, level: u64, omit: str, val
     let next = level + 1
     if spec.required.lookup(kind) is .Some(required) {
         for child in required {
-            if child != omit { text.push(example_branch(spec, child, next, "")?) }
+            if child == omit { continue }
+            if kind == "FILE" && child == "FORM" {
+                text.push("$next FORM image/jpeg\n")
+            } else {
+                text.push(example_branch(spec, child, next, "")?)
+            }
         }
     }
     // Without a placeholder, omitting the only child could trigger the empty-structure rule (§1.2).
