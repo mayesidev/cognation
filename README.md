@@ -28,5 +28,6 @@ of the family tree.
 
 ## Contributing
 
-See the [contributor guide](CONTRIBUTING.md) to run the checks and write
-tests against the GEDCOM specification.
+If you’re changing Cognation, the [contributor guide](CONTRIBUTING.md)
+explains how to run the project’s test suite and write tests against the
+GEDCOM specification.

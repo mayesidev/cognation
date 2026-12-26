@@ -36,8 +36,8 @@ the child as optional.
 
 ## Run the checks
 
-Follow the [setup instructions](README.md#getting-started), then run the
-following commands.
+To verify changes to Cognation’s code, follow the
+[setup instructions](README.md#getting-started), then run these commands.
 
 ```sh
 blood check
