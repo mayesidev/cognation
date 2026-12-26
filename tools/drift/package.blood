@@ -1,0 +1,4 @@
+Package {
+    name: "drift"
+    entry: "drift.main"
+}

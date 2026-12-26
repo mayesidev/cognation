@@ -1,0 +1,159 @@
+namespace cognation
+
+priv fn has_child(structures: Vec<Resolved>, parent: u64, kind: str) -> bool {
+    for child in structures[parent].children {
+        if structures[child].kind == kind { return true }
+    }
+    false
+}
+
+priv fn discouraged_status(parent: str, value: str) -> bool {
+    match value {
+        "BIC" => parent != "SLGC",
+        "CANCELED" | "DNS_CAN" => parent != "SLGS",
+        "CHILD" => parent == "SLGC",
+        "DNS" => parent != "SLGS" && parent != "SLGC",
+        "COMPLETED" | "EXCLUDED" | "INFANT" | "PRE_1970" | "SUBMITTED" | "UNCLEARED" => true,
+        _ => false
+    }
+}
+
+priv fn recommendation(nodes: Vec<Structure>, structures: Vec<Resolved>, i: u64,
+    extensions: std.SecureMap<str, str>) -> Option<NoticeKind> {
+    let kind = structures[i].kind
+    let parent = structures[i].parent
+    let owner = structures[parent].kind
+    let value = nodes[i].value
+    let datatype = payload_type(kind)
+    if datatype == "nonNegativeInteger" || datatype == "Age" || datatype.starts_with("Date") {
+        for part in value.split(" ") {
+            if part.len() > 1 && part.byte(0) == '0' && std.text.is_ascii_digit(part.byte(1)) {
+                return .Some(.LeadingZero)
+            }
+        }
+    }
+    if datatype == "Name" && value.contains("  ") { return .Some(.RepeatedSpace) }
+    if datatype == "FilePath" && scheme_colon(value) == value.len() && !value.starts_with("media/") {
+        if value == "gedcom.ged" || value == "MANIFEST.MF" || value.starts_with("META-INF/") {
+            return .Some(.ReservedPath)
+        }
+        return .Some(.LocalPath)
+    }
+    if datatype == "Enum" {
+        let term = extensions.get("enum:$kind:$value") ?? value.clone()
+        if term == "OTHER" && !has_child(structures, i, "PHRASE") { return .Some(.MissingPhrase) }
+        if kind == "ord-STAT" && discouraged_status(owner, term) { return .Some(.OrdinanceStatus) }
+        if kind == "NO" && !is_extension(term) && !contains_token(children(owner).many, term) {
+            return .Some(.EventContext)
+        }
+    }
+    match kind {
+        "GEDC" if owner == "HEAD" && i != 1 => .Some(.HeaderOrder),
+        "HEAD-SOUR-DATA" => .Some(.DeprecatedData),
+        "ADR1" | "ADR2" | "ADR3" => {
+            if owner == "ADDR" {
+                let lines = nodes[parent].value.split("\n")
+                let index: u64 = match kind { "ADR1" => 0, "ADR2" => 1, _ => 2 }
+                if index >= lines.len() || lines[index] != value { return .Some(.AddressConflict) }
+            }
+            .Some(.DeprecatedAddress)
+        },
+        "INDI-RESI" | "FAM-RESI" if !value.is_empty() => {
+            for child in structures[i].children {
+                if contains_token("ADDR PLAC", structures[child].kind) && nodes[child].value == value {
+                    return .Some(.RepeatedResidence)
+                }
+            }
+            .None
+        },
+        "EXID" if !has_child(structures, i, "EXID-TYPE") => .Some(.MissingAuthority),
+        "ALIA" if value == nodes[parent].xref => .Some(.SelfAlias),
+        "TIME" if payload_type(owner) == "Date#exact" && !value.ends_with("Z") => .Some(.LocalTime),
+        "TIME" if nodes[parent].value.starts_with("FROM ") || nodes[parent].value.starts_with("TO ") =>
+            .Some(.PeriodTime),
+        "PLAC-TRAN" if place_format(nodes[i]).count != place_format(nodes[parent]).count => .Some(.PlaceTranslation),
+        "MIME" => {
+            let media = media_type_key(value).split(";")
+            if contains_token("text/plain text/html", media[0]) { .None } else { .Some(.ExtendedText) }
+        },
+        "RESN" => {
+            for item in value.split(",") {
+                let tag = item.trim()
+                if tag == "PRIVACY" || extensions.get_cloned("enum:RESN:$tag") is .Some("PRIVACY") { return .Some(.Privacy) }
+            }
+            .None
+        },
+        _ => .None
+    }
+}
+
+priv fn review_records(nodes: Vec<Structure>, structures: Vec<Resolved>, extensions: std.SecureMap<str, str>,
+    mut notices: Vec<Notice>) needs { std.sys.Random } fails { std.sys.IoError } {
+    let links = std.SecureMap.new<str, bool>()?
+    let sealings = std.SecureMap.new<str, bool>()?
+    for i in 0..structures.len() {
+        let item = structures[i]
+        if item.kind == "FAMC" && structures[item.parent].kind == "SLGC" && nodes[i].value != "@VOID@" {
+            let person = structures[item.parent].parent
+            sealings.insert("$person:${nodes[i].value}", true)
+        }
+    }
+    review_extensions(mut notices, nodes, structures, extensions)?
+    for i in 0..structures.len() {
+        let kind = structures[i].kind
+        if kind.is_empty() { continue }
+        let line = nodes[i].line
+        if recommendation(nodes, structures, i, extensions) is .Some(issue) {
+            notices.push(notice(line, move issue))
+        }
+        let parent = structures[i].parent
+        if kind == "PEDI" && nodes[parent].value != "@VOID@" {
+            let term = extensions.get("enum:PEDI:${nodes[i].value}") ?? nodes[i].value.clone()
+            let person = structures[parent].parent
+            if term == "SEALING" && !sealings.contains("$person:${nodes[parent].value}") {
+                notices.push(notice(line, .MissingSealing))
+            }
+        }
+        if kind == "INDI-NAME" { review_name_pieces(mut notices, nodes, structures, i) }
+        let datatype = payload_type(kind)
+        if datatype.starts_with("Date") { review_date(mut notices, nodes[i], kind, structures[parent].kind, extensions) }
+        if datatype.starts_with("List#") && !preferred_delimiters(nodes[i].value) {
+            notices.push(notice(line, .Delimiter))
+        }
+        if contains_token("CHIL FAMS INDI-FAMC", kind) && nodes[i].value != "@VOID@" {
+            let key = "$parent:$kind:${nodes[i].value}"
+            if links.contains(key) { notices.push(notice(line, .RepeatedLink)) }
+            links.insert(move key, true)
+        }
+    }
+}
+
+priv fn preferred_delimiters(value: str) -> bool {
+    for i in 0..value.len() {
+        if value.byte(i) != ',' { continue }
+        if i > 0 && value.byte(i - 1) == ' ' && (i < 2 || value.byte(i - 2) != ',') { return false }
+        if i + 1 == value.len() || value.byte(i + 1) != ' ' { return false }
+        if i + 2 < value.len() && value.byte(i + 2) == ' ' { return false }
+    }
+    true
+}
+
+priv fn name_pieces(structures: Vec<Resolved>, i: u64) -> Vec<str> {
+    let pieces: Vec<str> = []
+    for child in structures[i].children {
+        let kind = structures[child].kind
+        if contains_token("NPFX GIVN NICK SPFX SURN NSFX", kind) { pieces.push(kind.clone()) }
+    }
+    pieces.sort()
+    move pieces
+}
+
+priv fn review_name_pieces(mut notices: Vec<Notice>, nodes: Vec<Structure>, structures: Vec<Resolved>, i: u64) {
+    if !has_child(structures, i, "NAME-TRAN") { return }
+    let original = name_pieces(structures, i)
+    for child in structures[i].children {
+        if structures[child].kind == "NAME-TRAN" && name_pieces(structures, child) != original {
+            notices.push(notice(nodes[child].line, .NameTranslation))
+        }
+    }
+}

@@ -1,0 +1,23 @@
+namespace cognation
+
+test "a verified cache entry works without a download" {
+    provide { std.sys.MemFs, std.sys.Process.Test } {
+        std.sys.write_text("asset.txt", "abc")?
+        let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        assert verified_text_asset("asset.txt", "https://example.invalid/asset.txt", digest)? == "abc"
+    }
+}
+
+test "a corrupt cache entry and an empty download are both rejected" {
+    provide { std.sys.MemFs, std.sys.Process.Test } {
+        let path = "asset.txt"
+        std.sys.write_text(path, "damaged")?
+        let digest = std.enc.hex_str(std.crypto.sha256("expected content"))
+        let result = verified_text_asset(path, "https://example.invalid/asset.txt", digest) catch {
+            FixtureError { message } => message,
+            _ => ?
+        }
+        assert result.starts_with("SHA-256 mismatch")
+        assert std.sys.Fs.read_text(path)? == "damaged"
+    }
+}

@@ -1,0 +1,48 @@
+namespace cognation
+
+test "payload declarations match every standard structure" {
+    let rows = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("payloads")? }
+    assert rows.len() == 180
+    let report = Report {}
+    for row in rows {
+        assert row.len() == 2
+        if row[0] == "CONT" { continue }
+        compare_rule(mut report, row[0], row[1], actual_payload_declaration(row[0]))
+    }
+    finish_gedcom_report(report, "§3.2 payload types")
+}
+
+test "resolve declared structure types and detect extra children" {
+    let rows = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("substructures")? }
+    assert rows.len() == 1389
+    let report = Report {}
+    let expected = Set.new<str>()
+    let types = Set.new<str>()
+    for row in rows {
+        assert row.len() == 3
+        let tag = row[1]
+        if tag == "CONT" { continue }
+        let _ = types.insert(row[2].clone())
+        if row[0].is_empty() {
+            let root = Structure { line: 1, level: 0, xref: "", tag: tag.clone(), value: "", pointer: false }
+            let actual = root_kind(root, false) catch { Problem { message, .. } => message }
+            compare_rule(mut report, tag, row[2], actual)
+        } else {
+            let key = "${row[0]}.$tag"
+            let _ = expected.insert(key.clone())
+            compare_rule(mut report, key, row[2], child_kind(row[0], tag))
+        }
+    }
+    assert expected.len() == 1379
+    for parent in types.items_view() {
+        let rules = children(parent)
+        for list in [rules.one.clone(), rules.many.clone()] {
+            if list.is_empty() { continue }
+            for tag in list.split(" ") {
+                let key = "$parent.$tag"
+                if !expected.contains(key) { compare_rule(mut report, key, "undeclared", "allowed") }
+            }
+        }
+    }
+    finish_gedcom_report(report, "§3.2 parent and tag mappings")
+}

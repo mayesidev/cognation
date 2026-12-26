@@ -1,0 +1,40 @@
+namespace cognation
+
+priv struct DocumentVersion {
+    value: str = "",
+    line: u64 = 0,
+    newer: bool = false,
+}
+
+priv fn version_parts(node: Structure) -> Vec<str> fails { Problem } {
+    let parts = node.value.split(".")
+    if parts.len() != 2 && parts.len() != 3 { fail problem(node.line, .MalformedVersion) }
+    for part in parts {
+        if !digits(part) || (part.len() > 1 && part.starts_with("0")) {
+            fail problem(node.line, .MalformedVersion)
+        }
+    }
+    move parts
+}
+
+priv fn document_version(node: Structure) -> DocumentVersion fails { Problem } {
+    let parts = version_parts(node)?
+    let reviewed = GEDCOM_RELEASE.split(".")
+    if parts[0] != reviewed[0] { fail problem(node.line, .UnsupportedVersion) }
+    let minor = parts[1]
+    let newer = minor.len() > reviewed[1].len() || (minor.len() == reviewed[1].len() && minor > reviewed[1])
+    DocumentVersion { value: node.value.clone(), line: node.line, newer }
+}
+
+// GEDC need not be first. Its version applies even to earlier header structures.
+priv fn header_version(nodes: Vec<Structure>) -> DocumentVersion fails { Problem } {
+    let gedc = false
+    for node in nodes {
+        if node.level == 0 && node.tag != "HEAD" { break }
+        if node.level == 1 { gedc = node.tag == "GEDC" }
+        if gedc && node.level == 2 && node.tag == "VERS" && !node.pointer {
+            return document_version(node)?
+        }
+    }
+    DocumentVersion {}
+}

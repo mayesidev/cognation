@@ -1,0 +1,60 @@
+namespace cognation
+
+priv fn enumeration_cases(mut report: Report, kind: str, vocabulary: Set<str>) -> (Set<str>, Set<str>) {
+    let cases = vocabulary.clone()
+    let _ = cases.insert("UNDECLARED")
+    let listed = Set.new<str>()
+    for token in choices(kind).split(" ") {
+        if !listed.insert(token.clone()) {
+            compare_rule(mut report, kind, "one entry for $token", "duplicate entry")
+        }
+        let _ = cases.insert(token.clone())
+    }
+    (move cases, move listed)
+}
+
+priv fn enum_accepted(mut report: Report, kind: str, value: str, result: Option<Problem>,
+    rejection: ProblemKind, line: u64) -> bool {
+    let .Some(error) = result else { return true }
+    if error.kind == rejection {
+        compare_rule(mut report, kind, "$value on line $line", "$value on line ${error.line}")
+        return false
+    }
+    report.context_errors.push_entry(error.message.clone(), "$kind $value")
+    valid_payload(payload_type(kind), kind, value, false)
+}
+
+priv fn check_enumeration(mut report: Report, spec: Examples, kind: str, declared: Vec<str>, vocabulary: Set<str>)
+    fails { std.NotFound, std.sys.IoError } {
+    let rejection = ProblemKind.InvalidPayload { structure: kind.clone(), tag: spec.tags.get(kind)? }
+    let (prefix, level) = example_prefix(spec, kind, .Records)?
+    let line = prefix.lines().len() + 1
+    let (cases, listed) = enumeration_cases(mut report, kind, vocabulary)
+    for value in cases.items_view() {
+        let branch = example_with_value(spec, kind, level, "", value)?
+        let result = outcome(.Records, "$prefix$branch")?
+        let accepted = enum_accepted(mut report, kind, value, result, rejection, line)
+        let allowed = declared.contains(value)
+        let expected = if allowed { "allow $value" } else { "reject $value" }
+        let actual = if accepted != listed.contains(value) { "table and validator disagree on $value" }
+            else if accepted { "allow $value" }
+            else { "reject $value" }
+        compare_rule(mut report, kind, expected, actual)
+    }
+}
+
+priv fn check_enum_aliases(mut report: Report, spec: Examples, kind: str, set_name: str,
+    terms: Map<str, Vec<str>>) fails { std.NotFound, std.sys.IoError } {
+    let (prefix, level) = example_prefix(spec, kind, .Records)?
+    let branch = example_with_value(spec, kind, level, "", "_VALUE")?
+    let tag = spec.tags.get(kind)?
+    for term in terms.keys_view() {
+        let text = "${reviewed_header()}1 SCHMA\n2 TAG _VALUE https://gedcom.io/terms/v7/$term\n$prefix$branch"
+        if terms.get(term)?.contains(set_name) {
+            expect_valid_records(mut report, kind, text)?
+        } else {
+            expect_record_error(mut report, kind, text, 6 + prefix.lines().len(),
+                .InvalidPayload { structure: kind.clone(), tag: tag.clone() })?
+        }
+    }
+}

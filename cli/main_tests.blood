@@ -1,0 +1,139 @@
+namespace cognation
+
+test "validate exits successfully and names the checked file" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        std.sys.write_text("good.ged", "\u{FEFF}0 HEAD\r1 SOUR Test\r2 VERS 1.2\r1 GEDC\r2 VERS 7.0.18\r0 TRLR\r")?
+        let status = run(["validate", "good.ged"])?
+        std.r#test.assert_eq(std.sys.Stdio.Capture.stderr_text()?, status, 0)
+        assert std.sys.Stdio.Capture.stdout_text()?.trim() == "good.ged: GEDCOM 7.0.18 structural checks passed"
+        assert std.sys.Stdio.Capture.stderr_text()?.is_empty()
+    }
+}
+
+test "validate locates a mistyped pointer and names the actual and expected record types" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let records = "0 @S@ SOUR\n1 TITL Census\n2 CONT Returns\n0 FAM\n1 HUSB @S@\n"
+        std.sys.write_text("bad.ged", document(records))?
+        assert run(["validate", "bad.ged"])? == 1
+        let error = std.sys.Stdio.Capture.stderr_text()?
+        assert error.starts_with("bad.ged:8:")
+        assert error.contains("HUSB") && error.contains("SOUR") && error.contains("expected INDI")
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
+}
+
+test "validate reports the byte offset of invalid UTF-8" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let bytes = std.bytes.of_str("0 NOTE É")
+        bytes.push(255)
+        std.sys.Fs.write("bytes.ged", bytes)?
+        assert run(["validate", "bytes.ged"])? == 1
+        assert std.sys.Stdio.Capture.stderr_text()?.trim() == "bytes.ged: invalid UTF-8 at byte offset 9"
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
+}
+
+test "validate distinguishes unreadable input from invalid data" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        assert run(["validate", "missing.ged"])? == 2
+        assert std.sys.Stdio.Capture.stderr_text()?.trim() == "missing.ged: unable to read file"
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
+}
+
+priv fn check_usage(mut report: Report, args: Vec<str>, expected_status: u8)
+    fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let status = run(args)?
+        let output = std.sys.Stdio.Capture.stdout_text()?
+        let error = std.sys.Stdio.Capture.stderr_text()?
+        let label = std.json.encode(args)
+        let expected_stream = if expected_status == 0 { "stdout" } else { "stderr" }
+        let stream = if output.contains("Usage: cognation validate") && error.is_empty() { "stdout" }
+            else if error.contains("Usage: cognation validate") && output.is_empty() { "stderr" }
+            else { "stdout=$output stderr=$error" }
+        compare_rule(mut report, "status", "$label: $expected_status", "$label: $status")
+        compare_rule(mut report, "usage", "$label: $expected_stream", "$label: $stream")
+    }
+}
+
+test "usage errors go to stderr" {
+    let report = Report {}
+    let cases: Vec<Vec<str>> = [[], ["validate"], ["validate", "--details"], ["validate", "a.ged", "b.ged"], ["unknown", "a.ged"]]
+    for args in cases { check_usage(mut report, args, 2)? }
+    finish_report(report, "invalid arguments")
+}
+
+test "help exits successfully and goes to stdout" {
+    let report = Report {}
+    for flag in ["-h", "--help"] { check_usage(mut report, [flag.clone()], 0)? }
+    finish_report(report, "help flags")
+}
+
+test "detailed validation separates warnings and unverified rules without changing success" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let schema = "1 SCHMA\n2 TAG _CUSTOM https://example.org/custom\n"
+        std.sys.write_text("tree.txt", document("${schema}0 INDI\n1 _CUSTOM Example\n"))?
+        assert run(["validate", "--details", "tree.txt"])? == 0
+        let output = std.sys.Stdio.Capture.stderr_text()?
+        assert output.contains("tree.txt: warning:") && output.contains(".ged")
+        assert output.contains("tree.txt:1: warning:") && output.contains("tree.txt:7: unverified:")
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("checks passed")
+    }
+}
+
+test "detailed validation still rejects mandatory violations" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        std.sys.write_text("bad.ged", document("0 INDI\n1 NAME A/\n"))?
+        assert run(["validate", "--details", "bad.ged"])? == 1
+        let error = std.sys.Stdio.Capture.stderr_text()?
+        assert error.starts_with("bad.ged:5:") && error.contains("NAME")
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
+}
+
+test "validation resolves local crops relative to the GEDCOM file and respects file order" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        std.sys.Fs.make_dir_all("tree/media")?
+        std.sys.Fs.write("tree/media/photo.gif", std.enc.hex_decode_vec("47494638396128001400f00000")?)?
+        let link = "0 INDI\n1 OBJE @M@\n2 CROP\n3 TOP 21\n0 @M@ OBJE\n"
+        let photo = "1 FILE media/photo.gif\n2 FORM image/gif\n"
+        let missing = "1 FILE media/missing.gif\n2 FORM image/gif\n"
+        std.sys.write_text("tree/a.ged", document("$link$photo"))?
+        std.sys.write_text("tree/b.ged", document("$link$missing$photo"))?
+        assert run(["validate", "tree/a.ged"])? == 1
+        assert run(["validate", "--details", "tree/b.ged"])? == 0
+        let errors = std.sys.Stdio.Capture.stderr_text()?
+        assert errors.contains("tree/a.ged:6: CROP") && errors.contains("40 by 20")
+        assert errors.contains("tree/b.ged:6: unverified:") && errors.contains("pixel")
+    }
+}
+
+test "plain validation qualifies success for a newer GEDCOM minor release" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let version = "7.9999.1"
+        std.sys.write_text("future.ged", versioned_document(version, "0 INDI\n1 NAME Jo\n"))?
+        assert run(["validate", "future.ged"])? == 0
+        let warning = std.sys.Stdio.Capture.stderr_text()?
+        assert warning.starts_with("future.ged:3: unverified:") && warning.contains(GEDCOM_RELEASE)
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("GEDCOM $version")
+    }
+}
+
+test "validate reports independent errors in physical line order without cascading through invalid parents" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let records = "0 INDI\n1 NAME A/\n1 BIRT\n2 DATE 31 FEB 1900\n1 EVEN Event\n2 DATE invalid\n"
+        let more = "1 BAD\n2 SOUR @UNKNOWN@\n1 NOTE Line\n2 CONT Text\n0 FAM\n1 CHIL @MISSING@\n"
+        std.sys.write_text("bad.ged", document("$records$more"))?
+        assert run(["validate", "--details", "bad.ged"])? == 1
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+        let errors = std.sys.Stdio.Capture.stderr_text()?.lines()
+        assert errors.len() == 6
+        assert errors[0].starts_with("bad.ged:5:") && errors[0].contains("NAME")
+        assert errors[1].starts_with("bad.ged:7:") && errors[1].contains("DATE")
+        assert errors[2].starts_with("bad.ged:8:") && errors[2].contains("requires TYPE")
+        assert errors[3].starts_with("bad.ged:9:") && errors[3].contains("DATE")
+        assert errors[4].starts_with("bad.ged:10:") && errors[4].contains("BAD")
+        assert errors[5].starts_with("bad.ged:15:") && errors[5].contains("unresolved pointer @MISSING@")
+    }
+}

@@ -1,0 +1,167 @@
+namespace cognation
+
+priv fn type_or_enum_set(uri: str) -> bool {
+    let xsd = "http://www.w3.org/2001/XMLSchema#"
+    if uri.starts_with(xsd) {
+        return contains_token("string nonNegativeInteger Language anyURI", uri[xsd.len()..uri.len()])
+    }
+    if uri == "http://www.w3.org/ns/dcat#mediaType" { return true }
+    let types = "https://gedcom.io/terms/v7/type-"
+    if uri.starts_with(types) {
+        return contains_token("Age Date Date#exact Date#period Enum FilePath Latitude List#Enum List#Text Longitude Name TagDef Time",
+            uri[types.len()..uri.len()])
+    }
+    let sets = "https://gedcom.io/terms/v7/enumset-"
+    uri.starts_with(sets) && contains_token("ADOP EVEN EVENATTR FAMC-STAT MEDI NAME-TYPE PEDI QUAY RESN ROLE SEX ord-STAT",
+        uri[sets.len()..uri.len()])
+}
+
+priv fn index_extensions(nodes: Vec<Structure>) -> std.SecureMap<str, str>
+    needs { std.sys.Random } fails { Problem, std.sys.IoError } {
+    let standard = std.SecureMap.new<str, str>()?
+    let definitions = std.SecureMap.new<str, bool>()?
+    let prefix = "https://gedcom.io/terms/v7/"
+    let in_schema = false
+    for node in nodes {
+        if node.level == 0 && node.tag != "HEAD" { break }
+        if node.level == 1 { in_schema = node.tag == "SCHMA" }
+        if !in_schema || node.level != 2 || node.tag != "TAG" { continue }
+        let parts = node.value.split(" ")
+        if parts.len() != 2 || !is_extension(parts[0]) { continue }
+        let tag = parts[0]
+        let uri = parts[1]
+        // §1.5.1 permits a shared spelling for distinct contexts, such as a record and a pointer.
+        if definitions.contains(node.value) {
+            fail problem(node.line, .DuplicateDefinition { tag: tag.clone() })
+        }
+        definitions.insert(node.value.clone(), true)
+        if type_or_enum_set(uri) {
+            standard.insert("known:$tag", "")
+            continue
+        }
+        if !uri.starts_with(prefix) {
+            standard.insert("external:$tag", "")
+            continue
+        }
+        let kind = uri[prefix.len()..uri.len()].clone()
+        if kind.starts_with("month-") {
+            let month = kind[6..kind.len()].clone()
+            let found = false
+            for calendar in ["GREGORIAN", "JULIAN", "HEBREW", "FRENCH_R"] {
+                if month_number(calendar, month) == 0 { continue }
+                define_term(mut standard, "month:$calendar:$tag", month, node, tag)?
+                found = true
+            }
+            if found { standard.insert("month:$tag", "") }
+            else { standard.insert("external:$tag", "") }
+        } else if kind.starts_with("cal-") && standard_calendar(kind[4..kind.len()]) {
+            define_term(mut standard, "cal:$tag", kind[4..kind.len()].clone(), node, tag)?
+        } else {
+            let enumerated = index_enum_term(mut standard, tag, kind, node)?
+            if !payload_type(kind).is_empty() || kind == "CONT" {
+                define_term(mut standard, tag, kind, node, tag)?
+            } else if !enumerated {
+                standard.insert("external:$tag", "")
+            }
+        }
+        // §2.4 allows both a calendar and an implicit Gregorian month before a bare year.
+        if standard.contains("cal:$tag") && standard.contains("month:GREGORIAN:$tag") {
+            fail problem(node.line, .DuplicateDefinition { tag: tag.clone() })
+        }
+    }
+    move standard
+}
+
+priv fn known_term(standard: std.SecureMap<str, str>, tag: str) -> bool {
+    standard.contains("known:$tag") && !standard.contains("external:$tag")
+}
+
+priv fn define_term(mut standard: std.SecureMap<str, str>, key: str, term: str, node: Structure, tag: str)
+    fails { Problem } {
+    if standard.contains(key) { fail problem(node.line, .DuplicateDefinition { tag: tag.clone() }) }
+    standard.insert("known:$tag", "")
+    standard.insert(key.clone(), term.clone())
+}
+
+// Event terms can identify both a structure and an enumerated value (§3.4).
+priv fn index_enum_term(mut standard: std.SecureMap<str, str>, tag: str, term: str, node: Structure)
+    -> bool fails { Problem } {
+    let found = false
+    let parts = term.split("-")
+    let value = parts[parts.len() - 1]
+    for kind in ["FAMC-ADOP", "DATA-EVEN", "SOUR-EVEN", "MEDI", "NO", "PEDI", "QUAY",
+        "RESN", "ROLE", "SEX", "ord-STAT", "FAMC-STAT", "NAME-TYPE"] {
+        if !contains_token(choices(kind), value) { continue }
+        let matches = match kind {
+            "FAMC-ADOP" if value != "BOTH" => term == "enum-ADOP-$value",
+            "NO" | "DATA-EVEN" | "SOUR-EVEN" if !contains_token("CENS NCHI RESI FACT EVEN", value) =>
+                if value == "RELI" || value == "TITL" { term == "INDI-$value" } else { term == value },
+            _ => term == "enum-$value"
+        }
+        if !matches { continue }
+        define_term(mut standard, "enum:$kind:$tag", value, node, tag)?
+        found = true
+    }
+    found
+}
+
+priv fn permits_structure(parent: Frame, kind: str) -> bool {
+    for tags in [parent.rules.one.clone(), parent.rules.many.clone()] {
+        for tag in tags.split(" ") {
+            if !tag.is_empty() && child_kind(parent.kind, tag) == kind { return true }
+        }
+    }
+    false
+}
+
+priv fn extension_kind(node: Structure, stack: Vec<Frame>, standard: std.SecureMap<str, str>)
+    -> str fails { Problem } {
+    let .Some(kind) = standard.get_cloned(node.tag) else {
+        if known_term(standard, node.tag) { fail problem(node.line, .NotStructure { tag: node.tag.clone() }) }
+        return ""
+    }
+    if node.level == 0 || kind.starts_with("record-") || contains_token("HEAD TRLR CONT", kind) ||
+        permits_structure(stack[node.level - 1], kind) {
+        fail problem(node.line, .InvalidRelocation { tag: node.tag.clone(), structure: move kind })
+    }
+    move kind
+}
+
+priv fn review_extensions(mut notices: Vec<Notice>, nodes: Vec<Structure>, structures: Vec<Resolved>,
+    standard: std.SecureMap<str, str>) needs { std.sys.Random } fails { std.sys.IoError } {
+    let defined = std.SecureMap.new<str, bool>()?
+    let uris = std.SecureMap.new<str, bool>()?
+    let schema: u64 = 0
+    for i in 0..structures.len() {
+        if structures[i].kind == "SCHMA" && nodes[i].level == 1 { schema = nodes[i].line }
+        if nodes[i].tag != "TAG" || nodes[i].level != 2 || nodes[structures[i].parent].line != schema { continue }
+        let parts = nodes[i].value.split(" ")
+        defined.insert(parts[0].clone(), true)
+        if uris.contains(parts[1]) { notices.push(notice(nodes[i].line, .ReusedUri)) }
+        uris.insert(parts[1].clone(), true)
+    }
+    let seen = std.SecureMap.new<str, bool>()?
+    for i in 0..structures.len() {
+        let kind = structures[i].kind
+        let node = nodes[i]
+        let tags: Vec<str> = []
+        if node.tag.starts_with("_") { tags.push(node.tag.clone()) }
+        let datatype = payload_type(kind)
+        if datatype.starts_with("Date") || datatype == "Enum" || datatype == "List#Enum" {
+            for token in node.value.replace(",", " ").split(" ") {
+                if is_extension(token) { tags.push(token.clone()) }
+            }
+        }
+        for tag in tags {
+            if node.line < schema {
+                notices.push(notice(node.line, .LateSchema))
+                schema = 0
+            }
+            if seen.contains(tag) { continue }
+            seen.insert(tag.clone(), true)
+            if !defined.contains(tag) { notices.push(notice(node.line, .UndocumentedTag)) }
+            if known_term(standard, tag) { continue }
+            notices.push(notice(node.line, .ExtensionMeaning))
+        }
+    }
+}

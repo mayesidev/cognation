@@ -1,0 +1,14 @@
+namespace iana
+
+test "RFC 5646 private-use script ranges include both endpoints across the alphabet boundary" {
+    let index = Index {}
+    read_languages(mut index, "File-Date: 2026-01-01\n%%\nType: script\nSubtag: Qaay..Qabb\n")?
+    assert index.groups.get("script")? == ["qaay", "qaaz", "qaba", "qabb"]
+}
+
+test "extended language subtags are indexed only under their IANA prefix" {
+    let index = Index {}
+    read_languages(mut index, "%%\nType: extlang\nSubtag: cmn\nPrefix: zh\n")?
+    assert index.groups.keys() == ["extlang:zh"]
+    assert index.groups.get("extlang:zh")? == ["cmn"]
+}

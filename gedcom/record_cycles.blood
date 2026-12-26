@@ -1,0 +1,71 @@
+namespace cognation
+
+@derive(Copy)
+priv enum Visit { Unseen, Active, Done }
+
+@derive(Copy)
+priv struct RecordWalk {
+    record: u64,
+    next: u64,
+}
+
+priv fn source_link(record: str, kind: str) -> bool {
+    match record {
+        "record-SOUR" => kind == "SNOTE" || kind == "OBJE",
+        "record-SNOTE" | "record-OBJE" => kind == "SOUR",
+        _ => false
+    }
+}
+
+priv fn ancestry_link(nodes: Vec<Structure>, structures: Vec<Resolved>, i: u64,
+    extensions: std.SecureMap<str, str>) -> bool {
+    if nodes[i].level != 1 { return false }
+    let parent = structures[structures[i].parent].kind
+    let kind = structures[i].kind
+    if parent == "record-FAM" { return kind == "FAM-HUSB" || kind == "FAM-WIFE" }
+    if parent != "record-INDI" || kind != "INDI-FAMC" { return false }
+    for child in structures[i].children {
+        if structures[child].kind != "FAMC-STAT" { continue }
+        let value = nodes[child].value
+        return value != "DISPROVEN" && !(extensions.get_cloned("enum:FAMC-STAT:$value") is .Some("DISPROVEN"))
+    }
+    true
+}
+
+priv fn check_record_cycles(nodes: Vec<Structure>, structures: Vec<Resolved>,
+    extensions: std.SecureMap<str, str>, details: bool, mut notices: Vec<Notice>, mut problems: Vec<Problem>) {
+    let visits = Vec.filled<Visit>(nodes.len(), .Unseen)
+    let stack: Vec<RecordWalk> = []
+    for start in 0..nodes.len() {
+        if nodes[start].level != 0 || visits[start] is .Done { continue }
+        let family = contains_token("FAM INDI", nodes[start].tag)
+        if family && !details { continue }
+        if !family && !contains_token("SOUR OBJE SNOTE", nodes[start].tag) { continue }
+        stack.push(RecordWalk { record: start, next: start + 1 })
+        visits[start] = .Active
+        while !stack.is_empty() {
+            let top = stack.len() - 1
+            let record = stack[top].record
+            let i = stack[top].next
+            if i == nodes.len() || nodes[i].level == 0 {
+                visits[record] = .Done
+                stack.truncate(top)
+                continue
+            }
+            stack[top].next += 1
+            if family {
+                if !ancestry_link(nodes, structures, i, extensions) { continue }
+            } else if !source_link(structures[record].kind, structures[i].kind) { continue }
+            let .Some(target) = structures[i].target else { continue }
+            match visits[target] {
+                .Active if family => notices.push(notice(nodes[i].line, .AncestryCycle)),
+                .Active => problems.push(problem(nodes[i].line, .SourceCycle { record_line: nodes[target].line })),
+                .Done => continue,
+                .Unseen => {
+                    visits[target] = .Active
+                    stack.push(RecordWalk { record: target, next: target + 1 })
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,122 @@
+namespace drift
+
+priv struct Review {
+    summary: str,
+    changes: str = "",
+}
+
+priv fn digest(text: str) -> str {
+    std.enc.hex_str(std.crypto.sha256(text))
+}
+
+priv fn fingerprint(review: Review) -> str {
+    if review.changes.is_empty() { return "" }
+    digest(review.changes)
+}
+
+priv fn area(name: str) -> str {
+    match name {
+        "cardinalities.tsv" => "required and repeatable children",
+        "enumerations.tsv" => "enumeration bindings",
+        "enumerationsets.tsv" => "allowed values",
+        "payloads.tsv" => "payload types",
+        "substructures.tsv" => "structure placement",
+        "grammar.abnf" => "syntax and data types",
+        "grammar.gedstruct" => "record and structure grammar",
+        _ => "declarations and grammar"
+    }
+}
+
+priv fn notes_excerpt(body: str) -> str {
+    if body.is_empty() { return "No release notes provided." }
+    let end = body.floor_char_boundary(std.num.min(body.len(), 1500u64))
+    let text = body[0..end].clone().replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    if end < body.len() { text.push("…") }
+    "<pre>${text.replace("\r", "").replace("\n", "&#10;")}</pre>"
+}
+
+priv fn distinct_lines(text: str) -> Set<str> {
+    let lines = Set.new<str>()
+    for line in text.lines() { let _ = lines.insert(line.clone()) }
+    move lines
+}
+
+priv fn line_changes(before: str, after: str) -> str {
+    let old = distinct_lines(before)
+    let new = distinct_lines(after)
+    let common: u64 = 0
+    for line in old.items_view() {
+        if new.contains(line) { common += 1 }
+    }
+    "+${new.len() - common} −${old.len() - common} distinct lines"
+}
+
+priv fn compare_release(mut review: Review, expected: Map<str, str>, pinned: Snapshot, release: Snapshot) {
+    let tag = release.tag
+    let names = expected.keys()
+    for name in release.files.keys_view() {
+        if !expected.contains(name) { names.push(name.clone()) }
+    }
+    names.sort()
+    let changed = false
+    for name in names {
+        if name == NOTES || name == HTML { continue }
+        let hash = if release.files.lookup(name) is .Some(body) { digest(body) } else { "missing" }
+        let before = expected.lookup(name).unwrap_or("")
+        if hash == before { continue }
+        changed = true
+        review.changes.push("$tag $name $hash\n")
+        let link = "$REPO/releases/download/$tag/$name"
+        let change = if hash == "missing" { "removed" } else if before.is_empty() { "added" }
+            else if pinned.files.lookup(name) is .Some(old) && digest(old) == before &&
+                release.files.lookup(name) is .Some(new) { line_changes(old, new) }
+            else { "checksum changed" }
+        let label = if hash == "missing" { "`$name`" } else { "[`$name`]($link)" }
+        review.summary.push("- $label ($change) — review ${area(name)}.\n")
+    }
+    if !changed { review.summary.push("Declarations and grammars match the reviewed checksums.\n") }
+    compare_notes(mut review, expected, release)
+}
+
+priv fn compare_notes(mut review: Review, expected: Map<str, str>, release: Snapshot) {
+    let tag = release.tag
+    let notes = release.files.lookup(NOTES).unwrap_or("")
+    let hash = digest(notes)
+    if hash != expected.lookup(NOTES).unwrap_or("") {
+        review.changes.push("$tag notes $hash\n")
+        review.summary.push("\n[Release notes]($REPO/releases/tag/$tag) differ from the reviewed notes.\n\n${notes_excerpt(notes)}\n")
+    } else {
+        review.summary.push("\nRelease notes are unchanged.\n")
+    }
+}
+
+priv fn compare(pin: str, expected: Map<str, str>) -> Review needs { Upstream } fails { Unavailable } {
+    let latest = download("latest")?
+    let tag = latest.tag
+    let review = Review { summary: "## GEDCOM [$tag]($REPO/releases/tag/$tag)\n\n" }
+    if tag == pin {
+        compare_release(mut review, expected, latest, latest)
+    } else {
+        let pinned = download("tags/$pin")?
+        review.changes.push("release $tag\n")
+        review.summary.push("[Compare with reviewed $pin]($REPO/compare/$pin...$tag)\n\n")
+        compare_release(mut review, expected, pinned, latest)
+        review.summary.push("\n### Reviewed release [$pin]($REPO/releases/tag/$pin)\n\n")
+        compare_release(mut review, expected, pinned, pinned)
+    }
+    let published = Upstream.fetch(SPEC)?
+    if !published.contains("GEDCOM") || !published.contains("</html>") {
+        fail Unavailable { url: SPEC.clone() }
+    }
+    let hash = digest(published)
+    if hash != expected.lookup(HTML).unwrap_or("") {
+        review.changes.push("spec $hash\n")
+        review.summary.push("\nThe [published specification]($SPEC) checksum changed.\n")
+    } else {
+        review.summary.push("\nThe [published specification]($SPEC) is unchanged.\n")
+    }
+    if !review.changes.is_empty() {
+        review.summary.push("\n**Review required.** Check normative text and examples for rules outside the tables before updating the pin or schema.\n")
+    }
+    move review
+}

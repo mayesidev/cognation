@@ -1,0 +1,13 @@
+namespace cognation
+
+test "section 3.2.3 reports both missing MAP coordinates without a redundant empty structure error" {
+    let problems = violations(document("0 INDI\n1 BIRT\n2 PLAC London\n3 MAP\n"))?
+    assert problems.len() == 2
+    let missing: Vec<str> = []
+    for error in problems {
+        assert error.line == 7
+        if error.kind is .MissingChild { parent: "MAP", child, .. } { missing.push(child.clone()) }
+    }
+    missing.sort()
+    assert std.text.join(missing, ",") == "LATI,LONG"
+}

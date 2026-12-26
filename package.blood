@@ -1,0 +1,15 @@
+Package {
+    name: "cognation"
+    version: "0.1.0"
+    entry: "cognation.main"
+    toolchain: "0.0.22"
+    batches: [
+        // Blood assigns each file to the first matching batch.
+        Batch {
+            name: "tests"
+            marks: [.Test, .Leaf]
+            include: ["test-utils", "gedcom/test-utils", "*_tests.blood"]
+        }
+        Batch { name: "app", include: ["*.blood"] }
+    ]
+}

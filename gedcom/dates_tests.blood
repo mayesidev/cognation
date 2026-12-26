@@ -1,0 +1,99 @@
+namespace cognation
+
+test "section 2.4 valid dates with independent calendars and qualifiers" {
+    let report = Report {}
+    expect_valid_records(mut report, "Date", "0 INDI\n1 BIRT\n2 DATE\n3 PHRASE Spring\n")?
+    for date in ["1900", "ABT APR 1910", "BET 1 JAN 1901 AND FEB 1902", "TO 123 BCE",
+        "FROM JULIAN 29 FEB 1900 TO 1901", "29 FEB 2000", "FRENCH_R 1 VEND 3",
+        "HEBREW 15 NSN 5784", "_CAL 2 _MONTH 45 _EPOCH", "BEF 29 FEB 1 BCE", "AFT JULIAN 1900",
+        "CAL 29 FEB 18446744073709552000", "EST GREGORIAN 1900"] {
+        expect_valid_records(mut report, "Date", "0 INDI\n1 BIRT\n2 DATE $date\n")?
+    }
+    expect_valid_records(mut report, "Date#period", "0 INDI\n1 NO BIRT\n2 DATE FROM 1900\n")?
+    expect_valid_records(mut report, "Date#period", "0 INDI\n1 NO BIRT\n2 DATE\n3 PHRASE Last summer\n")?
+    expect_valid_records(mut report, "Date#exact", "0 INDI\n1 CHAN\n2 DATE 1 JAN 1900\n")?
+    finish_gedcom_report(report, "§2.4 valid dates")
+}
+
+test "section 2.4 invalid dates and incomplete periods" {
+    let report = Report {}
+    for date in ["unknown", "0000", "29 FEB 1900", "31 APR 2000", "FEB", "0 JAN 1900",
+        "1900-01-01", "1  MAY 1999", "BET 1900", "BET 1900 AND ", "TO ", "FROM 1 TO 2 TO 3",
+        "FROM JULIAN 1 JAN 1900 TO 29 FEB 1900", "1 JAN 1900 AD", "HEBREW JAN 2000", "🔥",
+        "29 FEB 4 BCE", "29 FEB 18446744073709551900", "30 JAN 1648/49", "ABT BEF 1900"] {
+        expect_record_error(mut report, "Date", "0 INDI\n1 BIRT\n2 DATE $date\n", 3,
+            .InvalidPayload { structure: "DATE", tag: "DATE" })?
+    }
+    expect_record_error(mut report, "Date#period", "0 INDI\n1 NO BIRT\n2 DATE 1900\n", 3,
+        .InvalidPayload { structure: "NO-DATE", tag: "DATE" })?
+    for date in ["JAN 1900", "GREGORIAN 1 JAN 1900", "1 JAN 1900 BCE", "ABT 1 JAN 1900"] {
+        expect_record_error(mut report, "Date#exact", "0 INDI\n1 CHAN\n2 DATE $date\n", 3,
+            .InvalidPayload { structure: "DATE-exact", tag: "DATE" })?
+    }
+    finish_gedcom_report(report, "§2.4 invalid dates")
+}
+
+test "sections 2.5 and 2.6 valid ages and times" {
+    let report = Report {}
+    expect_valid_records(mut report, "Age", "0 INDI\n1 DEAT\n2 AGE\n3 PHRASE Infant\n")?
+    for age in ["< 1y", "2y 13m 3w 1d", "> 0d", "1y 400d", "8w 30d", "18446744073709551616m"] {
+        expect_valid_records(mut report, "Age", "0 INDI\n1 DEAT\n2 AGE $age\n")?
+    }
+    for time in ["0:00", "12:00:59.42Z", "23:59Z", "02:50:00.000000001"] {
+        expect_valid_records(mut report, "Time", "0 INDI\n1 CHAN\n2 DATE 1 JAN 1900\n3 TIME $time\n")?
+    }
+    finish_gedcom_report(report, "§§2.5–2.6 valid ages and times")
+}
+
+test "sections 2.5 and 2.6 invalid age units and time components" {
+    let report = Report {}
+    for age in ["1", "1y 1y", "4d 3m", "<1w", "2é", "1Y", ">", "1y  2d", "0.5y", "INFANT"] {
+        expect_record_error(mut report, "Age", "0 INDI\n1 DEAT\n2 AGE $age\n", 3,
+            .InvalidPayload { structure: "AGE", tag: "AGE" })?
+    }
+    for time in ["24:00", "08:60", "0:0", "Z", "1:23:60", "1:23:00.", "2:30z",
+        "001:23", "1:23.5", "1:23:0", "1:23:00.1.2", "1:23+00:00"] {
+        expect_record_error(mut report, "Time", "0 INDI\n1 CHAN\n2 DATE 1 JAN 1900\n3 TIME $time\n", 4,
+            .InvalidPayload { structure: "TIME", tag: "TIME" })?
+    }
+    finish_gedcom_report(report, "§§2.5–2.6 invalid ages and times")
+}
+
+test "sections 2.4 and 6.1 restrict month and epoch tags by calendar" {
+    let report = Report {}
+    let prefix = "0 INDI\n1 BIRT\n2 DATE"
+    for date in ["_CAL 1 JAN 2000", "_CAL 3 ! 1999", "1 _MONTH 1900", "HEBREW 1 NSN 5784 _ERA",
+        "FRENCH_R 1 VEND 3 _ERA", "1999 _ERA", "BET _CAL 2 _M 1 AND _CAL JAN 2"] {
+        expect_record_error(mut report, "calendar constraints", "$prefix $date\n", 3,
+            .InvalidPayload { structure: "DATE", tag: "DATE" })?
+    }
+    let schema = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n2 TAG _FEB https://gedcom.io/terms/v7/month-FEB\n"
+    expect_valid_records(mut report, "documented month", "$schema$prefix JULIAN 29 _FEB 1900\n")?
+    expect_record_error(mut report, "documented month", "$schema$prefix 29 _FEB 1900\n", 8,
+        .InvalidPayload { structure: "DATE", tag: "DATE" })?
+    finish_gedcom_report(report, "§§2.4 and 6.1 calendar extensions")
+}
+
+test "section 2.4 leaves unknown calendar day limits to their authors" {
+    let report = Report {}
+    let schema = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n2 TAG _X https://gedcom.io/terms/v7/cal-UNKNOWN\n"
+    let prefix = "${schema}0 INDI\n1 BIRT\n2 DATE _X"
+    expect_valid_records(mut report, "custom month", "$prefix 37 _MO 100\n")?
+    expect_record_error(mut report, "standard month", "$prefix 1 JAN 100\n", 8,
+        .InvalidPayload { structure: "DATE", tag: "DATE" })?
+    expect_record_error(mut report, "non-integer day", "$prefix Z _MO 100\n", 8,
+        .InvalidPayload { structure: "DATE", tag: "DATE" })?
+    finish_gedcom_report(report, "§2.4 unknown calendar")
+}
+
+test "sections 3.2.3, 3.3.4 and 6.3 distinguish calendar, ordinance and sorting advice" {
+    let report = Report {}
+    let event = "0 INDI\n1 BIRT\n2 DATE FROM JULIAN 1800 TO 1900\n2 SDATE ABT 1850\n1 BAPL\n2 DATE 1829\n"
+    expect_notices(mut report, "dates", "\u{FEFF}${document(event)}",
+        [(6, .CalendarSpelling, false), (7, .SortDate, false), (9, .OrdinanceDate, false)])?
+    let mixed = "0 INDI\n1 BIRT\n2 DATE FROM JULIAN 1800 TO GREGORIAN 1900\n2 SDATE 1850\n1 BAPL\n2 DATE 1830\n"
+    expect_notices(mut report, "explicit mixed calendars", "\u{FEFF}${document(mixed)}", [])?
+    let gregorian = "0 INDI\n1 BIRT\n2 DATE GREGORIAN 1800\n"
+    expect_notices(mut report, "Gregorian only", "\u{FEFF}${document(gregorian)}", [(6, .CalendarSpelling, false)])?
+    finish_gedcom_report(report, "§§3, 6 date recommendations")
+}

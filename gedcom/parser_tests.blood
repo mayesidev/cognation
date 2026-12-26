@@ -1,0 +1,92 @@
+namespace cognation
+
+test "preserve text, BOM, escapes, empty continuations and physical line numbers" {
+    let parsed = parse("\u{FEFF}0 @1_@ INDI\r1 NOTE  Éva\t \r\n2 CONT\n2 CONT @@I@\n1 FAMC @F@\n")
+    assert parsed.problems.is_empty()
+    let nodes = parsed.nodes
+    assert nodes.len() == 3
+    assert nodes[0].xref == "@1_@"
+    assert nodes[1].value == " Éva\t \n\n@I@"
+    assert !nodes[1].pointer
+    assert nodes[2].line == 5
+    assert nodes[2].value == "@F@"
+    assert nodes[2].pointer
+}
+
+test "literal at signs and pointers are distinct" {
+    let parsed = parse("0 _A @@I@\n0 _B @I@\n0 _C a@b\n")
+    assert parsed.problems.is_empty()
+    let nodes = parsed.nodes
+    assert nodes[0].value == "@I@" && nodes[1].value == "@I@"
+    assert !nodes[0].pointer && nodes[1].pointer
+    assert nodes[2].value == "a@b"
+}
+
+test "sections 1.1 and 1.3 reject malformed physical lines" {
+    let report = Report {}
+    for s in ["", " 0 HEAD", "00 HEAD"] {
+        expect_syntax_error(mut report, "Level", "$s\n", 1, .InvalidLevel)
+    }
+    expect_syntax_error(mut report, "Level", "18446744073709551616 NOTE\n", 1, .LevelOverflow)
+    for s in ["0", "0 ", "0 @A@"] {
+        expect_syntax_error(mut report, "delimiters", "$s\n", 1, .MissingTag)
+    }
+    for s in ["0  HEAD", "0 @A@  INDI"] {
+        expect_syntax_error(mut report, "delimiters", "$s\n", 1, .InvalidTag)
+    }
+    expect_syntax_error(mut report, "delimiters", "0 HEAD \n", 1, .MissingValue { tag: "HEAD" })
+    for s in ["0 _", "0 5TAG", "0 Name"] {
+        expect_syntax_error(mut report, "Tag", "$s\n", 1, .InvalidTag)
+    }
+    expect_syntax_error(mut report, "Tag", "0 CONC x\n", 1, .ReservedConc)
+    for c in ["\u{0000}", "\u{0081}", "\u{FFFF}"] {
+        expect_syntax_error(mut report, "banned characters", "0 NOTE $c\n", 1, .ForbiddenCharacter)
+    }
+    for s in ["0 @VOID@ INDI", "0 @@ INDI", "0 @I-1@ INDI"] {
+        expect_syntax_error(mut report, "Xref", "$s\n", 1, .InvalidIdentifier)
+    }
+    for value in ["@", "@x@", "@I1"] {
+        expect_syntax_error(mut report, "LineVal", "0 NOTE $value\n", 1, .InvalidPointer { tag: "NOTE" })
+    }
+    expect_syntax_error(mut report, "EOL", "0 TRLR", 1, .MissingTerminator)
+    finish_gedcom_report(report, "§§1.1, 1.3 line grammar")
+}
+
+test "sections 1.2 and 1.3 reject skipped parents and misplaced continuations" {
+    let report = Report {}
+    expect_syntax_error(mut report, "level", "1 NOTE x\n", 1, .SkippedParent)
+    expect_syntax_error(mut report, "level", "0 INDI\n2 NAME A\n", 2, .SkippedParent)
+    expect_syntax_error(mut report, "record identifier", "0 INDI\n1 @I@ NAME\n", 2, .InvalidIdentifier)
+    expect_syntax_error(mut report, "CONT", "0 CONT x\n", 1, .InvalidContinuation)
+    expect_syntax_error(mut report, "CONT", "0 INDI\n1 CONT @X@\n", 2, .InvalidContinuation)
+    expect_syntax_error(mut report, "level", "0 INDI\n1 CONT\n2 CONT x\n", 3, .SkippedParent)
+    for lines in ["1 NOTE x\n1 CONT y", "1 FAMS @X@\n2 CONT y"] {
+        expect_syntax_error(mut report, "CONT", "0 INDI\n$lines\n", 3, .InvalidContinuation)
+    }
+    finish_gedcom_report(report, "§§1.2–1.3 hierarchy")
+}
+
+test "section 1.3 resumes at siblings without attaching a damaged branch to the previous structure" {
+    let records = "0 INDI\r1 NAME Valid\r\n1 birth\n2 DATE 1900\n1 SEX invalid\n"
+    let family = "0 FAM\n1 HUSB @bad\n2 NOTE Discarded\n0 INDI\n1 NAME A/\n"
+    let errors = violations(document("$records$family"))?
+    assert errors.len() == 4
+    assert errors[0].line == 6 && errors[0].kind is .InvalidTag
+    assert errors[1].line == 8 && errors[1].kind is .InvalidPayload { tag: "SEX", .. }
+    assert errors[2].line == 10 && errors[2].kind is .InvalidPointer { tag: "HUSB" }
+    assert errors[3].line == 13 && errors[3].kind is .InvalidPayload { tag: "NAME", .. }
+}
+
+test "a damaged record cannot establish that its incoming references are dangling" {
+    let errors = violations(document("0 FAM\n1 CHIL @I@\n0 @I@ individual\n1 NAME Ann\n0 INDI\n1 BIRT N\n"))?
+    assert errors.len() == 2
+    assert errors[0].line == 6 && errors[0].kind is .InvalidTag
+    assert errors[1].line == 9 && errors[1].kind is .InvalidPayload { tag: "BIRT", .. }
+}
+
+test "section 1.3 a missing final terminator leaves the record index intact" {
+    let errors = violations("0 HEAD\n1 GEDC\n2 VERS 7.0\n0 FAM\n1 CHIL @I@\n0 TRLR")?
+    assert errors.len() == 2
+    assert errors[0].line == 5 && errors[0].kind is .UnresolvedPointer { id: "@I@" }
+    assert errors[1].line == 6 && errors[1].kind is .MissingTerminator
+}

@@ -1,0 +1,46 @@
+namespace cognation
+
+priv struct TranslationFormat {
+    language: str = "",
+    media: str = "",
+}
+
+priv fn translation_format(nodes: Vec<Structure>, structures: Vec<Resolved>, index: u64) -> Option<TranslationFormat> {
+    let format = TranslationFormat {}
+    for child in structures[index].children {
+        if structures[child].invalid && contains_token("LANG MIME FORM", structures[child].kind) { return .None }
+        match structures[child].kind {
+            "LANG" => format.language = std.text.ascii_lower_str(nodes[child].value),
+            "MIME" | "FORM" => format.media = media_type_key(nodes[child].value),
+            _ => ()
+        }
+    }
+    .Some(move format)
+}
+
+priv fn check_translations(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>)
+    needs { std.sys.Random } fails { std.sys.IoError } {
+    let seen = std.SecureMap.new<str, u64>()?
+    for parent in 0..structures.len() {
+        if structures[parent].children.is_empty() { continue }
+        let .Some(original) = translation_format(nodes, structures, parent) else { continue }
+        if original.language.is_empty() { original.language = "und" }
+        for child in structures[parent].children {
+            if structures[child].invalid || !structures[child].kind.ends_with("-TRAN") { continue }
+            let .Some(format) = translation_format(nodes, structures, child) else { continue }
+            // Inherited fields and explicit repetitions of the parent mean the same thing (§3.3.4).
+            if format.language == original.language { format.language = "" }
+            if format.media == original.media { format.media = "" }
+            if format.language.is_empty() && format.media.is_empty() {
+                problems.push(problem(nodes[child].line, .DuplicateTranslation { first_line: nodes[parent].line }))
+                continue
+            }
+            let key = "$parent:${format.language}:${format.media}"
+            if seen.get_cloned(key) is .Some(first_line) {
+                problems.push(problem(nodes[child].line, .DuplicateTranslation { first_line }))
+                continue
+            }
+            seen.insert(move key, nodes[child].line)
+        }
+    }
+}

@@ -1,0 +1,60 @@
+namespace cognation
+
+test "sections 2.4 and 6.1 require extension month tags and apply documented calendar rules" {
+    let report = Report {}
+    let schema = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n"
+    schema.push("2 TAG _J https://gedcom.io/terms/v7/cal-JULIAN\n")
+    schema.push("2 TAG _H https://gedcom.io/terms/v7/cal-HEBREW\n")
+    schema.push("2 TAG _X https://gedcom.io/terms/v7/cal-UNRECOGNIZED\n")
+    schema.push("2 TAG _F https://gedcom.io/terms/v7/month-FEB\n")
+    schema.push("2 TAG _K https://gedcom.io/terms/v7/month-KSL\n")
+    let prefix = "${schema}0 INDI\n1 BIRT\n2 DATE"
+    for date in ["_F 1900", "_J 29 _F 1900", "_H 29 _K 5784", "BET _J 1900 AND 1901", "_X 1 _M 1 _ERA"] {
+        expect_valid_records(mut report, "documented calendar", "$prefix $date\n")?
+    }
+    for date in ["_J 29 FEB 1900", "_J 30 _F 1900", "_J _K 1900", "_J _UNKNOWN 1900",
+        "_H 31 _K 5784", "_H 5784 BCE", "_J 1900 _EPOCH"] {
+        expect_record_error(mut report, "documented calendar", "$prefix $date\n", 12,
+            .InvalidPayload { structure: "DATE", tag: "DATE" })?
+    }
+    finish_gedcom_report(report, "§§2.4 and 6.1 documented calendars")
+}
+
+priv fn expect_month_limit(mut report: Report, calendar: str, month_year: str, limit: u64)
+    fails { std.sys.IoError } {
+    let prefix = "0 INDI\n1 BIRT\n2 DATE $calendar"
+    let rule = "$calendar $month_year"
+    expect_valid_records(mut report, rule, "$prefix $limit $month_year\n")?
+    expect_record_error(mut report, rule, "$prefix ${limit + 1} $month_year\n", 3,
+        .InvalidPayload { structure: "DATE", tag: "DATE" })?
+}
+
+test "sections 2.4 and 6.1 Hebrew month lengths depend on year type" {
+    let report = Report {}
+    // 5783 is complete and common, 5784 deficient and leap, 5786 regular and common.
+    // §6.1 recommends reading ADR as ADS in common years.
+    for month in ["ADR 5783", "ADS 5784", "CSH 5784", "KSL 5784", "CSH 5786", "TVT 5784",
+        "IYR 5784", "TMZ 5784", "ELL 5784", "CSH 689472", "KSL 689472000000000005784"] {
+        expect_month_limit(mut report, "HEBREW", month, 29)?
+    }
+    for month in ["ADR 5784", "CSH 5783", "KSL 5786", "TSH 5784", "SHV 5784", "NSN 5784",
+        "SVN 5784", "AAV 5784", "CSH 689472000000000005783"] {
+        expect_month_limit(mut report, "HEBREW", month, 30)?
+    }
+    finish_gedcom_report(report, "§§2.4 and 6.1 Hebrew calendar")
+}
+
+test "sections 2.4 and 6.1 French Republican months and historical complementary days" {
+    let report = Report {}
+    for month in ["VEND", "BRUM", "FRIM", "NIVO", "PLUV", "VENT", "GERM", "FLOR", "PRAI", "MESS", "THER", "FRUC"] {
+        expect_month_limit(mut report, "FRENCH_R", "$month 3", 30)?
+    }
+    // Only years III, VII and XI had a sixth complementary day during official use.
+    for year in ["1", "02", "4", "5", "6", "8", "9", "10", "12", "13"] {
+        expect_month_limit(mut report, "FRENCH_R", "COMP $year", 5)?
+    }
+    for year in ["3", "7", "11"] {
+        expect_month_limit(mut report, "FRENCH_R", "COMP $year", 6)?
+    }
+    finish_gedcom_report(report, "§§2.4 and 6.1 French Republican calendar")
+}

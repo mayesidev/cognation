@@ -1,0 +1,57 @@
+namespace cognation
+
+priv fn birth_date(nodes: Vec<Structure>, structures: Vec<Resolved>, person: u64,
+    extensions: std.SecureMap<str, str>) -> Option<CalendarDate> {
+    let birth: Option<u64> = .None
+    for event in structures[person].children {
+        if structures[event].kind != "BIRT" { continue }
+        if birth is .Some(_) { return .None }
+        birth = .Some(event)
+    }
+    let .Some(event) = birth else { return .None }
+    for child in structures[event].children {
+        if structures[child].kind != "DATE" { continue }
+        let .Some(date) = parse_calendar_date(nodes[child].value, extensions, .Reviewed) else { return .None }
+        if !standard_calendar(date.calendar) { return .None }
+        return .Some(move date)
+    }
+    .None
+}
+
+priv fn born_before(a: CalendarDate, b: CalendarDate) -> bool {
+    if a.bce != b.bce { return a.bce }
+    if a.year.len() != b.year.len() { return (a.year.len() < b.year.len()) != a.bce }
+    if a.year != b.year { return (a.year < b.year) != a.bce }
+    if a.month == 0 || b.month == 0 { return false }
+    if a.month != b.month { return a.month < b.month }
+    a.day != 0 && a.day < b.day
+}
+
+priv fn review_birth_order(nodes: Vec<Structure>, structures: Vec<Resolved>,
+    extensions: std.SecureMap<str, str>, mut notices: Vec<Notice>) {
+    let births = Map.new<u64, CalendarDate>()
+    for person in 0..structures.len() {
+        if structures[person].kind != "record-INDI" { continue }
+        if birth_date(nodes, structures, person, extensions) is .Some(date) {
+            births.insert(person, move date)
+        }
+    }
+    for family in 0..structures.len() {
+        if structures[family].kind != "record-FAM" { continue }
+        let latest = Map.new<str, u64>()
+        for link in structures[family].children {
+            if structures[link].kind != "CHIL" { continue }
+            let .Some(person) = structures[link].target else { continue }
+            let .Some(date) = births.lookup(person) else { continue }
+            if latest.lookup(date.calendar) is .Some(previous) {
+                let .Some(prior) = births.lookup(previous) else { continue }
+                if born_before(date, prior) {
+                    notices.push(notice(nodes[link].line, .BirthOrder))
+                    continue
+                }
+                if !born_before(prior, date) && (date.month == 0 || (prior.month != 0 && date.day == 0)) { continue }
+            }
+            latest.insert(date.calendar.clone(), person)
+        }
+    }
+}

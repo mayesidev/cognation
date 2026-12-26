@@ -1,0 +1,44 @@
+namespace cognation
+
+priv fn valid_language(value: str) -> bool {
+    let tag = std.text.ascii_lower_str(value)
+    if registered("grandfathered", tag) { return true }
+    let parts = tag.split("-")
+    for part in parts {
+        if part.is_empty() || part.len() > 8 { return false }
+        for i in 0..part.len() {
+            if !std.text.is_ascii_alnum(part.byte(i)) { return false }
+        }
+    }
+    if parts[0] == "x" { return parts.len() > 1 }
+    let language = parts[0]
+    if !registered("language:${language[0..1]}", language) { return false }
+
+    let i: u64 = 1
+    if i < parts.len() && registered("extlang:$language", parts[i]) { i += 1 }
+    if i < parts.len() && registered("script", parts[i]) { i += 1 }
+    if i < parts.len() && registered("region", parts[i]) { i += 1 }
+
+    let variants: Vec<str> = []
+    while i < parts.len() && parts[i].len() > 1 {
+        let part = parts[i]
+        if !registered("variant", part) { return false }
+        variants.push(part.clone())
+        i += 1
+    }
+    variants.sort()
+    for j in 1..variants.len() {
+        if variants[j] == variants[j - 1] { return false }
+    }
+
+    let singletons: Vec<str> = []
+    while i < parts.len() {
+        if parts[i] == "x" { return i + 1 < parts.len() }
+        if !registered("singleton", parts[i]) || singletons.contains(parts[i]) { return false }
+        singletons.push(parts[i].clone())
+        i += 1
+        if i == parts.len() || parts[i].len() == 1 { return false }
+        while i < parts.len() && parts[i].len() > 1 { i += 1 }
+    }
+    true
+}
