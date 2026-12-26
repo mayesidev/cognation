@@ -52,6 +52,15 @@ priv fn check_text_payload(node: Structure, kind: str) fails { Problem } {
     }
 }
 
+priv fn valid_text_list(value: str) -> bool {
+    let start: u64 = 0
+    let end = value.len()
+    while start < end && value.byte(start) == ' ' { start += 1 }
+    while end > start && value.byte(end - 1) == ' ' { end -= 1 }
+    if start == end { return value.is_empty() }
+    (start == 0 || value.byte(start) == ',') && (end == value.len() || value.byte(end - 1) == ',')
+}
+
 priv fn valid_payload(expected: str, kind: str, value: str) -> bool {
     match expected {
         "None" => value.is_empty(),
@@ -82,7 +91,8 @@ priv fn valid_payload(expected: str, kind: str, value: str) -> bool {
         "Time" => valid_time(value),
         "Latitude" => coordinate(value, true),
         "Longitude" => coordinate(value, false),
-        "Text" | "List#Text" => true,
+        "Text" => kind != "ADDR" || !value.is_empty(),
+        "List#Text" => valid_text_list(value),
         _ => !value.is_empty() && !value.contains("\n")
     }
 }

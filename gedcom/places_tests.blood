@@ -1,0 +1,14 @@
+namespace cognation
+
+test "section 3.3.4 place formats match jurisdiction counts and local formats take precedence" {
+    let report = Report {}
+    let header = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 PLAC\n2 FORM City, County, State, Country\n"
+    let place = "0 INDI\n1 BIRT\n2 PLAC Paris, France\n"
+    expect_valid_records(mut report, "local override", "$header${place}3 FORM City, Country\n")?
+    expect_valid_records(mut report, "missing county", "${header}0 INDI\n1 BIRT\n2 PLAC Baltimore, , Maryland, USA\n")?
+    expect_record_error(mut report, "local format", "${place}3 FORM City\n", 3,
+        .PlaceFormat { form_line: 4, expected: 1, actual: 2 })?
+    expect_record_error(mut report, "default format", "$header$place", 8,
+        .PlaceFormat { form_line: 5, expected: 4, actual: 2 })?
+    finish_gedcom_report(report, "§3.3.4 PLAC.FORM")
+}

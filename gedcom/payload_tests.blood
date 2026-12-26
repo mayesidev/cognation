@@ -36,3 +36,25 @@ test "section 3.3.4 rejects unsupported and malformed GEDC versions" {
     }
     finish_gedcom_report(report, "§3.3.4 version")
 }
+
+test "section 2.7 spaces belong to list delimiters and empty text items are permitted" {
+    let report = Report {}
+    let prefix = "0 INDI\n1 BIRT\n2 PLAC"
+    for value in [" Paris, France", "Paris, France ", "   "] {
+        expect_record_error(mut report, "List#Text", "$prefix $value\n", 3,
+            .InvalidPayload { structure: "PLAC", tag: "PLAC" })?
+    }
+    for value in [", , one, more,", "Paris  ,   France", " ,Paris, "] {
+        expect_valid_records(mut report, "List#Text", "$prefix $value\n")?
+    }
+    finish_gedcom_report(report, "§2.7 list delimiters")
+}
+
+test "section 3.2.3 structured address fields cannot replace the formatted address" {
+    let report = Report {}
+    let prefix = "0 REPO\n1 NAME Archive\n1 ADDR"
+    expect_record_error(mut report, "ADDR", "$prefix\n2 CITY Paris\n", 3,
+        .InvalidPayload { structure: "ADDR", tag: "ADDR" })?
+    expect_valid_records(mut report, "ADDR", "$prefix 1 Rue Royale\n2 CONT Paris\n2 CITY Paris\n")?
+    finish_gedcom_report(report, "§3.2.3 address")
+}
