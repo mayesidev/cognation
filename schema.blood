@@ -4,7 +4,7 @@ namespace cognation
 // https://github.com/FamilySearch/GEDCOM/releases/tag/v7.0.18
 // Structure URIs are shortened to their v7 suffix. Identical sets of child
 // tags are grouped by cardinality. Required tags also appear in one or many.
-// See NOTICE and LICENSES/Apache-2.0.txt.
+// See NOTICE for the FamilySearch attribution and license.
 
 priv struct Children {
     one: str = "",
