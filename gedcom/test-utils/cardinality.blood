@@ -33,20 +33,36 @@ priv fn check_cardinality(mut report: Report, spec: Examples, row: Vec<str>)
     let single = outcome(.Document, "$prefix${child}0 TRLR\n")?
     let absent = outcome(.Document, "${prefix}0 TRLR\n")?
     let repeated = outcome(.Document, "$prefix$child${second}0 TRLR\n")?
-    if single.message == "$tag is not allowed under $parent" {
+    if single is .Some(error) && error.kind is .ForbiddenChild { parent: owner, child: forbidden } &&
+        owner == parent && forbidden == tag {
         compare_rule(mut report, rule, row[2], "child forbidden")
         return
     }
-    let context = if single.line != 0 { single.message }
-        else if absent.line != 0 && !absent.message.ends_with(" requires $tag") { absent.message }
-        else if repeated.line != 0 && !repeated.message.starts_with("duplicate $tag under ") { repeated.message }
-        else { "" }
-    if !context.is_empty() {
-        report.context_errors.push_entry(context.clone(), rule.clone())
+    let blocked = cardinality_blocker(single, absent, repeated, parent, tag)
+    if blocked is .Some(reason) {
+        report.context_errors.push_entry(reason.clone(), rule.clone())
         compare_rule(mut report, rule, row[2], isolated_cardinality(parent, tag))
         return
     }
-    let minimum = if absent.line == 0 { "0" } else { "1" }
-    let maximum = if repeated.line == 0 { "M" } else { "1" }
+    let minimum = if absent is .None { "0" } else { "1" }
+    let maximum = if repeated is .None { "M" } else { "1" }
     compare_rule(mut report, rule, row[2], "{$minimum:$maximum}")
+}
+
+priv fn cardinality_blocker(single: Option<Problem>, absent: Option<Problem>, repeated: Option<Problem>,
+    parent: str, tag: str) -> Option<str> {
+    if single is .Some(error) { return .Some(error.message.clone()) }
+    if absent is .Some(error) {
+        match error.kind {
+            .MissingChild { parent: owner, child, .. } if owner == parent && child == tag => (),
+            _ => return .Some(error.message.clone())
+        }
+    }
+    if repeated is .Some(error) {
+        match error.kind {
+            .DuplicateChild { parent: owner, child } if owner == parent && child == tag => (),
+            _ => return .Some(error.message.clone())
+        }
+    }
+    .None
 }

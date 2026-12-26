@@ -37,11 +37,15 @@ test "7.0.18 enumeration membership and enforcement" {
             let allowed = values.contains(value)
             spec.values.insert(kind.clone(), value.clone())
             let text = example_prefix(spec, path, "")?
-            let error = outcome(.Records, text)?
-            let accepted = error.line == 0
-            if !accepted && !error.message.ends_with(" for $tag") {
-                report.context_errors.push_entry(error.message.clone(), "$kind $value")
-                accepted = valid_payload(payload_type(kind), kind, value)
+            let accepted = match outcome(.Records, text)? {
+                .None => true,
+                .Some(error) => match error.kind {
+                    .InvalidPayload { structure, tag: actual_tag } if structure == kind && actual_tag == tag => false,
+                    _ => {
+                        report.context_errors.push_entry(error.message.clone(), "$kind $value")
+                        valid_payload(payload_type(kind), kind, value)
+                    }
+                }
             }
             let want = if allowed { "allow" } else { "reject" }
             let got = if accepted { "allow" } else { "reject" }

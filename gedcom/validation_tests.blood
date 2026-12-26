@@ -13,8 +13,10 @@ test "section 1.4 header and trailer ordering" {
 test "sections 1.3 and 1.4 forbid header and trailer identifiers and values" {
     let report = Report {}
     for tag in ["HEAD", "TRLR"] {
-        expect_records(mut report, "$tag identifier", "0 @A@ $tag\n", 1, "identifier")?
-        expect_records(mut report, "$tag value", "0 $tag x\n", 1, "value")?
+        expect_record_error(mut report, "$tag identifier", "0 @A@ $tag\n", 1,
+            .UnexpectedIdentifier { tag: tag.clone() })?
+        expect_record_error(mut report, "$tag value", "0 $tag x\n", 1,
+            .InvalidPayload { structure: tag.clone(), tag: tag.clone() })?
     }
     finish_gedcom_report(report, "§§1.3–1.4 pseudo-structures")
 }
@@ -33,30 +35,41 @@ test "section 3.3.4 rejects unsupported and malformed GEDC versions" {
 
 test "valid records with extensions, forward references and void pointers" {
     let report = Report {}
-    expect_records(mut report, "§1.3 pointers", "0 INDI\n1 NAME René /Cook/\n1 SOUR @S@\n1 FAMC @VOID@\n0 @S@ SOUR\n1 TITL Book\n", 0, "")?
-    expect_records(mut report, "§1.5 extensions", "0 @_1@ _LOC\n1 NAME Village\n2 DATE 1910\n0 INDI\n1 _LOC @_1@\n", 0, "")?
-    expect_records(mut report, "§2.4 date phrase", "0 INDI\n1 BIRT\n2 DATE\n3 PHRASE Spring\n", 0, "")?
+    expect_valid_records(mut report, "§1.3 pointers", "0 INDI\n1 NAME René /Cook/\n1 SOUR @S@\n1 FAMC @VOID@\n0 @S@ SOUR\n1 TITL Book\n")?
+    expect_valid_records(mut report, "§1.5 extensions", "0 @_1@ _LOC\n1 NAME Village\n2 DATE 1910\n0 INDI\n1 _LOC @_1@\n")?
+    expect_valid_records(mut report, "§2.4 date phrase", "0 INDI\n1 BIRT\n2 DATE\n3 PHRASE Spring\n")?
     finish_gedcom_report(report, "valid documents")
 }
 
 test "sections 1.3 and 3.1 invalid identifiers and pointer types" {
     let report = Report {}
-    expect_records(mut report, "unique identifier", "0 @A@ INDI\n1 NAME A\n0 @A@ SOUR\n1 TITL Book\n", 3, "line 1")?
-    expect_records(mut report, "unresolved pointer", "0 INDI\n1 SOUR @S@\n", 2, "unresolved")?
-    expect_records(mut report, "wrong target type", "0 @I@ INDI\n1 FAMC @I@\n", 2, "expected FAM")?
-    expect_records(mut report, "escaped pointer", "0 INDI\n1 SOUR @@S@\n", 2, "pointer")?
-    expect_records(mut report, "pointer in text", "0 INDI\n1 NOTE @VOID@\n", 2, "pointer")?
+    expect_record_error(mut report, "unique identifier", "0 @A@ INDI\n1 NAME A\n0 @A@ SOUR\n1 TITL Book\n", 3,
+        .DuplicateIdentifier { id: "@A@", first_line: 1 })?
+    expect_record_error(mut report, "unresolved pointer", "0 INDI\n1 SOUR @S@\n", 2,
+        .UnresolvedPointer { id: "@S@" })?
+    expect_record_error(mut report, "wrong target type", "0 @I@ INDI\n1 FAMC @I@\n", 2,
+        .WrongTarget { tag: "FAMC", target: "INDI", expected: "FAM" })?
+    expect_record_error(mut report, "escaped pointer", "0 INDI\n1 SOUR @@S@\n", 2,
+        .RequiredPointer { tag: "SOUR", expected: "SOUR" })?
+    expect_record_error(mut report, "pointer in text", "0 INDI\n1 NOTE @VOID@\n", 2,
+        .UnexpectedPointer { tag: "NOTE" })?
     finish_gedcom_report(report, "§§1.3, 3.1 references")
 }
 
 test "sections 1.2 and 3.2 reject invalid content and placement" {
     let report = Report {}
-    expect_records(mut report, "record type", "0 PERSON\n1 NAME Ann\n", 1, "unknown record")?
-    expect_records(mut report, "empty structure", "0 INDI\n", 1, "value or a child")?
-    expect_records(mut report, "empty structure", "0 INDI\n1 BIRT\n", 2, "value or a child")?
-    expect_records(mut report, "record payload", "0 INDI Ann\n1 NAME Ann\n", 1, "cannot have a value")?
-    expect_records(mut report, "misplaced child", "0 INDI\n1 NAME Ann\n2 SEX F\n", 3, "not allowed")?
-    expect_records(mut report, "event payload", "0 INDI\n1 BIRT N\n", 2, "only Y")?
+    expect_record_error(mut report, "record type", "0 PERSON\n1 NAME Ann\n", 1,
+        .UnknownRecord { tag: "PERSON" })?
+    expect_record_error(mut report, "empty structure", "0 INDI\n", 1,
+        .EmptyStructure { tag: "INDI" })?
+    expect_record_error(mut report, "empty structure", "0 INDI\n1 BIRT\n", 2,
+        .EmptyStructure { tag: "BIRT" })?
+    expect_record_error(mut report, "record payload", "0 INDI Ann\n1 NAME Ann\n", 1,
+        .InvalidPayload { structure: "record-INDI", tag: "INDI" })?
+    expect_record_error(mut report, "misplaced child", "0 INDI\n1 NAME Ann\n2 SEX F\n", 3,
+        .ForbiddenChild { parent: "INDI-NAME", child: "SEX" })?
+    expect_record_error(mut report, "event payload", "0 INDI\n1 BIRT N\n", 2,
+        .InvalidPayload { structure: "BIRT", tag: "BIRT" })?
     finish_gedcom_report(report, "§§1.2, 3.2 content and placement")
 }
 
@@ -64,8 +77,8 @@ test "section 3.2.2 reciprocal links work in either record order" {
     let family = "0 @F@ FAM\n1 WIFE @A@\n1 HUSB @VOID@\n1 CHIL @B@\n"
     let people = "0 @A@ INDI\n1 FAMS @F@\n0 @B@ INDI\n1 FAMC @F@\n"
     let report = Report {}
-    expect_records(mut report, "reciprocal links", "$family$people", 0, "")?
-    expect_records(mut report, "reciprocal links", "$people$family", 0, "")?
+    expect_valid_records(mut report, "reciprocal links", "$family$people")?
+    expect_valid_records(mut report, "reciprocal links", "$people$family")?
     finish_gedcom_report(report, "§3.2.2 families")
 }
 
@@ -73,9 +86,12 @@ test "section 3.2.2 missing or misplaced reciprocal links" {
     let family = "0 @F@ FAM\n1 WIFE @A@\n1 HUSB @VOID@\n1 CHIL @B@\n"
     let partner = "0 @A@ INDI\n1 FAMS @F@\n"
     let report = Report {}
-    expect_records(mut report, "CHIL needs FAMC", "$family${partner}0 @B@ INDI\n1 FAMS @F@\n", 4, "FAMC")?
-    expect_records(mut report, "CHIL needs FAMC", "$family${partner}0 @B@ INDI\n1 BIRT\n2 FAMC @F@\n", 4, "FAMC")?
-    expect_records(mut report, "WIFE needs FAMS", "${family}0 @B@ INDI\n1 FAMC @F@\n0 @A@ INDI\n1 NAME A\n", 2, "FAMS")?
+    expect_record_error(mut report, "CHIL needs FAMC", "$family${partner}0 @B@ INDI\n1 FAMS @F@\n", 4,
+        .MissingFamilyLink { person: "@B@", required: "FAMC", family_line: 1 })?
+    expect_record_error(mut report, "CHIL needs FAMC", "$family${partner}0 @B@ INDI\n1 BIRT\n2 FAMC @F@\n", 4,
+        .MissingFamilyLink { person: "@B@", required: "FAMC", family_line: 1 })?
+    expect_record_error(mut report, "WIFE needs FAMS", "${family}0 @B@ INDI\n1 FAMC @F@\n0 @A@ INDI\n1 NAME A\n", 2,
+        .MissingFamilyLink { person: "@A@", required: "FAMS", family_line: 1 })?
     finish_gedcom_report(report, "§3.2.2 invalid links")
 }
 
@@ -84,7 +100,7 @@ test "section 3.3.4 permits either or both language and media type for translati
     for prefix in ["0 INDI\n1 NOTE Text\n2 TRAN Texte\n", "0 SNOTE Text\n1 TRAN Texte\n"] {
         let level: u64 = if prefix.starts_with("0 INDI") { 3 } else { 2 }
         for fields in ["$level LANG fr\n", "$level MIME text/plain\n", "$level LANG fr\n$level MIME text/plain\n"] {
-            expect_records(mut report, "NOTE-TRAN", "$prefix$fields", 0, "")?
+            expect_valid_records(mut report, "NOTE-TRAN", "$prefix$fields")?
         }
     }
     finish_gedcom_report(report, "§3.3.4 translations")
@@ -92,7 +108,9 @@ test "section 3.3.4 permits either or both language and media type for translati
 
 test "section 3.3.4 rejects translations lacking both language and media type" {
     let report = Report {}
-    expect_records(mut report, "NOTE-TRAN", "0 INDI\n1 NOTE Text\n2 TRAN Texte\n", 3, "LANG or MIME")?
-    expect_records(mut report, "NOTE-TRAN", "0 SNOTE Text\n1 TRAN Texte\n", 2, "LANG or MIME")?
+    expect_record_error(mut report, "NOTE-TRAN", "0 INDI\n1 NOTE Text\n2 TRAN Texte\n", 3,
+        .MissingTranslationMetadata)?
+    expect_record_error(mut report, "NOTE-TRAN", "0 SNOTE Text\n1 TRAN Texte\n", 2,
+        .MissingTranslationMetadata)?
     finish_gedcom_report(report, "§3.3.4 missing translation metadata")
 }
