@@ -13,13 +13,32 @@ For an offline checkout, copy the five cached TSV files into this directory
 without changing line endings or empty columns. See [NOTICE](../../NOTICE)
 and the [Apache 2.0 license](../../LICENSES/Apache-2.0.txt).
 
-Run `blood test -k 7.0.18` from the repository root. The schema tests compare
-the production lookups with the TSVs. The conformance tests build complete
-GEDCOM documents from the declarations and pass them to `validate`. Each
-parent and child pair is exercised with zero, one and two occurrences.
-For example, a declared `{1:M}` requires rejection of zero and acceptance
-of both one and two. Each enumeration is tested in its declared context.
+## Reading the test results
 
-These cases use one reachable path per parent type. Rules expressed only
-in prose, such as the requirement for a language or media type on a note
-translation, need separate examples in the ordinary test suite.
+Blood counts the four suites below as four named tests. On failure each
+suite also reports how many distinct specification rules it evaluated,
+passed and failed.
+
+| Suite | Unit counted in the report |
+| --- | --- |
+| Payload types | One structure type |
+| Structure mappings | One root tag or parent and tag pair |
+| Cardinality | One parent and child pair, covering zero, one and two occurrences |
+| Enumerations | One structure’s set of permitted values, including rejection of unknown standard tokens |
+
+The parser folds `CONT` lines into their preceding value, so parser tests
+own continuation behavior. The full `blood test` run also covers prose
+requirements, payload syntax, references, CLI output and the report itself.
+
+The cardinality suite builds complete documents from the TSVs using one
+reachable path per parent type. It always runs all three cases. For example,
+`{1:M}` requires rejection of zero and acceptance of both one and two.
+The enumeration suite exercises records directly so header errors cannot
+prevent it from checking a value.
+
+Each suite collects discrepancies before failing. When an unrelated error
+prevents the validator from reaching a rule, the suite reports the shared
+error and retries the rule in isolation using the production checks. The
+shared error still fails the suite even if every isolated rule passes.
+An end-to-end CLI test may also expose the same defect. Counts are per suite.
+One software defect can violate several rules.

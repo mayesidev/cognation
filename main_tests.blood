@@ -3,7 +3,8 @@ namespace cognation
 test "validate exits successfully and names the checked file" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
         std.sys.write_text("good.ged", "\u{FEFF}0 HEAD\r1 SOUR Test\r2 VERS 1.2\r1 GEDC\r2 VERS 7.0.18\r0 TRLR\r")?
-        assert run(["validate", "good.ged"])? == 0
+        let status = run(["validate", "good.ged"])?
+        std.r#test.assert_eq(std.sys.Stdio.Capture.stderr_text()?, status, 0)
         assert std.sys.Stdio.Capture.stdout_text()?.contains("good.ged: GEDCOM 7.0 structural checks passed")
         assert std.sys.Stdio.Capture.stderr_text()?.is_empty()
     }
