@@ -15,7 +15,3 @@ test "empty downloads leave the last successful index intact" {
         assert std.sys.Fs.read_text(path)? == "previous"
     }
 }
-
-test "deliberate failure to verify the required registry check" {
-    assert 1u64 == 2u64
-}
