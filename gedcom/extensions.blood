@@ -49,13 +49,13 @@ priv fn index_enum_term(mut standard: std.SecureMap<str, str>, tag: str, term: s
     for kind in ["FAMC-ADOP", "DATA-EVEN", "SOUR-EVEN", "MEDI", "NO", "PEDI", "QUAY",
         "RESN", "ROLE", "SEX", "ord-STAT", "FAMC-STAT", "NAME-TYPE"] {
         if !contains_token(choices(kind), value) { continue }
-        let uri = match kind {
-            "FAMC-ADOP" if value != "BOTH" => "enum-ADOP-$value",
+        let matches = match kind {
+            "FAMC-ADOP" if value != "BOTH" => term == "enum-ADOP-$value",
             "NO" | "DATA-EVEN" | "SOUR-EVEN" if !contains_token("CENS NCHI RESI FACT EVEN", value) =>
-                if value == "RELI" || value == "TITL" { "INDI-$value" } else { value.clone() },
-            _ => "enum-$value"
+                if value == "RELI" || value == "TITL" { term == "INDI-$value" } else { term == value },
+            _ => term == "enum-$value"
         }
-        if term != uri { continue }
+        if !matches { continue }
         define_term(mut standard, "enum:$kind:$tag", value, node, tag)?
         standard.insert("enum:$tag", "known")
     }
@@ -78,4 +78,47 @@ priv fn extension_kind(node: Structure, stack: Vec<Frame>, standard: std.SecureM
         fail problem(node.line, .InvalidRelocation { tag: node.tag.clone(), structure: move kind })
     }
     move kind
+}
+
+priv fn review_extensions(mut notices: Vec<Notice>, nodes: Vec<Structure>, structures: Vec<Resolved>,
+    standard: std.SecureMap<str, str>) needs { std.sys.Random } fails { std.sys.IoError } {
+    let defined = std.SecureMap.new<str, bool>()?
+    let uris = std.SecureMap.new<str, bool>()?
+    let schema: u64 = 0
+    for i in 0..structures.len() {
+        if structures[i].kind == "SCHMA" && nodes[i].level == 1 { schema = nodes[i].line }
+        if nodes[i].tag != "TAG" || nodes[i].level != 2 || nodes[structures[i].parent].line != schema { continue }
+        let parts = nodes[i].value.split(" ")
+        defined.insert(parts[0].clone(), true)
+        if uris.contains(parts[1]) { notices.push(notice(nodes[i].line, .ReusedUri)) }
+        uris.insert(parts[1].clone(), true)
+    }
+    let seen = std.SecureMap.new<str, bool>()?
+    for i in 0..structures.len() {
+        let kind = structures[i].kind
+        let node = nodes[i]
+        let tags: Vec<str> = []
+        if node.tag.starts_with("_") { tags.push(node.tag.clone()) }
+        let datatype = payload_type(kind)
+        if datatype.starts_with("Date") || datatype == "Enum" || datatype == "List#Enum" {
+            for token in node.value.replace(",", " ").split(" ") {
+                if is_extension(token) { tags.push(token.clone()) }
+            }
+        }
+        for tag in tags {
+            if node.line < schema {
+                notices.push(notice(node.line, .LateSchema))
+                schema = 0
+            }
+            if seen.contains(tag) { continue }
+            seen.insert(tag.clone(), true)
+            if !defined.contains(tag) { notices.push(notice(node.line, .UndocumentedTag)) }
+            if node.tag == tag && !kind.is_empty() { continue }
+            if standard.contains("enum:$kind:$tag") || standard.contains("month:$tag") { continue }
+            if standard.get_view("cal:$tag") is .Some(cal) && contains_token("GREGORIAN JULIAN HEBREW FRENCH_R", cal) {
+                continue
+            }
+            notices.push(notice(node.line, .ExtensionMeaning))
+        }
+    }
 }
