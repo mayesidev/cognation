@@ -24,12 +24,9 @@ priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Ran
         }
     }
     let directory = std.path.parent(path) ?? ""
-    let notices: Vec<Notice> = try {
+    let result = try {
         provide { LocalImages(move directory) } {
-            if details { inspect(text)? } else {
-                validate(text)?
-                []
-            }
+            if details { inspect(text)? } else { validate(text)? }
         }
     } catch {
         Problem { line, message, .. } => {
@@ -41,11 +38,11 @@ priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Ran
     if details && !std.text.ascii_lower_str(path).ends_with(".ged") {
         std.sys.Stdio.eprintln("$path: warning: use the .ged filename extension")
     }
-    for item in notices {
+    for item in result.notices {
         let label = if item.unverified { "unverified" } else { "warning" }
         std.sys.Stdio.eprintln("$path:${item.line}: $label: ${item.message}")
     }
-    std.sys.Stdio.write_out("$path: GEDCOM 7.0 structural checks passed\n")?
+    std.sys.Stdio.write_out("$path: GEDCOM ${result.version} structural checks passed\n")?
     0
 }
 

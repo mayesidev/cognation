@@ -1,12 +1,5 @@
 namespace cognation
 
-priv fn version_seven(s: str) -> bool {
-    if s == "7.0" { return true }
-    if !s.starts_with("7.0.") { return false }
-    let patch = s[4..s.len()]
-    digits(patch) && (patch.len() == 1 || !patch.starts_with("0"))
-}
-
 priv fn valid_enum(kind: str, value: str) -> bool {
     is_extension(value) || contains_token(choices(kind), value)
 }
@@ -43,9 +36,6 @@ priv fn check_text_payload(node: Structure, kind: str, extensions: std.SecureMap
         fail problem(node.line, .RequiredPointer {
             tag: node.tag.clone(), expected: datatype[1..datatype.len()].clone()
         })
-    }
-    if kind == "GEDC-VERS" && !version_seven(node.value) {
-        fail problem(node.line, .UnsupportedVersion)
     }
     let valid = match datatype {
         "Date" | "Date#period" => valid_date(node.value, datatype == "Date#period", extensions),

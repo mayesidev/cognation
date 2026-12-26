@@ -1,0 +1,32 @@
+namespace cognation
+
+test "section 3.3.4 distinguishes malformed GEDC versions from unsupported major versions" {
+    let report = Report {}
+    for version in ["7", "7.", ".0", "07.0", "7.00", "7.0.", "7.0.01", "7.0.beta", "7.0.0.1", "7.0 ",
+        "7.-1", "7.1-beta", "7.x.1", "7..1", "7.1.0+build"] {
+        let text = versioned_document(version, "")
+        compare_problem(mut report, "syntax $version", text, outcome(.Document, text)?, 3, .MalformedVersion)
+    }
+    for version in ["5.5.1", "6.0", "8.0", "70.0.1"] {
+        let text = versioned_document(version, "")
+        compare_problem(mut report, "major $version", text, outcome(.Document, text)?, 3, .UnsupportedVersion)
+    }
+    finish_gedcom_report(report, "§3.3.4 GEDC.VERS")
+}
+
+test "the GEDCOM version guide preserves earlier minor versions and ignores patch differences" {
+    let report = Report {}
+    let parts = GEDCOM_RELEASE.split(".")
+    assert parts.len() == 3 && parts[0] == "7"
+    let minor = std.num.parse_u64(parts[1])?
+    expect_notices(mut report, "reviewed release", versioned_document(GEDCOM_RELEASE, ""), [])?
+    for m in 0..=minor {
+        for version in ["7.$m", "7.$m.0", "7.$m.18446744073709551616"] {
+            expect_notices(mut report, version, versioned_document(version, ""), [])?
+        }
+    }
+    for version in ["7.${minor + 1}", "7.${minor + 1}.0", "7.18446744073709551616.1"] {
+        expect_notices(mut report, version, versioned_document(version, ""), [(3, .NewerVersion, true)])?
+    }
+    finish_gedcom_report(report, "A Guide to Version Numbers")
+}

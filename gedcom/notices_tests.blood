@@ -2,7 +2,7 @@ namespace cognation
 
 priv fn expect_notices(mut report: Report, rule: str, text: str, expected: Vec<(u64, NoticeKind, bool)>)
     fails { std.sys.IoError } {
-    let results = provide { std.sys.Random.Fixed, NoImages } {
+    let assessment = provide { std.sys.Random.Fixed, NoImages } {
         inspect(text) catch {
             Problem { line, message, .. } => {
                 compare_rule(mut report, rule, "valid", "line $line: $message")
@@ -11,6 +11,7 @@ priv fn expect_notices(mut report: Report, rule: str, text: str, expected: Vec<(
             _ => ?
         }
     }
+    let results = assessment.notices
     compare_rule(mut report, rule, "${expected.len()} notices", "${results.len()} notices")
     for i in 0..expected.len() {
         let (line, kind, unverified) = expected[i]

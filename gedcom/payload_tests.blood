@@ -28,15 +28,6 @@ test "invalid integers, lists, surname delimiters and coordinates" {
     finish_gedcom_report(report, "§§2.2–3, 2.7–8, 2.15–16 invalid payloads")
 }
 
-test "section 3.3.4 rejects unsupported and malformed GEDC versions" {
-    let report = Report {}
-    for version in ["5.5.1", "7", "7.0.", "7.0.01", "7.0.beta", "7.0.0.1", "7.0 "] {
-        let text = "0 HEAD\n1 GEDC\n2 VERS $version\n0 TRLR\n"
-        compare_problem(mut report, "GEDC.VERS", text, outcome(.Document, text)?, 3, .UnsupportedVersion)
-    }
-    finish_gedcom_report(report, "§3.3.4 version")
-}
-
 test "section 2.7 spaces belong to list delimiters and empty text items are permitted" {
     let report = Report {}
     let prefix = "0 INDI\n1 BIRT\n2 PLAC"
