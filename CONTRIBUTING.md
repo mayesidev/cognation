@@ -7,15 +7,15 @@ observe the actual result. Before submitting a test, ask whether it would
 still catch the defect if Cognation omitted a rule or interpreted it
 incorrectly.
 
+Use the [GEDCOM release pinned by the tests](fixtures_tests.blood).
 Identify the rule in the test name, a comment or the failure report so
 another contributor can verify the expectation.
 
-- For rules published as machine-readable declarations, use the declarations
-  from the GEDCOM release pinned by the project. Choosing cases solely from
-  Cognation’s own tables would hide missing entries.
-- For rules expressed in prose, cite the relevant section of the
-  [specification](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html).
-  Use small examples that differ only in the condition under test.
+- When a machine-readable declaration exists, derive cases directly from
+  it. Choosing cases solely from Cognation’s own tables would hide missing
+  entries.
+- For rules expressed in prose, cite the relevant section. Use small
+  examples that differ only in the condition under test.
 
 For example, if a declaration requires one or more child structures,
 an otherwise valid record must fail with none and pass with one or two.
@@ -36,8 +36,8 @@ the child as optional.
 
 ## Run the checks
 
-Use the [Blood](https://blood-lang.org/) toolchain specified in
-[package.blood](package.blood). Run both checks from the repository root.
+Follow the [setup instructions](README.md#getting-started), then run the
+following commands.
 
 ```sh
 blood check
@@ -56,6 +56,9 @@ the affected rules untested.
 ## Keep documentation useful
 
 Explain what readers can accomplish, how to interpret the result and what
-to do next. Link to the source of a version or setting when readers need
-it. Leave exact messages, test counts and implementation details in the
-code and tests that define them.
+to do next.
+
+Document each topic in one place and link to it from other guides. When
+code or configuration already defines a value, link to its source. Leave
+exact messages, test counts and implementation details in the code and
+tests that define them.
