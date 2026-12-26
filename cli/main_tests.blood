@@ -10,11 +10,14 @@ test "validate exits successfully and names the checked file" {
     }
 }
 
-test "validate reports a data error with path and physical line" {
+test "validate locates a mistyped pointer and names the actual and expected record types" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
-        std.sys.write_text("bad.ged", document("0 INDI\n1 NAME Alex\n\n"))?
+        let records = "0 @S@ SOUR\n1 TITL Census\n2 CONT Returns\n0 FAM\n1 HUSB @S@\n"
+        std.sys.write_text("bad.ged", document(records))?
         assert run(["validate", "bad.ged"])? == 1
-        assert std.sys.Stdio.Capture.stderr_text()?.contains("bad.ged:6:")
+        let error = std.sys.Stdio.Capture.stderr_text()?
+        assert error.contains("bad.ged:8:")
+        assert error.contains("HUSB") && error.contains("SOUR") && error.contains("INDI")
         assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
     }
 }
