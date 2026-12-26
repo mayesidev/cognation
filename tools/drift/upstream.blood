@@ -1,0 +1,91 @@
+namespace drift
+
+priv const API: str = "https://api.github.com/repos/FamilySearch/GEDCOM/releases"
+priv const REPO: str = "https://github.com/FamilySearch/GEDCOM"
+priv const SPEC: str = "https://gedcom.io/specifications/FamilySearchGEDCOMv7.html"
+priv const NOTES: str = "release-notes.txt"
+priv const HTML: str = "FamilySearchGEDCOMv7.html"
+
+priv struct Unavailable { url: str }
+
+priv service Upstream {
+    fn fetch(url: str) -> str fails { Unavailable }
+}
+
+priv layer Curl: Upstream needs { std.sys.Process } {
+    fn fetch(url: str) -> str fails { Unavailable } {
+        let cmd = std.sys.command("curl")
+        cmd.args = ["-q", "--fail", "--silent", "--show-error", "--location", "--retry", "2",
+            "--proto", "=https", "--max-time", "30", "--max-filesize", "8388608", url.clone()]
+        let output = std.sys.Process.run(cmd) catch {
+            std.sys.IoError { .. } | std.sys.Nonzero { .. } => fail Unavailable { url: url.clone() }
+        }
+        move output.stdout
+    }
+}
+
+@derive(std.Json)
+priv struct Asset {
+    name: str,
+    size: u64,
+}
+
+@derive(std.Json)
+priv struct Release {
+    tag_name: str,
+    prerelease: bool,
+    draft: bool,
+    body: Option<str>,
+    assets: Vec<Asset>,
+}
+
+priv struct Snapshot {
+    tag: str,
+    files: Map<str, str> = Map.new(),
+}
+
+priv fn stable(tag: str) -> bool {
+    if !tag.starts_with("v") { return false }
+    let parts = tag[1..tag.len()].clone().split(".")
+    if parts.len() != 3 { return false }
+    for part in parts {
+        if part.is_empty() { return false }
+        for i in 0..part.len() {
+            if part.byte(i) < '0' || part.byte(i) > '9' { return false }
+        }
+    }
+    true
+}
+
+priv fn safe_name(name: str) -> bool {
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if !std.text.is_ascii_alnum(c) && c != '.' && c != '-' && c != '_' { return false }
+    }
+    !name.is_empty() && std.text.is_ascii_alnum(name.byte(0))
+}
+
+priv fn download(endpoint: str) -> Snapshot needs { Upstream } fails { Unavailable } {
+    let url = "$API/$endpoint"
+    let json = Upstream.fetch(url)?
+    let data = std.json.decode<Release>(json) catch {
+        std.json.Bad { .. } => fail Unavailable { url: url.clone() }
+    }
+    let tag = data.tag_name
+    if data.draft || data.prerelease || !stable(tag) || (endpoint != "latest" && endpoint != "tags/$tag") {
+        fail Unavailable { url: url.clone() }
+    }
+    let snapshot = Snapshot { tag: tag.clone() }
+    for asset in data.assets {
+        let name = asset.name
+        if !name.ends_with(".tsv") && !name.ends_with(".abnf") && !name.ends_with(".gedstruct") { continue }
+        if !safe_name(name) || snapshot.files.contains(name) { fail Unavailable { url: url.clone() } }
+        let link = "$REPO/releases/download/$tag/$name"
+        let body = Upstream.fetch(link)?
+        if body.is_empty() || body.len() != asset.size { fail Unavailable { url: move link } }
+        snapshot.files.insert(name.clone(), move body)
+    }
+    if snapshot.files.len() == 0 { fail Unavailable { url: move url } }
+    snapshot.files.insert(NOTES.clone(), data.body.unwrap_or(""))
+    move snapshot
+}
