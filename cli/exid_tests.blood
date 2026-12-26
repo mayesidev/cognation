@@ -13,7 +13,7 @@ priv fn validate_exid(path: str, branch: str) -> (u8, str)
 
 test "EXID.TYPE accepts a URI reference including an omitted value with a child" {
     let report = Report {}
-    for branch in ["2 TYPE\n3 _P yes", "2 TYPE #source"] {
+    for branch in ["2 TYPE\n3 _P yes", "2 TYPE #source", "2 TYPE #source\n3 _P yes"] {
         for path in ["tree.ged", "tree.gdz"] {
             let (status, errors) = validate_exid(path, branch)?
             let label = "$path ${std.json.encode(branch)}"
@@ -27,14 +27,15 @@ test "EXID.TYPE rejects empty structures and malformed URI references for distin
     let report = Report {}
     let cases: Vec<(str, str, ProblemKind)> = [
         ("empty structure", "2 TYPE", .EmptyStructure { tag: "TYPE" }),
-        ("malformed URI", "2 TYPE bad%zz", .InvalidPayload { structure: "EXID-TYPE", tag: "TYPE" })
+        ("malformed URI", "2 TYPE bad%zz", .InvalidPayload { structure: "EXID-TYPE", tag: "TYPE" }),
+        ("malformed URI", "2 TYPE bad%zz\n3 _P yes", .InvalidPayload { structure: "EXID-TYPE", tag: "TYPE" })
     ]
     for (rule, branch, problem) in cases {
         for path in ["tree.ged", "tree.gdz"] {
             let (status, errors) = validate_exid(path, branch)?
-            let label = "$path $branch"
-            let parts = errors.split(": ")
-            let cause = if parts.len() == 2 { parts[1].clone() } else { errors.clone() }
+            let label = "$path ${std.json.encode(branch)}"
+            let delimiter = errors.find(": ") ?? errors.len()
+            let cause = if delimiter < errors.len() { errors[delimiter + 2..errors.len()].clone() } else { errors.clone() }
             compare_rule(mut report, rule, "$label: 1 ${problem_message(problem)}", "$label: $status $cause")
         }
     }
