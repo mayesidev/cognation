@@ -1,6 +1,7 @@
 **Cognation** is a toolkit for validating and visualizing GEDCOM files. Written in Blood.
 
-The name comes from [cognation](https://www.wordnik.com/words/cognation), the kinship shared by people who descend from a common ancestor.
+The name comes from *cognation*, kinship through a common ancestor.
+See [*cognation* in the American Heritage Dictionary](https://www.ahdictionary.com/word/search.html?q=cognation).
 
 ## Getting started
 
