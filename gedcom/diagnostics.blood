@@ -1,0 +1,104 @@
+namespace cognation
+
+/// Physical line numbers start at 1. Use kind for programmatic decisions.
+pub struct Problem {
+    line: u64,
+    kind: ProblemKind,
+    message: str,
+}
+
+@derive(Eq)
+pub enum ProblemKind {
+    ForbiddenCharacter,
+    InvalidLevel,
+    LevelOverflow,
+    InvalidIdentifier,
+    MissingTag,
+    InvalidTag,
+    ReservedConc,
+    MissingValue { tag: str },
+    InvalidPointer { tag: str },
+    MissingTerminator,
+    SkippedParent,
+    InvalidContinuation,
+
+    MissingHeader,
+    RepeatedHeader,
+    MisplacedTrailer,
+    MissingTrailer,
+    UnexpectedIdentifier { tag: str },
+    UnknownRecord { tag: str },
+    ForbiddenChild { parent: str, child: str },
+    DuplicateChild { parent: str, child: str },
+    MissingChild { parent: str, tag: str, child: str },
+    MissingTranslationMetadata,
+    EmptyStructure { tag: str },
+    UnsupportedVersion,
+    InvalidPayload { structure: str, tag: str },
+
+    DuplicateIdentifier { id: str, first_line: u64 },
+    UnexpectedPointer { tag: str },
+    RequiredPointer { tag: str, expected: str },
+    UnresolvedPointer { id: str },
+    WrongTarget { tag: str, target: str, expected: str },
+    MissingFamilyLink { person: str, required: str, family_line: u64 },
+}
+
+priv fn problem(line: u64, move kind: ProblemKind) -> Problem {
+    let message = problem_message(kind)
+    Problem { line, kind: move kind, message: move message }
+}
+
+priv fn problem_message(kind: ProblemKind) -> str {
+    match kind {
+        .ForbiddenCharacter => "forbidden character in GEDCOM line",
+        .InvalidLevel => "expected a decimal level without leading zeros",
+        .LevelOverflow => "invalid level",
+        .InvalidIdentifier => "invalid cross-reference identifier (only records may have one)",
+        .MissingTag => "missing tag",
+        .InvalidTag => "invalid tag or extra delimiter",
+        .ReservedConc => "CONC is reserved in GEDCOM 7",
+        .MissingValue { tag } => "unexpected space after $tag without a value",
+        .InvalidPointer { tag } => "invalid pointer or unescaped leading @ in $tag",
+        .MissingTerminator => "missing line terminator",
+        .SkippedParent => "level skips a parent",
+        .InvalidContinuation => "CONT must immediately continue a non-pointer value",
+
+        .MissingHeader => "expected 0 HEAD at the start of the file",
+        .RepeatedHeader => "HEAD must appear only once at the start",
+        .MisplacedTrailer => "0 TRLR must be the last line",
+        .MissingTrailer => "missing 0 TRLR at end of file",
+        .UnexpectedIdentifier { tag } => "$tag cannot have an identifier",
+        .UnknownRecord { tag } => "unknown record type $tag",
+        .ForbiddenChild { parent, child } => "$child is not allowed under $parent",
+        .DuplicateChild { parent, child } => "duplicate $child under $parent",
+        .MissingChild { tag, child, .. } => "$tag requires $child",
+        .MissingTranslationMetadata => "note TRAN requires LANG or MIME",
+        .EmptyStructure { tag } => "$tag needs a value or a child structure",
+        .UnsupportedVersion => "expected GEDCOM version 7.0 or 7.0.x",
+        .InvalidPayload { structure, tag } => payload_message(structure, tag),
+
+        .DuplicateIdentifier { id, first_line } => "duplicate $id, first defined on line $first_line",
+        .UnexpectedPointer { tag } => "$tag cannot contain a pointer",
+        .RequiredPointer { tag, expected } => "$tag requires a pointer to $expected",
+        .UnresolvedPointer { id } => "unresolved pointer $id",
+        .WrongTarget { tag, target, expected } => "$tag points to $target, expected $expected",
+        .MissingFamilyLink { person, required, family_line } =>
+            "$person needs a $required link to the family on line $family_line"
+    }
+}
+
+priv fn payload_message(structure: str, tag: str) -> str {
+    let expected = payload_type(structure)
+    match expected {
+        "None" => "$tag cannot have a value",
+        "Y" => "$tag permits only Y or no value",
+        "Enum" => "expected one of ${choices(structure)} or an extension for $tag",
+        "nonNegativeInteger" => "$tag requires a non-negative integer",
+        "Date" => "invalid $tag date expression (for example, 1 JAN 1900)",
+        "Date#period" => "$tag requires a date period (for example, FROM 1900 TO 1905)",
+        "Date#exact" => "$tag requires a full Gregorian date (for example, 1 JAN 1900)",
+        "Name" => "$tag requires a name with zero or two surname delimiters (/)",
+        _ => "invalid $expected payload for $tag"
+    }
+}

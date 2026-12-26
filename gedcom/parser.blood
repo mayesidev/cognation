@@ -1,8 +1,5 @@
 namespace cognation
 
-/// Physical line numbers start at 1.
-pub struct Problem { line: u64, message: str }
-
 /// The value includes CONT lines. Escaped text can match a pointer byte for byte.
 pub struct Structure {
     line: u64,
@@ -38,16 +35,16 @@ priv fn reference(s: str) -> bool {
 priv fn parse_line(s: str, line: u64) -> Structure fails { Problem } {
     for c in s.chars() {
         if (c < 32 && c != 9) || (c >= 127 && c <= 159) || c == 65534 || c == 65535 {
-            fail Problem { line, message: "forbidden character in GEDCOM line" }
+            fail problem(line, .ForbiddenCharacter)
         }
     }
     let end = s.find(" ") ?? s.len()
     let prefix = s[0..end]
     if !digits(prefix) || (end > 1 && prefix.starts_with("0")) {
-        fail Problem { line, message: "expected a decimal level without leading zeros" }
+        fail problem(line, .InvalidLevel)
     }
     let level = std.num.parse_u64(prefix) catch {
-        std.Malformed { .. } | std.Overflow { .. } => fail Problem { line, message: "invalid level" }
+        std.Malformed { .. } | std.Overflow { .. } => fail problem(line, .LevelOverflow)
     }
     let start = end + 1
     let xref = ""
@@ -55,19 +52,19 @@ priv fn parse_line(s: str, line: u64) -> Structure fails { Problem } {
         end = s.find_from(" ", start) ?? s.len()
         xref = s[start..end].clone()
         if level != 0 || !reference(xref) || xref == "@VOID@" {
-            fail Problem { line, message: "invalid cross-reference identifier (only records may have one)" }
+            fail problem(line, .InvalidIdentifier)
         }
         start = end + 1
     }
-    if start >= s.len() { fail Problem { line, message: "missing tag" } }
+    if start >= s.len() { fail problem(line, .MissingTag) }
     end = s.find_from(" ", start) ?? s.len()
     let tag = s[start..end].clone()
     if !tag_chars(tag) || tag == "_" || tag.byte(0) < 'A' {
-        fail Problem { line, message: "invalid tag or extra delimiter" }
+        fail problem(line, .InvalidTag)
     }
-    if tag == "CONC" { fail Problem { line, message: "CONC is reserved in GEDCOM 7" } }
+    if tag == "CONC" { fail problem(line, .ReservedConc) }
     if end + 1 == s.len() {
-        fail Problem { line, message: "unexpected space after $tag without a value" }
+        fail problem(line, .MissingValue { tag: move tag })
     }
     let value = ""
     let pointer = false
@@ -78,7 +75,7 @@ priv fn parse_line(s: str, line: u64) -> Structure fails { Problem } {
                 start += 1
             } else {
                 if !reference(s[start..s.len()]) {
-                    fail Problem { line, message: "invalid pointer or unescaped leading @ in $tag" }
+                    fail problem(line, .InvalidPointer { tag: move tag })
                 }
                 pointer = true
             }
@@ -98,16 +95,16 @@ pub fn parse(text: str) -> Vec<Structure> fails { Problem } {
         while end < text.len() && text.byte(end) != '\r' && text.byte(end) != '\n' {
             end += 1
         }
-        if end == text.len() { fail Problem { line, message: "missing line terminator" } }
+        if end == text.len() { fail problem(line, .MissingTerminator) }
         let node = parse_line(text[start..end], line)?
         let count = nodes.len()
         if node.level > 0 && (count == 0 || node.level > nodes[count - 1].level + 1) {
-            fail Problem { line, message: "level skips a parent" }
+            fail problem(line, .SkippedParent)
         }
         if node.tag == "CONT" {
             if count == 0 || node.level != nodes[count - 1].level + 1 ||
                 node.pointer || nodes[count - 1].pointer {
-                fail Problem { line, message: "CONT must immediately continue a non-pointer value" }
+                fail problem(line, .InvalidContinuation)
             }
             nodes[count - 1].value.push("\n")
             nodes[count - 1].value.push(node.value)

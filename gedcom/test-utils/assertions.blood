@@ -16,7 +16,7 @@ priv fn actual_payload_declaration(kind: str) -> str {
 @derive(Copy)
 priv enum Scope { Document, Records }
 
-priv fn outcome(scope: Scope, text: str) -> Problem fails { std.sys.IoError } {
+priv fn outcome(scope: Scope, text: str) -> Option<Problem> fails { std.sys.IoError } {
     provide { std.sys.Random.Fixed } {
         try {
             match scope {
@@ -24,21 +24,31 @@ priv fn outcome(scope: Scope, text: str) -> Problem fails { std.sys.IoError } {
                 .Records => check_records(parse(text)?)?
             }
         } catch {
-            Problem { line, message } => return Problem { line, message: move message },
+            Problem { line, kind, message } => return .Some(Problem { line, kind: move kind, message: move message }),
             _ => ?
         }
     }
-    Problem { line: 0, message: "accepted" }
+    .None
 }
 
-priv fn expect_records(mut report: Report, rule: str, text: str, line: u64, reason: str)
+priv fn expect_valid_records(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {
+    let actual = match outcome(.Records, text)? {
+        .None => "accept",
+        .Some(error) => "line ${error.line}: ${error.message}\n$text"
+    }
+    compare_rule(mut report, rule, "accept", actual)
+}
+
+priv fn expect_record_error(mut report: Report, rule: str, text: str, line: u64, expected: ProblemKind)
     fails { std.sys.IoError } {
     let result = outcome(.Records, text)?
-    let expected = if line == 0 { "accept" } else { "line $line containing '$reason'" }
-    let actual = if result.line == line && result.message.contains(reason) { expected.clone() }
-        else if result.line == 0 { "accepted\n$text" }
-        else { "line ${result.line}: ${result.message}\n$text" }
-    compare_rule(mut report, rule, expected, actual)
+    let want = "line $line: ${problem_message(expected)}"
+    let actual = match result {
+        .None => "accepted\n$text",
+        .Some(error) if error.line == line && error.kind == expected => want.clone(),
+        .Some(error) => "line ${error.line}: ${error.message}\n$text"
+    }
+    compare_rule(mut report, rule, want, actual)
 }
 
 priv fn expect_syntax_error(mut report: Report, rule: str, input: str) {

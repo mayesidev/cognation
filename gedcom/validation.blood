@@ -14,13 +14,13 @@ priv fn member(words: str, word: str) -> bool {
 priv fn root_kind(node: Structure) -> str fails { Problem } {
     if node.tag == "HEAD" || node.tag == "TRLR" {
         if !node.xref.is_empty() {
-            fail Problem { line: node.line, message: "${node.tag} cannot have an identifier" }
+            fail problem(node.line, .UnexpectedIdentifier { tag: node.tag.clone() })
         }
         return node.tag.clone()
     }
     if node.tag.starts_with("_") { return "" }
     if !member("INDI FAM OBJE REPO SNOTE SOUR SUBM", node.tag) {
-        fail Problem { line: node.line, message: "unknown record type ${node.tag}" }
+        fail problem(node.line, .UnknownRecord { tag: node.tag.clone() })
     }
     "record-${node.tag}"
 }
@@ -30,11 +30,11 @@ priv fn accept(mut parent: Frame, node: Structure) -> str fails { Problem } {
     if parent.kind.is_empty() || node.tag.starts_with("_") { return "" }
     let single = member(parent.rules.one, node.tag)
     if !single && !member(parent.rules.many, node.tag) {
-        fail Problem { line: node.line, message: "${node.tag} is not allowed under ${parent.kind}" }
+        fail problem(node.line, .ForbiddenChild { parent: parent.kind.clone(), child: node.tag.clone() })
     }
     if parent.seen.contains(node.tag) {
         if single {
-            fail Problem { line: node.line, message: "duplicate ${node.tag} under ${parent.kind}" }
+            fail problem(node.line, .DuplicateChild { parent: parent.kind.clone(), child: node.tag.clone() })
         }
     } else {
         parent.seen.push(node.tag.clone())
@@ -46,71 +46,59 @@ priv fn finish(frame: Frame, node: Structure, has_children: bool) fails { Proble
     if !frame.rules.required.is_empty() {
         for tag in frame.rules.required.split(" ") {
             if !frame.seen.contains(tag) {
-                fail Problem { line: node.line, message: "${node.tag} requires $tag" }
+                fail problem(node.line, .MissingChild { parent: frame.kind.clone(), tag: node.tag.clone(), child: tag.clone() })
             }
         }
     }
     if frame.kind == "NOTE-TRAN" && !frame.seen.contains("LANG") && !frame.seen.contains("MIME") {
-        fail Problem { line: node.line, message: "note TRAN requires LANG or MIME" }
+        fail problem(node.line, .MissingTranslationMetadata)
     }
     if !has_children && node.value.is_empty() && frame.kind != "TRLR" {
-        fail Problem { line: node.line, message: "${node.tag} needs a value or a child structure" }
+        fail problem(node.line, .EmptyStructure { tag: node.tag.clone() })
     }
 }
 
 priv fn check_value(node: Structure, kind: str, records: std.SecureMap<str, u64>, nodes: Vec<Structure>) fails { Problem } {
     let expected = payload_type(kind)
     if !kind.is_empty() && expected.starts_with("@") != node.pointer {
-        let message = if node.pointer { "${node.tag} cannot contain a pointer" }
-            else { "${node.tag} requires a pointer to ${expected[1..expected.len()]}" }
-        fail Problem { line: node.line, message: move message }
+        if node.pointer { fail problem(node.line, .UnexpectedPointer { tag: node.tag.clone() }) }
+        fail problem(node.line, .RequiredPointer { tag: node.tag.clone(), expected: expected[1..expected.len()].clone() })
     }
     if node.pointer {
         if node.value == "@VOID@" { return }
         let .Some(index) = records.get_cloned(node.value) else {
-            fail Problem { line: node.line, message: "unresolved pointer ${node.value}" }
+            fail problem(node.line, .UnresolvedPointer { id: node.value.clone() })
         }
         let target = nodes[index].tag
         if !kind.is_empty() && !target.starts_with("_") && expected != "@$target" {
-            fail Problem { line: node.line, message: "${node.tag} points to $target, expected ${expected[1..expected.len()]}" }
+            fail problem(node.line, .WrongTarget { tag: node.tag.clone(), target: target.clone(), expected: expected[1..expected.len()].clone() })
         }
     } else if !kind.is_empty() {
         if kind == "GEDC-VERS" && !version_seven(node.value) {
-            fail Problem { line: node.line, message: "expected GEDCOM version 7.0 or 7.0.x" }
+            fail problem(node.line, .UnsupportedVersion)
         }
         if !valid_payload(expected, kind, node.value) {
-            let message = match expected {
-                "None" => "${node.tag} cannot have a value",
-                "Y" => "${node.tag} permits only Y or no value",
-                "Enum" => "expected one of ${choices(kind)} or an extension for ${node.tag}",
-                "nonNegativeInteger" => "${node.tag} requires a non-negative integer",
-                "Date" => "invalid ${node.tag} date expression (for example, 1 JAN 1900)",
-                "Date#period" => "${node.tag} requires a date period (for example, FROM 1900 TO 1905)",
-                "Date#exact" => "${node.tag} requires a full Gregorian date (for example, 1 JAN 1900)",
-                "Name" => "${node.tag} requires a name with zero or two surname delimiters (/)",
-                _ => "invalid $expected payload for ${node.tag}"
-            }
-            fail Problem { line: node.line, message: move message }
+            fail problem(node.line, .InvalidPayload { structure: kind.clone(), tag: node.tag.clone() })
         }
     }
 }
 
 priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
     if nodes.is_empty() || nodes[0].tag != "HEAD" {
-        fail Problem { line: 1, message: "expected 0 HEAD at the start of the file" }
+        fail problem(1, .MissingHeader)
     }
     for i in 0..nodes.len() {
         let node = nodes[i]
         if node.tag == "HEAD" && i != 0 {
-            fail Problem { line: node.line, message: "HEAD must appear only once at the start" }
+            fail problem(node.line, .RepeatedHeader)
         }
         if node.tag == "TRLR" && (node.level != 0 || i + 1 != nodes.len()) {
-            fail Problem { line: node.line, message: "0 TRLR must be the last line" }
+            fail problem(node.line, .MisplacedTrailer)
         }
     }
     let last = nodes[nodes.len() - 1]
     if last.tag != "TRLR" {
-        fail Problem { line: last.line, message: "missing 0 TRLR at end of file" }
+        fail problem(last.line, .MissingTrailer)
     }
 }
 
@@ -137,7 +125,7 @@ priv fn check_reciprocal_family_links(nodes: Vec<Structure>, records: std.Secure
         if nodes[person].tag != "INDI" { continue }
         let back = if node.tag == "CHIL" { "FAMC" } else { "FAMS" }
         if !links.contains("$person:$back:$record") {
-            fail Problem { line: node.line, message: "${node.value} needs a $back link to the family on line ${nodes[record].line}" }
+            fail problem(node.line, .MissingFamilyLink { person: node.value.clone(), required: back.clone(), family_line: nodes[record].line })
         }
     }
 }
@@ -155,7 +143,7 @@ priv fn check_records(nodes: Vec<Structure>) needs { std.sys.Random } fails { Pr
         let node = nodes[i]
         if !node.xref.is_empty() {
             if records.get_cloned(node.xref) is .Some(previous) {
-                fail Problem { line: node.line, message: "duplicate ${node.xref}, first defined on line ${nodes[previous].line}" }
+                fail problem(node.line, .DuplicateIdentifier { id: node.xref.clone(), first_line: nodes[previous].line })
             }
             records.insert(node.xref.clone(), i)
         }
