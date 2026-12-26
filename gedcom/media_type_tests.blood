@@ -35,3 +35,16 @@ test "section 2.10 media parameters, tokens and quoted pairs" {
     }
     finish_gedcom_report(report, "§2.10 media parameters")
 }
+
+test "section 3.3.4 MIME describes text while FILE.FORM can describe binary media" {
+    let report = Report {}
+    for value in ["text/markdown", "Text/X-local"] {
+        expect_valid_records(mut report, "extended text media", "0 SNOTE Note\n1 MIME $value\n")?
+    }
+    expect_record_error(mut report, "note", "0 SNOTE Note\n1 MIME image/png\n", 2,
+        .InvalidPayload { structure: "MIME", tag: "MIME" })?
+    expect_record_error(mut report, "transcription", "0 SOUR\n1 TEXT Text\n2 MIME application/pdf\n", 3,
+        .InvalidPayload { structure: "MIME", tag: "MIME" })?
+    expect_valid_records(mut report, "external media", "0 OBJE\n1 FILE media/a.pdf\n2 FORM application/pdf\n")?
+    finish_gedcom_report(report, "§3.3.4 MIME")
+}

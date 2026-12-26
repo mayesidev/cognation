@@ -82,7 +82,7 @@ priv fn valid_payload(expected: str, kind: str, value: str) -> bool {
             true
         },
         "Language" => valid_language(value),
-        "MediaType" => valid_media_type(value),
+        "MediaType" => valid_media_type(value, kind == "MIME"),
         "Name" => {
             let count = value.split("/").len()
             !value.is_empty() && !value.contains("\t") && !value.contains("\n") && (count == 1 || count == 3)

@@ -24,6 +24,7 @@ pub enum ProblemKind {
 
     MissingHeader,
     RepeatedHeader,
+    ConflictingHeaderNotes,
     MisplacedTrailer,
     MissingTrailer,
     UnexpectedIdentifier { tag: str },
@@ -71,6 +72,7 @@ priv fn problem_message(kind: ProblemKind) -> str {
 
         .MissingHeader => "expected 0 HEAD at the start of the file",
         .RepeatedHeader => "HEAD must appear only once at the start",
+        .ConflictingHeaderNotes => "HEAD allows only one note, either NOTE or SNOTE",
         .MisplacedTrailer => "0 TRLR must be the last line",
         .MissingTrailer => "missing 0 TRLR at end of file",
         .UnexpectedIdentifier { tag } => "$tag cannot have an identifier",
@@ -101,6 +103,7 @@ priv fn problem_message(kind: ProblemKind) -> str {
 }
 
 priv fn payload_message(structure: str, tag: str) -> str {
+    if structure == "MIME" { return "$tag requires a text media type such as text/plain" }
     if structure == "ADDR" { return "$tag requires a formatted address" }
     let expected = payload_type(structure)
     match expected {

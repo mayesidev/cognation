@@ -62,8 +62,9 @@ priv fn media_parameter_value(value: str, mut i: u64) -> Option<str> {
     .None
 }
 
-priv fn valid_media_type(value: str) -> bool {
-    !media_type_key(value).is_empty()
+priv fn valid_media_type(value: str, text_only: bool) -> bool {
+    let key = media_type_key(value)
+    if text_only { key.starts_with("text/") } else { !key.is_empty() }
 }
 
 // GEDCOM §2.10. An empty key indicates malformed input.
