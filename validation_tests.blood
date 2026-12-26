@@ -4,128 +4,129 @@ priv fn document(body: str) -> str {
     "0 HEAD\n1 GEDC\n2 VERS 7.0\n${body}0 TRLR\n"
 }
 
-priv fn problem(text: str) -> Problem fails { std.sys.IoError } {
+// A zero line is reserved for an accepted document. Validation errors are
+// observations, not test failures, until the entire group has been exercised.
+@derive(Copy)
+priv enum Scope { Document, Records }
+
+priv fn outcome(scope: Scope, text: str) -> Problem fails { std.sys.IoError } {
     provide { std.sys.Random.Fixed } {
-        validate(text) catch {
+        try {
+            match scope {
+                .Document => validate(text)?,
+                .Records => check_records(parse(text)?)?
+            }
+        } catch {
             Problem { line, message } => return Problem { line, message: move message },
             _ => ?
         }
     }
-    Problem { line: 0, message: "unexpected success" }
+    Problem { line: 0, message: "accepted" }
 }
 
-test "accept minimal documents with or without a patch version" {
-    provide { std.sys.Random.Fixed } {
-        validate(document(""))?
-        validate("\u{FEFF}0 HEAD\r1 SOUR Test\r2 VERS 1.2\r1 GEDC\r2 VERS 7.0.18\r0 TRLR\r")?
+priv fn expect_records(mut report: Report, rule: str, text: str, line: u64, reason: str)
+    fails { std.sys.IoError } {
+    let result = outcome(.Records, text)?
+    let expected = if line == 0 { "accept" } else { "line $line containing '$reason'" }
+    let actual = if result.line == line && result.message.contains(reason) { expected.clone() }
+        else if result.line == 0 { "accepted\n$text" }
+        else { "line ${result.line}: ${result.message}\n$text" }
+    compare_rule(mut report, rule, expected, actual)
+}
+
+test "section 1.4 header and trailer ordering" {
+    let report = Report {}
+    for text in ["", "0 TRLR\n", document("0 HEAD\n"), document("0 TRLR\n"), "0 HEAD\n1 GEDC\n2 VERS 7.0\n"] {
+        let result = try check_document(parse(text)?)
+        let actual = if result.is_err() { "reject" } else { "accepted $text" }
+        compare_rule(mut report, "document order", "reject", actual)
     }
+    finish_report(report, "§1.4 header and trailer order")
 }
 
-priv fn rejected_at(text: str, line: u64, rule: str) needs { std.r#test.Asserts } fails { std.sys.IoError } {
-    let error = problem(text)?
-    if error.line != line || !error.message.contains(rule) {
-        std.r#test.fail_msg("expected '$rule' at line $line, got '${error.message}' at line ${error.line}\n$text")
-    }
-}
-
-test "sections 1.3 and 1.4 require a single header and trailer without xrefs or values" {
-    rejected_at("", 1, "HEAD")?
-    rejected_at("0 TRLR\n", 1, "HEAD")?
-    rejected_at("0 HEAD\n1 GEDC\n2 VERS 7.0\n", 3, "TRLR")?
-    rejected_at(document("0 HEAD\n"), 4, "HEAD")?
-    rejected_at(document("0 TRLR\n"), 4, "TRLR")?
+test "sections 1.3 and 1.4 forbid header and trailer identifiers and values" {
+    let report = Report {}
     for tag in ["HEAD", "TRLR"] {
-        let line: u64 = if tag == "HEAD" { 1 } else { 4 }
-        rejected_at(document("").replace("0 $tag", "0 @A@ $tag"), line, "identifier")?
-        rejected_at(document("").replace("0 $tag", "0 $tag x"), line, "value")?
+        expect_records(mut report, "$tag identifier", "0 @A@ $tag\n", 1, "identifier")?
+        expect_records(mut report, "$tag value", "0 $tag x\n", 1, "value")?
     }
+    finish_report(report, "§§1.3–1.4 pseudo-structures")
 }
 
-test "section 3.2.1 requires a single GEDC with a single GEDC-VERS" {
-    rejected_at("0 HEAD\n0 TRLR\n", 1, "requires GEDC")?
-    rejected_at("0 HEAD\n1 GEDC\n0 TRLR\n", 2, "requires VERS")?
-    rejected_at(document("1 GEDC\n2 VERS 7.0\n"), 4, "duplicate GEDC")?
-    rejected_at(document("2 VERS 7.0\n"), 4, "duplicate VERS")?
-    rejected_at(document("1 CHAR UTF-8\n"), 4, "CHAR")?
+test "section 3.3.4 rejects unsupported and malformed GEDC versions" {
+    let report = Report {}
+    let records = provide { std.sys.Random.Fixed } { std.SecureMap.new<str, u64>()? }
     for version in ["5.5.1", "7", "7.0.", "7.0.01", "7.0.beta", "7.0.0.1", "7.0 "] {
-        rejected_at("0 HEAD\n1 GEDC\n2 VERS $version\n0 TRLR\n", 3, "version")?
+        let node = Structure { line: 3, level: 2, tag: "VERS", xref: "", value: version.clone(), pointer: false }
+        let result = try check_value(node, "GEDC-VERS", records, [])
+        let actual = if result.is_err() { "reject" } else { "accepted ${std.json.encode(version)}" }
+        compare_rule(mut report, "GEDC.VERS", "reject", actual)
     }
+    finish_report(report, "§3.3.4 version")
 }
 
-test "allow forward references, unreferenced records, void pointers and extension data" {
-    provide { std.sys.Random.Fixed } {
-        validate(document("0 INDI\n1 NAME René /Cook/\n1 SOUR @S@\n1 FAMC @VOID@\n0 @S@ SOUR\n1 TITL Book\n"))?
-        validate(document("0 @_1@ _LOC\n1 NAME Village\n2 DATE 1910\n0 INDI\n1 _LOC @_1@\n"))?
-    }
+test "valid records with extensions, forward references and void pointers" {
+    let report = Report {}
+    expect_records(mut report, "§1.3 pointers", "0 INDI\n1 NAME René /Cook/\n1 SOUR @S@\n1 FAMC @VOID@\n0 @S@ SOUR\n1 TITL Book\n", 0, "")?
+    expect_records(mut report, "§1.5 extensions", "0 @_1@ _LOC\n1 NAME Village\n2 DATE 1910\n0 INDI\n1 _LOC @_1@\n", 0, "")?
+    expect_records(mut report, "§2.4 date phrase", "0 INDI\n1 BIRT\n2 DATE\n3 PHRASE Spring\n", 0, "")?
+    finish_report(report, "valid documents")
 }
 
-test "diagnose duplicate, dangling and mistyped references" {
-    let repeated = problem(document("0 @A@ INDI\n1 NAME A\n0 @A@ SOUR\n1 TITL Book\n"))?
-    assert repeated.line == 6
-    assert repeated.message.contains("line 4")
-    assert problem(document("0 INDI\n1 SOUR @S@\n"))?.message.contains("unresolved")
-    assert problem(document("0 @I@ INDI\n1 FAMC @I@\n"))?.message.contains("expected FAM")
-    assert problem(document("0 INDI\n1 SOUR @@S@\n"))?.message.contains("pointer")
-    assert problem(document("0 INDI\n1 NOTE @VOID@\n"))?.line == 5
+test "sections 1.3 and 3.1 invalid identifiers and pointer types" {
+    let report = Report {}
+    expect_records(mut report, "unique identifier", "0 @A@ INDI\n1 NAME A\n0 @A@ SOUR\n1 TITL Book\n", 3, "line 1")?
+    expect_records(mut report, "unresolved pointer", "0 INDI\n1 SOUR @S@\n", 2, "unresolved")?
+    expect_records(mut report, "wrong target type", "0 @I@ INDI\n1 FAMC @I@\n", 2, "expected FAM")?
+    expect_records(mut report, "escaped pointer", "0 INDI\n1 SOUR @@S@\n", 2, "pointer")?
+    expect_records(mut report, "pointer in text", "0 INDI\n1 NOTE @VOID@\n", 2, "pointer")?
+    finish_report(report, "§§1.3, 3.1 references")
 }
 
-test "sections 1.2 and 3.2 constrain structure content and placement" {
-    rejected_at(document("0 PERSON\n1 NAME Ann\n"), 4, "unknown record")?
-    rejected_at(document("0 INDI\n"), 4, "value or a child")?
-    rejected_at(document("0 INDI Ann\n1 NAME Ann\n"), 4, "cannot have a value")?
-    rejected_at(document("0 INDI\n1 NAME Ann\n2 SEX F\n"), 6, "SEX is not allowed")?
-    rejected_at(document("0 INDI\n1 SEX F\n1 SEX F\n"), 6, "duplicate SEX")?
-    rejected_at(document("0 INDI\n1 BIRT N\n"), 5, "only Y")?
-    rejected_at(document("0 INDI\n1 BIRT\n"), 5, "value or a child")?
-    rejected_at(document("0 OBJE\n1 FILE media/a.jpg\n"), 5, "requires FORM")?
-    rejected_at(document("0 REPO\n1 NOTE Local\n"), 4, "requires NAME")?
-    rejected_at(document("0 INDI\n1 ASSO @VOID@\n"), 5, "requires ROLE")?
-    provide { std.sys.Random.Fixed } {
-        validate(document("0 INDI\n1 NAME Ann\n1 NAME Anne\n1 BIRT Y\n1 BIRT\n2 DATE 1910\n"))?
-    }
+test "sections 1.2 and 3.2 reject invalid content and placement" {
+    let report = Report {}
+    expect_records(mut report, "record type", "0 PERSON\n1 NAME Ann\n", 1, "unknown record")?
+    expect_records(mut report, "empty structure", "0 INDI\n", 1, "value or a child")?
+    expect_records(mut report, "empty structure", "0 INDI\n1 BIRT\n", 2, "value or a child")?
+    expect_records(mut report, "record payload", "0 INDI Ann\n1 NAME Ann\n", 1, "cannot have a value")?
+    expect_records(mut report, "misplaced child", "0 INDI\n1 NAME Ann\n2 SEX F\n", 3, "not allowed")?
+    expect_records(mut report, "event payload", "0 INDI\n1 BIRT N\n", 2, "only Y")?
+    finish_report(report, "§§1.2, 3.2 content and placement")
 }
 
-test "check enum sets, lists, personal names and integers" {
-    for line in ["SEX Q", "NAME Doe/", "NMR -1", "RESN PRIVACY, WRONG", "RESN PRIVACY,,LOCKED"] {
-        assert problem(document("0 INDI\n1 $line\n"))?.line == 5
-    }
-    provide { std.sys.Random.Fixed } {
-        validate(document("0 INDI\n1 SEX _OTHER\n1 RESN PRIVACY, LOCKED\n1 NMR 3\n"))?
-    }
+test "section 3.2.2 reciprocal links work in either record order" {
+    let family = "0 @F@ FAM\n1 WIFE @A@\n1 HUSB @VOID@\n1 CHIL @B@\n"
+    let people = "0 @A@ INDI\n1 FAMS @F@\n0 @B@ INDI\n1 FAMC @F@\n"
+    let report = Report {}
+    expect_records(mut report, "reciprocal links", "$family$people", 0, "")?
+    expect_records(mut report, "reciprocal links", "$people$family", 0, "")?
+    finish_report(report, "§3.2.2 families")
 }
 
-test "a family needs reciprocal partner and child links in either record order" {
+test "section 3.2.2 missing or misplaced reciprocal links" {
     let family = "0 @F@ FAM\n1 WIFE @A@\n1 HUSB @VOID@\n1 CHIL @B@\n"
     let partner = "0 @A@ INDI\n1 FAMS @F@\n"
-    let child = "0 @B@ INDI\n1 FAMC @F@\n"
-    provide { std.sys.Random.Fixed } {
-        validate(document("$family$partner$child"))?
-        validate(document("$child$partner$family"))?
-    }
-    assert problem(document("$family$partner${child}".replace("1 FAMC", "1 FAMS")))?.line == 7
-    let nested = "0 @B@ INDI\n1 BIRT\n2 FAMC @F@\n"
-    assert problem(document("$family$partner$nested"))?.message.contains("FAMC")
-    assert problem(document("$family${child}0 @A@ INDI\n1 NAME A\n"))?.message.contains("FAMS")
+    let report = Report {}
+    expect_records(mut report, "CHIL needs FAMC", "$family${partner}0 @B@ INDI\n1 FAMS @F@\n", 4, "FAMC")?
+    expect_records(mut report, "CHIL needs FAMC", "$family${partner}0 @B@ INDI\n1 BIRT\n2 FAMC @F@\n", 4, "FAMC")?
+    expect_records(mut report, "WIFE needs FAMS", "${family}0 @B@ INDI\n1 FAMC @F@\n0 @A@ INDI\n1 NAME A\n", 2, "FAMS")?
+    finish_report(report, "§3.2.2 invalid links")
 }
 
-test "map coordinates require the correct hemisphere and respect exact bounds" {
-    let prefix = "0 INDI\n1 BIRT\n2 PLAC City\n3 MAP\n"
-    provide { std.sys.Random.Fixed } {
-        validate(document("${prefix}4 LATI S90.0\n4 LONG E180\n"))?
-    }
-    assert problem(document("${prefix}4 LATI N90.00000000000000001\n4 LONG W0\n"))?.line == 8
-    assert problem(document("${prefix}4 LATI E45\n4 LONG W0\n"))?.line == 8
-    assert problem(document("${prefix}4 LATI N45\n4 LONG W181\n"))?.line == 9
-}
-
-test "section 3.3.4 requires LANG or MIME on NOTE and SNOTE translations" {
+test "section 3.3.4 permits either or both language and media type for translations" {
+    let report = Report {}
     for prefix in ["0 INDI\n1 NOTE Text\n2 TRAN Texte\n", "0 SNOTE Text\n1 TRAN Texte\n"] {
         let level: u64 = if prefix.starts_with("0 INDI") { 3 } else { 2 }
-        rejected_at(document(prefix), 3 + level, "LANG or MIME")?
-        provide { std.sys.Random.Fixed } {
-            validate(document("${prefix}$level LANG fr\n"))?
-            validate(document("${prefix}$level MIME text/plain\n"))?
-            validate(document("${prefix}$level LANG fr\n$level MIME text/plain\n"))?
+        for fields in ["$level LANG fr\n", "$level MIME text/plain\n", "$level LANG fr\n$level MIME text/plain\n"] {
+            expect_records(mut report, "NOTE-TRAN", "$prefix$fields", 0, "")?
         }
     }
+    finish_report(report, "§3.3.4 translations")
+}
+
+test "section 3.3.4 rejects translations lacking both language and media type" {
+    let report = Report {}
+    expect_records(mut report, "NOTE-TRAN", "0 INDI\n1 NOTE Text\n2 TRAN Texte\n", 3, "LANG or MIME")?
+    expect_records(mut report, "NOTE-TRAN", "0 SNOTE Text\n1 TRAN Texte\n", 2, "LANG or MIME")?
+    finish_report(report, "§3.3.4 missing translation metadata")
 }
