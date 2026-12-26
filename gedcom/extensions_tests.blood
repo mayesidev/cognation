@@ -90,3 +90,22 @@ test "sections 1.5 and 2.4 documented terms keep their role wherever the spellin
     expect_valid_records(mut report, "two disjoint uses", "$schema${definitions}0 INDI\n1 _T 2000\n1 RESN _T\n")?
     finish_gedcom_report(report, "§1.5 URI context")
 }
+
+test "sections 1.5.1 and 2.14 distinguish payload types and enumeration sets from structures" {
+    let report = Report {}
+    let schema = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n2 TAG _T"
+    let seen = Set.new<str>()
+    for name in ["payloads", "enumerations"] {
+        let rows = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations(name)? }
+        for row in rows {
+            let term = row[1]
+            if term.is_empty() || term.starts_with("@") || term == "Y|<NULL>" || seen.contains(term) { continue }
+            let _ = seen.insert(term.clone())
+            let uri = if term.starts_with("http://") { term.clone() } else { "https://gedcom.io/terms/v7/$term" }
+            expect_record_error(mut report, uri, "$schema $uri\n0 INDI\n1 _T value\n", 7,
+                .NotStructure { tag: "_T" })?
+        }
+    }
+    assert seen.len() == 30
+    finish_gedcom_report(report, "§§1.5.1, 2.14 schema concepts")
+}
