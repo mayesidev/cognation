@@ -23,10 +23,9 @@ Validation works offline and doesn’t fetch remote media. Add `--details`
 before the filename to see warnings and checks that need more evidence.
 Neither makes the file invalid.
 
-If Cognation finds a problem, use the reported location and explanation
-to correct it, then run validation again. For example, if a family refers
-to a missing individual, check whether the reference is wrong or the
-individual was left out of the export.
+Use the reported locations to correct errors, then validate again. Some
+checks need a readable record or an unambiguous reference before they
+can run.
 
 Passing Cognation’s
 [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
