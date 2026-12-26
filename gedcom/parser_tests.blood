@@ -83,3 +83,10 @@ test "a damaged record cannot establish that its incoming references are danglin
     assert errors[0].line == 6 && errors[0].kind is .InvalidTag
     assert errors[1].line == 9 && errors[1].kind is .InvalidPayload { tag: "BIRT", .. }
 }
+
+test "section 1.3 a missing final terminator leaves the record index intact" {
+    let errors = violations("0 HEAD\n1 GEDC\n2 VERS 7.0\n0 FAM\n1 CHIL @I@\n0 TRLR")?
+    assert errors.len() == 2
+    assert errors[0].line == 5 && errors[0].kind is .UnresolvedPointer { id: "@I@" }
+    assert errors[1].line == 6 && errors[1].kind is .MissingTerminator
+}
