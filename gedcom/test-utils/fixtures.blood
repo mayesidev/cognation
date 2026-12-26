@@ -2,15 +2,21 @@ namespace cognation
 
 priv fn fixture(name: str) -> str
     needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, FixtureError } {
-    let version = "7.0.18"
-    let expected = match name {
-        "cardinalities" => "6b2d9acb8271ad5fc23d60013ed93f4de6354bb4a5adca3a8361643cb49823d0",
-        "enumerations" => "aea2b34be75e9715da0041f21a4b65b7bbb84bc8e101d56dd27aeaf94e5bf740",
-        "enumerationsets" => "6a6519dc60916299d409255f2b5d4ec6688f279bc65d46288f4c31caaf715085",
-        "payloads" => "954e5a810860312eda62e8dc4a9e70afc1088d4356a68323dc879a5ea5ea6d46",
-        "substructures" => "152909ecc489bee35a3e47b5ef9b5ebdb20bde196ce4476a4e969aceafc10937",
-        _ => fail FixtureError { message: "Unknown GEDCOM declaration $name" }
+    let manifest = std.sys.Fs.read_text("gedcom/test-utils/release.sha256") catch {
+        std.Malformed { .. } => fail FixtureError { message: "Invalid GEDCOM checksum manifest" },
+        _ => ?
     }
+    let lines = manifest.lines()
+    if lines.is_empty() || !lines[0].starts_with("# ") {
+        fail FixtureError { message: "Missing GEDCOM release version" }
+    }
+    let version = lines[0][2..lines[0].len()].clone()
+    let expected = ""
+    for line in lines {
+        let pair = line.split("  ")
+        if pair.len() == 2 && pair[1] == "$name.tsv" { expected = pair[0].clone() }
+    }
+    if expected.is_empty() { fail FixtureError { message: "Missing GEDCOM checksum for $name" } }
     let dir = "gedcom/testdata/$version"
     let url = "https://github.com/FamilySearch/GEDCOM/releases/download/v$version/$name.tsv"
     std.sys.Fs.make_dir_all(dir)?

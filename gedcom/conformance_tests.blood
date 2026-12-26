@@ -1,16 +1,16 @@
 namespace cognation
 
-test "7.0.18 cardinality of every standard child" {
+test "cardinality of every standard child" {
     let cards = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("cardinalities")? }
     assert cards.len() == 1379
     let spec = provide { std.sys.SystemFs, std.sys.SystemProcess } { examples(cards)? }
     assert spec.paths.len() == 180
     let report = Report {}
     for row in cards { check_cardinality(mut report, spec, row)? }
-    finish_gedcom_report(report, "7.0.18 §3.2 cardinality")
+    finish_gedcom_report(report, "§3.2 cardinality")
 }
 
-test "7.0.18 enumeration membership and enforcement" {
+test "enumeration membership and enforcement" {
     let spec = provide { std.sys.SystemFs, std.sys.SystemProcess } { examples(declarations("cardinalities")?)? }
     let bindings = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerations")? }
     let entries = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerationsets")? }
@@ -21,7 +21,7 @@ test "7.0.18 enumeration membership and enforcement" {
     for binding in bindings {
         check_enumeration(mut report, spec, binding[0], sets.get(binding[1])?, vocabulary)?
     }
-    finish_gedcom_report(report, "7.0.18 §§2.3, 3.4 enumerations")
+    finish_gedcom_report(report, "§§2.3, 3.4 enumerations")
 }
 
 test "section 1.5 documented enumeration values retain their declared sets" {
