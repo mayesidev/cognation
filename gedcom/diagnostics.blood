@@ -1,6 +1,5 @@
 namespace cognation
 
-/// Physical line numbers start at 1. Use kind for programmatic decisions.
 pub struct Problem {
     line: u64,
     kind: ProblemKind,

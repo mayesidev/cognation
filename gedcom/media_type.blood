@@ -73,7 +73,6 @@ priv fn valid_media_type(value: str, text_only: bool) -> bool {
     registered("$top:${subtype.len()}", subtype)
 }
 
-// GEDCOM §2.10. An empty key indicates malformed input.
 priv fn media_type_key(value: str) -> str {
     let i: u64 = 0
     if !consume_media_name(value, mut i) || i == value.len() || value.byte(i) != '/' { return "" }

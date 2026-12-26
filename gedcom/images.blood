@@ -66,11 +66,11 @@ priv fn image_dimensions(fd: std.os.Fd, data: [u8]) -> Option<Pixels> needs { st
     .None
 }
 
-// ITU-T T.81 §B.2.2. Skip length-prefixed segments until the first frame header.
+// ITU-T T.81 §B.2.2.
 priv fn jpeg_dimensions(fd: std.os.Fd) -> Option<Pixels> needs { std.sys.Fs } fails { std.sys.IoError } {
     let pos: u64 = 2
-    // Bound the number of seeks even if a file contains only filler or metadata.
-    for _ in 0..512 {
+    let max_seeks: u64 = 512
+    for _ in 0..max_seeks {
         let segment = std.sys.Fs.read_exact_at(fd, pos, 9)?
         if segment[0] != 0xff { break }
         let marker = segment[1]

@@ -3,7 +3,6 @@ namespace cognation
 @derive(Copy)
 priv enum LocationPart { RegName, UserInfo, UriTail, UrlTail }
 
-// RFC 3986 §3 and WHATWG URL §4.3 share the same ASCII path, query and fragment characters.
 // Check syntax before a URL parser can repair invalid input or remove dot segments.
 priv fn valid_location_part(s: str, part: LocationPart) -> bool {
     let tail = part is .UriTail || part is .UrlTail
@@ -89,7 +88,6 @@ priv fn valid_authority(s: str, kind: LocationKind) -> bool {
     }
     let host = address[0..end]
     if host.starts_with("[") && host.ends_with("]") {
-        // parse_view handles both IPv6 and RFC 3986 IPvFuture literals.
         if kind is .Uri { return (try std.url.parse_view("x://$host")).is_ok() }
         return (try std.sys.Ipv6Addr.parse(host[1..host.len() - 1])).is_ok()
     }
@@ -128,7 +126,6 @@ priv fn valid_file_path(value: str) -> bool {
         }
     }
     if value.contains("?") || value.contains("#") || !valid_location_part(value, .UrlTail) { return false }
-    // Inspect the local filename before any resolution against the dataset directory.
     let decoded = ""
     if (try std.url.decode_segment(value, mut decoded)).is_err() { return false }
     for c in decoded.chars() {

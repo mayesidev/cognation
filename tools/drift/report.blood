@@ -32,7 +32,6 @@ priv fn notes_excerpt(body: str) -> str {
     let end = body.floor_char_boundary(std.num.min(body.len(), 1500u64))
     let text = body[0..end].clone().replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     if end < body.len() { text.push("…") }
-    // Keep upstream Markdown and blank lines inside the preformatted block.
     "<pre>${text.replace("\r", "").replace("\n", "&#10;")}</pre>"
 }
 

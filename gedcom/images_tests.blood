@@ -2,7 +2,6 @@ namespace cognation
 
 test "read pixel dimensions from local raster image headers" {
     let report = Report {}
-    // PNG IHDR, GIF logical screen, JPEG SOF, WebP VP8/VP8L/VP8X and TIFF IFD entries.
     let cases = [
         ("PNG", "89504e470d0a1a0a0000000d4948445200000028000000140103000000c588edf8"),
         ("GIF", "47494638396128001400f00000"),
