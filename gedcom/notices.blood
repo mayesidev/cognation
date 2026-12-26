@@ -13,6 +13,7 @@ pub enum NoticeKind {
     LeadingZero, RepeatedSpace, LocalTime, PeriodTime, UndocumentedTag, LateSchema, ReusedUri,
     RepeatedLink, SelfAlias, EventContext, MissingPhrase, Privacy, PlaceTranslation,
     MultipleFiles, ExtendedText, OrdinanceStatus, LocalPath,
+    Delimiter, SortDate, CalendarSpelling, OrdinanceDate, MissingSealing, NameTranslation,
     LanguageRegistry, MediaRegistry, ExtensionMeaning, CropDimensions, IdentifierScope, Contact,
 }
 
@@ -40,6 +41,12 @@ priv fn notice(line: u64, move kind: NoticeKind) -> Notice {
         .MultipleFiles => "prefer a single file for cropped media",
         .ExtendedText => "prefer text/plain or text/html for inline text",
         .OrdinanceStatus => "this ordinance status is deprecated or discouraged in this context",
+        .Delimiter => "prefer a comma and one space between list items",
+        .SortDate => "prefer a single date without qualifiers for SDATE",
+        .CalendarSpelling => "name each calendar when mixing calendars and omit GREGORIAN for all-Gregorian dates",
+        .OrdinanceDate => "prefer Gregorian ordinance dates from 1830 onward",
+        .MissingSealing => "PEDI SEALING has no corresponding SLGC for this family",
+        .NameTranslation => "use the same name pieces in the original and its translation",
         .LocalPath => "prefer local media paths under media/",
         .LanguageRegistry => "language subtag registration requires the IANA registry",
         .MediaRegistry => "media type registration requires the IANA registry",

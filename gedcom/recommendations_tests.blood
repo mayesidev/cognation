@@ -55,3 +55,25 @@ test "sections 2.9, 2.10 and 3.3.4 separate registry and image checks from recom
          (16, .LocalPath, false)])?
     finish_gedcom_report(report, "§§2–3 external evidence")
 }
+
+test "sections 2.7 and 3.2.3 preserve empty list items and compare name pieces independently of order" {
+    let report = Report {}
+    let name = "0 INDI\n1 NAME Ann /Doe/\n2 GIVN Ann\n2 SURN Doe\n2 TRAN Anne /Doe/\n3 LANG fr\n"
+    let place = "1 BIRT\n2 PLAC London, , England\n"
+    expect_notices(mut report, "pieces and separators", "\u{FEFF}${document("${name}3 SURN Doe\n3 GIVN Anne\n$place")}",
+        [(9, .LanguageRegistry, true)])?
+    let missing = "${name}3 SURN Doe\n1 BIRT\n2 PLAC London,,England\n"
+    expect_notices(mut report, "omitted piece and compact separators", "\u{FEFF}${document(missing)}",
+        [(8, .NameTranslation, false), (9, .LanguageRegistry, true), (12, .Delimiter, false)])?
+    finish_gedcom_report(report, "§§2.7, 3.2.3 formatting")
+}
+
+test "section 3.4 PEDI SEALING refers to an ordinance for the same person and family" {
+    let report = Report {}
+    let person = "0 INDI\n1 FAMC @F@\n2 PEDI SEALING\n1 SLGC\n2 FAMC"
+    let families = "0 @F@ FAM\n1 CHIL @VOID@\n0 @G@ FAM\n1 CHIL @VOID@\n"
+    expect_notices(mut report, "same family", "\u{FEFF}${document("$person @F@\n$families")}", [])?
+    let other = "$person @G@\n0 INDI\n1 SLGC\n2 FAMC @F@\n$families"
+    expect_notices(mut report, "unrelated sealings", "\u{FEFF}${document(other)}", [(6, .MissingSealing, false)])?
+    finish_gedcom_report(report, "§3.4 PEDI")
+}
