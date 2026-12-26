@@ -42,3 +42,10 @@ test "section 3.2.2 missing or misplaced reciprocal links" {
         .MissingFamilyLink { person: "@B@", required: "FAMC", family_line: 1 })?
     finish_gedcom_report(report, "§3.2.2 invalid links")
 }
+
+test "section 3.1 standard pointers require the declared record type even for extension targets" {
+    let report = Report {}
+    expect_record_error(mut report, "FAMC target", "0 INDI\n1 FAMC @X@\n0 @X@ _LOC Paris\n", 2,
+        .WrongTarget { tag: "FAMC", target: "_LOC", expected: "FAM" })?
+    finish_gedcom_report(report, "§3.1 pointer targets")
+}

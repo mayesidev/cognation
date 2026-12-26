@@ -27,7 +27,7 @@ priv fn check_pointer(node: Structure, kind: str, records: std.SecureMap<str, u6
         fail problem(node.line, .UnresolvedPointer { id: node.value.clone() })
     }
     let target = nodes[index].tag
-    if !kind.is_empty() && !target.starts_with("_") && datatype != "@$target" {
+    if !kind.is_empty() && datatype != "@$target" {
         fail problem(node.line, .WrongTarget {
             tag: node.tag.clone(), target: target.clone(), expected: datatype[1..datatype.len()].clone()
         })
