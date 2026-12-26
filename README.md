@@ -28,10 +28,11 @@ to correct it, then run validation again. For example, if a family refers
 to a missing individual, check whether the reference is wrong or the
 individual was left out of the export.
 
-A successful result means your file passed Cognation’s
+Passing Cognation’s
 [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
-checks. It cannot guarantee full conformance or the historical accuracy
-of the family tree.
+checks doesn’t guarantee full conformance or historical accuracy. For
+newer minor releases, Cognation applies the rules it knows and flags the
+version as unverified.
 
 ## Contributing
 
