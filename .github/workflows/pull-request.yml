@@ -1,0 +1,52 @@
+name: Pull request checks
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pull-request-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: ${{ matrix.name }} checks
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Cognation
+            directory: .
+          - name: Drift checker
+            directory: tools/drift
+          - name: Registry generator
+            directory: tools/iana
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
+    steps:
+      - &checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - &blood
+        uses: ./.github/actions/setup-blood
+      - if: matrix.directory == 'tools/iana'
+        run: blood pkg fetch
+      - run: blood check
+      - run: blood lint
+      - run: blood test
+
+  release:
+    name: Cognation release build
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *blood
+      - run: blood build --release

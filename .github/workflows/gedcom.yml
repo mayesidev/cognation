@@ -21,18 +21,7 @@ jobs:
         with:
           persist-credentials: false
       - &blood
-        name: Install the project's Blood toolchain
-        shell: bash
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends clang
-          version=$(sed -n 's/^ *toolchain: "\([^"]*\)".*/\1/p' package.blood)
-          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          curl --fail --silent --show-error --location --retry 2 --proto '=https' \
-            "https://raw.githubusercontent.com/anomalyco/blood/v$version/tools/install/install.sh" \
-            --output "$RUNNER_TEMP/install-blood.sh"
-          sh "$RUNNER_TEMP/install-blood.sh" --version "$version"
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+        uses: ./.github/actions/setup-blood
       - name: Test change detection offline
         working-directory: tools/drift
         run: blood test
