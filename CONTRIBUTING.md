@@ -42,7 +42,7 @@ observe the actual result. Before submitting a test, ask whether it would
 still catch the defect if Cognation omitted a rule or interpreted it
 incorrectly.
 
-Use the [GEDCOM release pinned by the tests](gedcom/testing/fixtures.blood).
+Use the [GEDCOM release pinned by the tests](gedcom/test-utils/fixtures.blood).
 Identify the rule in the test name, a comment or the failure report so
 another contributor can verify the expectation.
 
