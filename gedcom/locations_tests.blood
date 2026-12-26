@@ -40,6 +40,12 @@ test "external identifier types use RFC 3986 URI references" {
         expect_record_error(mut report, "URI-reference", "0 INDI\n1 EXID 1\n2 TYPE $uri\n", 3,
             .InvalidPayload { structure: "EXID-TYPE", tag: "TYPE" })?
     }
+    for child in ["", "3 _P yes\n"] {
+        let prefix = "0 @R@ FAM\n1 EXID Sample\n2 TYPE"
+        expect_valid_records(mut report, "URI-reference", "$prefix #source\n$child")?
+        expect_record_error(mut report, "URI-reference", "$prefix bad%zz\n$child", 3,
+            .InvalidPayload { structure: "EXID-TYPE", tag: "TYPE" })?
+    }
     finish_gedcom_report(report, "§2.13 URI references, RFC 3986 §4.1")
 }
 
@@ -47,9 +53,39 @@ test "tag definitions pair an extension with a URI reference" {
     let report = Report {}
     let prefix = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n2 TAG"
     expect_valid_records(mut report, "TagDef", "$prefix _X #term\n")?
+    expect_valid_records(mut report, "TagDef", "$prefix _X \n")?
     for value in ["X #term", "_X  #term", "_X", "_X #%zz", "_X #é"] {
         expect_record_error(mut report, "TagDef", "$prefix $value\n", 5,
             .InvalidPayload { structure: "TAG", tag: "TAG" })?
     }
     finish_gedcom_report(report, "§2.14 tag definitions")
+}
+
+test "an undocumented child of EXID.TYPE still receives extension advice under section 1.5" {
+    let report = Report {}
+    let body = "0 @R@ FAM\n1 EXID Sample\n2 TYPE"
+    let child = "3 _P yes\n"
+    let expected: Vec<(u64, NoticeKind, bool)> = [(7, .UndocumentedTag, false), (7, .ExtensionMeaning, true)]
+    check_notices(mut report, "extension", versioned_document("7.0", "$body\n$child"), expected) catch {
+        Violations { problems } => {
+            report.context_errors.push_entry("line ${problems[0].line}: ${problems[0].message}", "extension")
+            expect_notices(mut report, "extension", versioned_document("7.0", "$body #source\n$child"), expected)?
+        },
+        _ => ?
+    }
+    finish_gedcom_report(report, "§1.5 extension advice")
+}
+
+test "EXID.TYPE explains how to correct an empty structure or malformed reference" {
+    let report = Report {}
+    for (branch, expected) in [("2 TYPE", "TYPE needs a value or a child structure"),
+        ("2 TYPE bad%zz", "TYPE requires a URI reference")] {
+        let result = outcome(.Document, document("0 FAM\n1 EXID Sample\n$branch\n"))?
+        let message = match result {
+            .Some(error) => error.message.clone(),
+            .None => "accepted"
+        }
+        compare_rule(mut report, "TYPE explanation", "$branch: $expected", "$branch: $message")
+    }
+    finish_gedcom_report(report, "§§1.2 and 2.13 EXID.TYPE")
 }

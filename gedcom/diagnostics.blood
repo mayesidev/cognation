@@ -41,6 +41,7 @@ pub enum ProblemKind {
     PlaceFormat { form_line: u64, expected: u64, actual: u64 },
     DuplicateTranslation { first_line: u64 },
     MissingTranslationMetadata,
+    HtmlEntity { entity: str },
     EmptyStructure { tag: str },
     MalformedVersion,
     UnsupportedVersion,
@@ -106,6 +107,7 @@ priv fn problem_message(kind: ProblemKind) -> str {
         .DuplicateTranslation { first_line } =>
             "TRAN must differ in language or media type from the structure on line $first_line",
         .MissingTranslationMetadata => "note TRAN requires LANG or MIME",
+        .HtmlEntity { entity } => "replace $entity with ${html_replacement(entity)} in exported HTML",
         .EmptyStructure { tag } => "$tag needs a value or a child structure",
         .MalformedVersion => "expected a numeric GEDCOM major.minor version with an optional patch",
         .UnsupportedVersion => "unsupported GEDCOM major version, expected ${GEDCOM_RELEASE.split(".")[0]}",
@@ -125,6 +127,31 @@ priv fn problem_message(kind: ProblemKind) -> str {
         .WrongTarget { tag, target, expected } => "$tag points to $target, expected $expected",
         .MissingFamilyLink { person, required, family_line } =>
             "$person needs a $required link to the family on line $family_line"
+    }
+}
+
+priv fn html_replacement(entity: str) -> str {
+    let code = match entity {
+        "&LT;" => '<',
+        "&GT;" => '>',
+        "&AMP;" => '&',
+        "&QUOT;" => '"',
+        "&copy;" | "&COPY;" => 169,
+        "&nbsp;" | "&NonBreakingSpace;" => 160,
+        _ if entity.starts_with("&#x") || entity.starts_with("&#X") =>
+            std.num.parse_u64_radix(entity[3..entity.len() - 1], 16) ?? 0,
+        _ if entity.starts_with("&#") => std.num.parse_u64(entity[2..entity.len() - 1]) ?? 0,
+        _ => 0
+    }
+    match code {
+        '<' => "&lt;",
+        '>' => "&gt;",
+        '&' => "&amp;",
+        '"' => "&quot;",
+        '\'' => "&apos;",
+        169 => "©",
+        160 => "U+00A0",
+        _ => "its Unicode character"
     }
 }
 

@@ -1,0 +1,143 @@
+namespace cognation
+
+priv fn html_problems(text: str, format: str) -> Vec<Problem>
+    fails { zip.Error, std.sys.IoError, GedzipError, std.Malformed } {
+    if format == "GEDCOM" { return violations(text)? }
+    let archive = zip.Archive.new()
+    archive.put("gedcom.ged", text, .Deflated)?
+    provide { std.sys.Random.Fixed } {
+        try {
+            let _ = validate_gedzip(archive.to_bytes(), false)?
+            []
+        } catch {
+            Violations { problems } => move problems,
+            _ => ?
+        }
+    }
+}
+
+priv fn shared_html(value: str) -> str {
+    versioned_document("7.0", "0 @R@ SNOTE $value\n1 MIME text/html\n")
+}
+
+priv fn expect_html_entities(mut report: Report, rule: str, value: str, entities: Vec<str>)
+    fails { zip.Error, std.sys.IoError, GedzipError, std.Malformed } {
+    let expected: Vec<ProblemKind> = []
+    for entity in entities { expected.push(.HtmlEntity { entity: entity.clone() }) }
+    for format in ["GEDCOM", "GEDZIP"] {
+        let errors = html_problems(shared_html(value), format)?
+        compare_html_kinds(mut report, rule, "$format ${std.json.encode(value)}", errors, expected)
+    }
+}
+
+test "section 3.3.4 distinguishes HTML references from core XML entities and literal text" {
+    let report = Report {}
+    for value in ["&amp;", "&lt;", "&gt;", "©", "\u{A0}", "<p title='&quot;A&apos;s&quot;'>A & B &amp;copy;</p>"] {
+        expect_html_entities(mut report, "core entities and Unicode", "A $value B", [])?
+    }
+    for value in ["&copy;", "&nbsp;", "&#169;", "&#xA0;", "&eacute;"] {
+        expect_html_entities(mut report, "other references", "A $value B", [value.clone()])?
+    }
+    finish_gedcom_report(report, "§3.3.4 MIME export and §4 embedded dataset")
+}
+
+test "HTML comments end before subsequent character references on the same line" {
+    let report = Report {}
+    expect_html_entities(mut report, "comments", "<!-- 雪> &copy; -->", [])?
+    expect_html_entities(mut report, "comments", "<!-- &reg; --> &copy; &nbsp;", ["&copy;", "&nbsp;"])?
+    finish_gedcom_report(report, "§3.3.4 MIME and HTML §13.2.5 comment states")
+}
+
+test "quoted HTML attributes cannot start comments or raw text elements" {
+    let report = Report {}
+    for value in ["<p title=\"<!--\">&copy;</p>", "<p title='<!--'>&copy;</p>",
+        "<p title='> <!-- &copy;'>x</p>", "<p title='<style>'>&copy;</p>"] {
+        expect_html_entities(mut report, "quoted attributes", value, ["&copy;"])?
+    }
+    finish_gedcom_report(report, "§3.3.4 MIME and HTML §13.2.5 attribute value states")
+}
+
+test "HTML style and script contents are raw text until the matching end tag" {
+    let report = Report {}
+    expect_html_entities(mut report, "raw text", "<style>p::after { content: \"&copy;\"; }</style>", [])?
+    expect_html_entities(mut report, "raw text", "<script>const s = '&copy;'</script>", [])?
+    for tag in ["style", "script", "iframe", "noembed", "noframes", "xmp"] {
+        expect_html_entities(mut report, "start tag attribute", "<$tag title='&reg;'></$tag>", ["&reg;"])?
+        let value = "<$tag> &copy; </${tag}x> &copy; </$tag> &nbsp;"
+        expect_html_entities(mut report, "raw text boundaries", value, ["&nbsp;"])?
+    }
+    expect_html_entities(mut report, "raw text boundaries", "<StYle type='a>b'>&copy;</STYLE > &nbsp;", ["&nbsp;"])?
+    expect_html_entities(mut report, "raw text boundaries", "<SCRIPT>&copy;</style> &reg;</script>&nbsp;", ["&nbsp;"])?
+    finish_gedcom_report(report, "§3.3.4 MIME and HTML §13.2.5 RAWTEXT and script data states")
+}
+
+test "HTML title and textarea contents still recognize character references" {
+    let report = Report {}
+    for tag in ["title", "textarea"] {
+        expect_html_entities(mut report, "RCDATA", "<$tag><!-- &copy; --></$tag>", ["&copy;"])?
+    }
+    finish_gedcom_report(report, "§3.3.4 MIME and HTML §13.2.5 RCDATA state")
+}
+
+test "shared HTML notes suggest replacements that preserve HTML escaping" {
+    let report = Report {}
+    for (value, replacement) in [("&copy;", "©"), ("&nbsp;", "U+00A0"), ("&#60;", "&lt;"),
+        ("&#x003C;", "&lt;"), ("&#X3e;", "&gt;"), ("&#038;", "&amp;"), ("&#34;", "&quot;"),
+        ("&#x27;", "&apos;"), ("&LT;", "&lt;"), ("&GT;", "&gt;"), ("&AMP;", "&amp;"), ("&QUOT;", "&quot;")] {
+        for format in ["GEDCOM", "GEDZIP"] {
+            let errors = html_problems(shared_html(value), format)?
+            let result = if errors.len() == 1 { errors[0].message.clone() } else { "${errors.len()} problems" }
+            compare_rule(mut report, "replacement advice", "$format replace $value with $replacement in exported HTML",
+                "$format $result")
+        }
+    }
+    finish_gedcom_report(report, "§3.3.4 MIME export and §4 embedded dataset")
+}
+
+test "HTML references retain physical lines across comments, raw text and continuations" {
+    let report = Report {}
+    let note = "0 INDI\n1 NOTE © &amp;copy;\n2 CONT René &copy;\n2 CONT &nbsp;\n2 MIME text/html\n"
+    let cases: Vec<(str, u64, str)> = [
+        (shared_html("A &copy; B"), 4, "&copy;"),
+        (shared_html("A &nbsp; B"), 4, "&nbsp;"),
+        (shared_html("<!--\n1 CONT --> &copy;"), 5, "&copy;"),
+        (shared_html("<style>\n1 CONT p {}\n1 CONT </style> &copy;"), 6, "&copy;"),
+        (document(note), 6, "&copy;"),
+        (document(note), 7, "&nbsp;")
+    ]
+    for format in ["GEDCOM", "GEDZIP"] {
+        for (text, line, entity) in cases {
+            let errors = html_problems(text, format)?
+            let locations: Vec<u64> = []
+            for error in errors {
+                if error.kind is .HtmlEntity { entity: value } && value == entity { locations.push(error.line) }
+            }
+            let label = "$format ${std.json.encode(text)} $entity"
+            compare_rule(mut report, "physical line", "$label: [$line]", "$label: ${std.json.encode(locations)}")
+        }
+    }
+    finish_gedcom_report(report, "§§1.3 and 3.3.4 HTML continuation lines")
+}
+
+test "an invalid language does not hide independent HTML violations" {
+    let report = Report {}
+    let cases = [
+        "0 @R@ SNOTE &copy;\n1 MIME text/html\n1 LANG bad!\n",
+        "0 @R@ SNOTE Text\n1 LANG bad!\n1 MIME text/html\n1 TRAN &copy;\n2 LANG fr\n",
+        "0 @R@ SNOTE Text\n1 MIME text/html\n1 TRAN &copy;\n2 LANG bad!\n",
+        "0 @R@ SNOTE Text\n1 TRAN &copy;\n2 LANG bad!\n2 MIME text/html\n"
+    ]
+    for body in cases {
+        for format in ["GEDCOM", "GEDZIP"] {
+            let errors = html_problems(document(body), format)?
+            let label = "$format ${std.json.encode(body)}"
+            let kinds: Vec<ProblemKind> = []
+            for error in errors { kinds.push(error.kind.clone()) }
+            let html = kinds.contains(.HtmlEntity { entity: "&copy;" })
+            let language = kinds.contains(.InvalidPayload { structure: "LANG", tag: "LANG" })
+            compare_rule(mut report, "independent violations", "$label: 2 HTML=true LANG=true",
+                "$label: ${errors.len()} HTML=$html LANG=$language")
+        }
+    }
+    finish_gedcom_report(report, "§3.3.4 MIME, LANG and NOTE-TRAN")
+}

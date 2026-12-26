@@ -1,0 +1,32 @@
+namespace cognation
+
+priv fn compare_html_kinds(mut report: Report, rule: str, label: str, errors: Vec<Problem>, expected: Vec<ProblemKind>) {
+    let kinds: Vec<ProblemKind> = []
+    for error in errors { kinds.push(error.kind.clone()) }
+    let _ = report.rules.insert(rule.clone())
+    if kinds == expected { return }
+    let wanted: Vec<str> = []
+    let actual: Vec<str> = []
+    for kind in expected { wanted.push(problem_message(kind)) }
+    for error in errors { actual.push(error.message.clone()) }
+    report.failures.push_entry(rule.clone(), "$label: expected ${std.json.encode(wanted)}, got ${std.json.encode(actual)}")
+}
+
+test "section 3.3.4 MIME applies to HTML payloads and translations that inherit HTML" {
+    let report = Report {}
+    let note = "0 INDI\n1 NOTE A &amp; B\n2 MIME Text/HTML; charset=utf-8\n"
+    let cases = [
+        ("inline note", "0 INDI\n1 NOTE &copy;\n2 MIME text/html\n", "&copy;"),
+        ("inherited HTML", "${note}2 TRAN A &copy; B\n3 LANG fr\n", "&copy;"),
+        ("explicit HTML", "0 SNOTE Text\n1 TRAN &reg;\n2 MIME text/html\n", "&reg;"),
+        ("transcription", "0 SOUR\n1 TEXT &copy;\n2 MIME text/html\n", "&copy;")
+    ]
+    for (rule, body, entity) in cases {
+        compare_html_kinds(mut report, rule, body, violations(document(body))?, [.HtmlEntity { entity: entity.clone() }])
+    }
+    expect_valid_records(mut report, "plain translation", "${note}2 TRAN &copy;\n3 MIME text/plain\n")?
+    for suffix in ["", "1 MIME text/plain\n", "1 MIME text/markdown\n"] {
+        expect_valid_records(mut report, "other media", "0 SNOTE &nbsp; &copy;\n$suffix")?
+    }
+    finish_gedcom_report(report, "§3.3.4 MIME and NOTE-TRAN")
+}
