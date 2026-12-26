@@ -28,11 +28,19 @@ priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
 
 priv fn check_records(nodes: Vec<Structure>) needs { std.sys.Random } fails { Problem, std.sys.IoError } {
     let records = index_records(nodes)?
-    check_structures(nodes, records)?
+    let structures = check_structures(nodes, records)?
+    check_source_cycles(nodes, structures, records)?
     check_reciprocal_family_links(nodes, records)?
 }
 
-priv fn check_structures(nodes: Vec<Structure>, records: std.SecureMap<str, u64>) fails { Problem } {
+priv struct Resolved {
+    kind: str,
+    children: Vec<u64> = [],
+}
+
+priv fn check_structures(nodes: Vec<Structure>, records: std.SecureMap<str, u64>) -> Vec<Resolved>
+    fails { Problem } {
+    let structures = Vec.with_capacity<Resolved>(nodes.len())
     let stack: Vec<Frame> = []
     for i in 0..nodes.len() {
         let node = nodes[i]
@@ -44,10 +52,15 @@ priv fn check_structures(nodes: Vec<Structure>, records: std.SecureMap<str, u64>
         } else if !kind.is_empty() {
             check_text_payload(node, kind)?
         }
+        if node.level > 0 {
+            structures[stack[node.level - 1].index].children.push(i)
+        }
+        structures.push(Resolved { kind: kind.clone() })
         let rules = children(kind)
         stack.push(Frame { index: i, kind: move kind, rules: move rules, seen: [] })
     }
     close_frames(mut stack, nodes, nodes.len(), 0)?
+    move structures
 }
 
 priv fn close_frames(mut stack: Vec<Frame>, nodes: Vec<Structure>, next_index: u64, level: u64) fails { Problem } {

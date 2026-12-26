@@ -1,0 +1,50 @@
+namespace cognation
+
+@derive(Copy)
+priv enum Visit { Unseen, Active, Done }
+
+priv struct SourceWalk {
+    record: u64,
+    next: u64,
+}
+
+priv fn source_link(record: str, kind: str) -> bool {
+    match record {
+        "record-SOUR" => kind == "SNOTE" || kind == "OBJE",
+        "record-SNOTE" | "record-OBJE" => kind == "SOUR",
+        _ => false
+    }
+}
+
+priv fn check_source_cycles(nodes: Vec<Structure>, structures: Vec<Resolved>, records: std.SecureMap<str, u64>)
+    fails { Problem } {
+    let visits = Vec.filled<Visit>(nodes.len(), .Unseen)
+    let stack: Vec<SourceWalk> = []
+    for start in 0..nodes.len() {
+        if nodes[start].level != 0 || visits[start] is .Done { continue }
+        if !contains_token("SOUR OBJE SNOTE", nodes[start].tag) { continue }
+        stack.push(SourceWalk { record: start, next: start + 1 })
+        visits[start] = .Active
+        while !stack.is_empty() {
+            let top = stack.len() - 1
+            let record = stack[top].record
+            let i = stack[top].next
+            if i == nodes.len() || nodes[i].level == 0 {
+                visits[record] = .Done
+                stack.truncate(top)
+                continue
+            }
+            stack[top].next += 1
+            if !source_link(structures[record].kind, structures[i].kind) { continue }
+            let .Some(target) = records.get_cloned(nodes[i].value) else { continue }
+            match visits[target] {
+                .Active => fail problem(nodes[i].line, .SourceCycle { record_line: nodes[target].line }),
+                .Done => continue,
+                .Unseen => {
+                    visits[target] = .Active
+                    stack.push(SourceWalk { record: target, next: target + 1 })
+                }
+            }
+        }
+    }
+}
