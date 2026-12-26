@@ -1,0 +1,94 @@
+namespace cognation
+
+priv fn possible_image(nodes: Vec<Structure>, structures: Vec<Resolved>, file: u64) -> bool {
+    for child in structures[file].children {
+        if structures[child].kind != "FORM" { continue }
+        let media = std.text.ascii_lower_str(nodes[child].value)
+        // A generic binary type can still describe an image. Pixel bounds need the file itself.
+        return !media.starts_with("audio/") && !media.starts_with("text/") && !media.starts_with("font/")
+    }
+    false
+}
+
+@derive(Copy)
+priv struct CropTarget {
+    files: u64 = 0,
+    dimensions: Option<Pixels> = .None,
+}
+
+priv fn crop_target(nodes: Vec<Structure>, structures: Vec<Resolved>, record: u64) -> Option<CropTarget>
+    needs { Images } {
+    let target = CropTarget {}
+    let selected = false
+    if structures[record].kind != "record-OBJE" { return .None }
+    for file in structures[record].children {
+        if structures[file].kind != "FILE" { continue }
+        target.files += 1
+        if !selected {
+            if structures[file].invalid { return .Some(target) }
+            for child in structures[file].children {
+                if structures[child].kind == "FORM" && structures[child].invalid { return .Some(target) }
+            }
+        }
+        if selected || !possible_image(nodes, structures, file) { continue }
+        // An unreadable candidate could be the first pixel image. A later file cannot establish its bounds.
+        selected = true
+        target.dimensions = Images.dimensions(nodes[file].value)
+    }
+    if !selected { return .None }
+    .Some(target)
+}
+
+priv fn check_bounds(nodes: Vec<Structure>, structures: Vec<Resolved>, crop: u64, size: Pixels) fails { Problem } {
+    let left: u64 = 0
+    let top: u64 = 0
+    let width: u64 = 0
+    let height: u64 = 0
+    for child in structures[crop].children {
+        if structures[child].invalid { return }
+        let number = std.num.parse_u64(nodes[child].value) ?? std.u64.MAX
+        match structures[child].kind {
+            "LEFT" => left = number,
+            "TOP" => top = number,
+            "WIDTH" => width = number,
+            "HEIGHT" => height = number,
+            _ => ()
+        }
+    }
+    if left > size.width || top > size.height || width > size.width - left || height > size.height - top {
+        fail problem(nodes[crop].line, .CropBounds { width: size.width, height: size.height })
+    }
+}
+
+priv fn check_crops(nodes: Vec<Structure>, structures: Vec<Resolved>, details: bool,
+    mut notices: Vec<Notice>, mut problems: Vec<Problem>) needs { Images } {
+    let targets = Map.new<u64, CropTarget>()
+    for i in 0..structures.len() {
+        if structures[i].kind != "CROP" || structures[i].invalid { continue }
+        let line = nodes[i].line
+        let parent = structures[i].parent
+        if structures[parent].invalid { continue }
+        let .Some(record) = structures[parent].target else {
+            if !nodes[parent].pointer || nodes[parent].value == "@VOID@" {
+                problems.push(problem(line, .InvalidCrop))
+            }
+            continue
+        }
+        if structures[record].invalid { continue }
+        let target = if targets.lookup(record) is .Some(t) { t } else {
+            let .Some(t) = crop_target(nodes, structures, record) else {
+                problems.push(problem(line, .InvalidCrop))
+                continue
+            }
+            targets.insert(record, t)
+            t
+        }
+        if details && target.files > 1 { notices.push(notice(line, .MultipleFiles)) }
+        if target.dimensions is .Some(size) {
+            let result = try check_bounds(nodes, structures, i, size)
+            if result is .Err(error) { problems.push(error.clone()) }
+        } else if details {
+            notices.push(notice(line, .CropDimensions))
+        }
+    }
+}

@@ -1,0 +1,37 @@
+namespace drift
+
+@derive(Copy)
+priv struct InvalidBaseline {}
+
+priv fn baseline(manifest: str) -> Map<str, str> fails { InvalidBaseline } {
+    let expected = Map.new<str, str>()
+    for line in manifest.lines() {
+        let pair = line.split("  ")
+        if pair.len() != 2 || pair[0].len() != 64 || !safe_name(pair[1]) || expected.contains(pair[1]) {
+            fail InvalidBaseline {}
+        }
+        expected.insert(pair[1].clone(), pair[0].clone())
+    }
+    if !expected.contains(HTML) || !expected.contains(NOTES) { fail InvalidBaseline {} }
+    move expected
+}
+
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env }
+    fails { InvalidBaseline, std.sys.IoError, std.Malformed } {
+    let args = std.os.args()
+    if args.is_empty() || !stable(args[0]) { fail InvalidBaseline {} }
+    let expected = baseline(std.sys.Fs.read_text("../../gedcom/test-utils/release.sha256")?)?
+    let review = provide { Curl } {
+        compare(args[0], expected) catch {
+            Unavailable { url } => {
+                std.sys.Stdio.eprintln("GEDCOM comparison incomplete. Unavailable or invalid upstream data at $url")
+                return 1
+            }
+        }
+    }
+    std.sys.Stdio.write_out(review.summary)?
+    if args.len() > 1 {
+        std.sys.write_text(args[1], fingerprint(review))?
+    }
+    0
+}

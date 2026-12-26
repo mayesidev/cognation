@@ -1,0 +1,5 @@
+Package {
+    name: "iana"
+    entry: "iana.main"
+    deps: [Dep { name: "xml", source: .Blood }]
+}

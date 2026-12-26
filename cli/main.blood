@@ -1,0 +1,60 @@
+namespace cognation
+
+priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Random } fails { std.sys.IoError } {
+    let usage = "Usage: cognation validate [--details] <file.ged>"
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+        std.sys.Stdio.write_out("$usage\n")?
+        return 0
+    }
+    let details = args.len() == 3 && args[1] == "--details"
+    let plain = args.len() == 2 && args[1] != "--details"
+    if (!plain && !details) || args[0] != "validate" {
+        std.sys.Stdio.eprintln(usage)
+        return 2
+    }
+    let path = args[args.len() - 1]
+    let text = std.sys.Fs.read_text(path) catch {
+        std.Malformed { at } => {
+            std.sys.Stdio.eprintln("$path: invalid UTF-8 at byte offset $at")
+            return 1
+        },
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("$path: unable to read file")
+            return 2
+        }
+    }
+    let directory = std.path.parent(path) ?? ""
+    let result = try {
+        provide { LocalImages(move directory) } {
+            if details { inspect(text)? } else { validate(text)? }
+        }
+    } catch {
+        Violations { problems } => {
+            for error in problems {
+                std.sys.Stdio.eprintln("$path:${error.line}: ${error.message}")
+            }
+            return 1
+        },
+        _ => ?
+    }
+    if details && !std.text.ascii_lower_str(path).ends_with(".ged") {
+        std.sys.Stdio.eprintln("$path: warning: use the .ged filename extension")
+    }
+    for item in result.notices {
+        let label = if item.unverified { "unverified" } else { "warning" }
+        std.sys.Stdio.eprintln("$path:${item.line}: $label: ${item.message}")
+    }
+    std.sys.Stdio.write_out("$path: GEDCOM ${result.version} structural checks passed\n")?
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        run(std.os.args()) catch {
+            std.sys.IoError { .. } => {
+                std.sys.Stdio.eprintln("cognation: I/O error")
+                2
+            }
+        }
+    }
+}

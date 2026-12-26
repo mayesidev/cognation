@@ -1,0 +1,51 @@
+namespace cognation
+
+test "valid integers, lists and exact coordinate boundaries" {
+    let report = Report {}
+    expect_valid_records(mut report, "List#Enum", "0 INDI\n1 RESN PRIVACY, LOCKED, _1\n")?
+    expect_valid_records(mut report, "nonNegativeInteger", "0 INDI\n1 NCHI 0\n")?
+    expect_valid_records(mut report, "coordinates", "0 INDI\n1 BIRT\n2 PLAC Town\n3 MAP\n4 LATI S90.0\n4 LONG E180\n")?
+    finish_gedcom_report(report, "§§2.2–3, 2.7, 2.15–16 valid payloads")
+}
+
+test "invalid integers, lists, surname delimiters and coordinates" {
+    let report = Report {}
+    expect_record_error(mut report, "nonNegativeInteger", "0 INDI\n1 NCHI -1\n", 2,
+        .InvalidPayload { structure: "INDI-NCHI", tag: "NCHI" })?
+    expect_record_error(mut report, "Name", "0 INDI\n1 NAME Doe/\n", 2,
+        .InvalidPayload { structure: "INDI-NAME", tag: "NAME" })?
+    for value in ["PRIVACY, WRONG", "PRIVACY,,LOCKED", "LOCKED PRIVACY", "LOCK", "OCKED", "_", "_custom"] {
+        expect_record_error(mut report, "List#Enum", "0 INDI\n1 RESN $value\n", 2,
+            .InvalidPayload { structure: "RESN", tag: "RESN" })?
+    }
+    let map = "0 INDI\n1 BIRT\n2 PLAC Town\n3 MAP"
+    expect_record_error(mut report, "Latitude", "$map\n4 LATI N90.00000000000000001\n4 LONG E45\n", 5,
+        .InvalidPayload { structure: "LATI", tag: "LATI" })?
+    expect_record_error(mut report, "Latitude", "$map\n4 LATI E45\n4 LONG E45\n", 5,
+        .InvalidPayload { structure: "LATI", tag: "LATI" })?
+    expect_record_error(mut report, "Longitude", "$map\n4 LATI N45\n4 LONG W181\n", 6,
+        .InvalidPayload { structure: "LONG", tag: "LONG" })?
+    finish_gedcom_report(report, "§§2.2–3, 2.7–8, 2.15–16 invalid payloads")
+}
+
+test "section 2.7 spaces belong to list delimiters and empty text items are permitted" {
+    let report = Report {}
+    let prefix = "0 INDI\n1 BIRT\n2 PLAC"
+    for value in [" Paris, France", "Paris, France ", "   "] {
+        expect_record_error(mut report, "List#Text", "$prefix $value\n", 3,
+            .InvalidPayload { structure: "PLAC", tag: "PLAC" })?
+    }
+    for value in [", , one, more,", "Paris  ,   France", " ,Paris, "] {
+        expect_valid_records(mut report, "List#Text", "$prefix $value\n")?
+    }
+    finish_gedcom_report(report, "§2.7 list delimiters")
+}
+
+test "section 3.2.3 structured address fields cannot replace the formatted address" {
+    let report = Report {}
+    let prefix = "0 REPO\n1 NAME Archive\n1 ADDR"
+    expect_record_error(mut report, "ADDR", "$prefix\n2 CITY Paris\n", 3,
+        .InvalidPayload { structure: "ADDR", tag: "ADDR" })?
+    expect_valid_records(mut report, "ADDR", "$prefix 1 Rue Royale\n2 CONT Paris\n2 CITY Paris\n")?
+    finish_gedcom_report(report, "§3.2.3 address")
+}

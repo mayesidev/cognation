@@ -1,0 +1,55 @@
+namespace cognation
+
+test "local file paths preserve URL escaping and exclude parent segments" {
+    let report = Report {}
+    for path in ["portrait.jpg", "media/Zoë%20H.jpg", "./a..b", "dir/a:b", "x%3Fy%23z", "a%09b", "META-INF/photo"] {
+        expect_valid_records(mut report, "local file", "0 OBJE\n1 FILE $path\n2 FORM image/jpeg\n")?
+    }
+    for path in ["/a", "//host/a", "../a", "a/..", "a/.%2E/b", "a/%2e%2E/b", "a?x", "a#x",
+        "a b", "a\\b", "a%5cb", "a%00", "a%7F", "a%C2%80", "a%EF%BF%BF", "a%2", "a%xx"] {
+        expect_record_error(mut report, "local file", "0 OBJE\n1 FILE $path\n2 FORM image/jpeg\n", 2,
+            .InvalidPayload { structure: "FILE", tag: "FILE" })?
+    }
+    finish_gedcom_report(report, "§2.12 local file paths")
+}
+
+test "absolute file URLs use WHATWG syntax and GEDCOM schemes" {
+    let report = Report {}
+    for path in ["https://例.org/家?x=1#photo", "HTTP://127.0.0.1:65535/a", "ftp://[::1]/a%20b",
+        "file:///C:/a.jpg", "file://server/share/a", "https://example.org/../a"] {
+        expect_valid_records(mut report, "absolute URL", "0 OBJE\n1 FILE $path\n2 FORM image/jpeg\n")?
+    }
+    for path in ["data:,a", "sftp://host/a", "C:/a", "http:/a", "https:///a", "http://user@host/a",
+        "http://host:65536/a", "file://host:1/a", "http://127.1/a", "http://0xff/a",
+        "http://[x]/a", "https://host/a b", "https://host/a\\b", "https://host/a%zz",
+        "https://host/a#b#c", "https://host/\u{FDD0}"] {
+        expect_record_error(mut report, "absolute URL", "0 OBJE\n1 FILE $path\n2 FORM image/jpeg\n", 2,
+            .InvalidPayload { structure: "FILE", tag: "FILE" })?
+    }
+    finish_gedcom_report(report, "§2.12 absolute URLs, WHATWG §4.3")
+}
+
+test "external identifier types use RFC 3986 URI references" {
+    let report = Report {}
+    for uri in ["urn:example:id", "../ids/a:b", "?q=1#x", "#type", "//user:pass@[::1]:65536/a",
+        "x://[v1.a:b]/", "https://example.org/%C3%A9"] {
+        expect_valid_records(mut report, "URI-reference", "0 INDI\n1 EXID 1\n2 TYPE $uri\n")?
+    }
+    for uri in ["1a:b", "a b", "a\\b", "%f", "a?%zz", "a#b#c", "a[b]", "https://example.org/é",
+        "//example.org:x", "//bad%zz/", "//a@b@c/", "//[::z]/"] {
+        expect_record_error(mut report, "URI-reference", "0 INDI\n1 EXID 1\n2 TYPE $uri\n", 3,
+            .InvalidPayload { structure: "EXID-TYPE", tag: "TYPE" })?
+    }
+    finish_gedcom_report(report, "§2.13 URI references, RFC 3986 §4.1")
+}
+
+test "tag definitions pair an extension with a URI reference" {
+    let report = Report {}
+    let prefix = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n2 TAG"
+    expect_valid_records(mut report, "TagDef", "$prefix _X #term\n")?
+    for value in ["X #term", "_X  #term", "_X", "_X #%zz", "_X #é"] {
+        expect_record_error(mut report, "TagDef", "$prefix $value\n", 5,
+            .InvalidPayload { structure: "TAG", tag: "TAG" })?
+    }
+    finish_gedcom_report(report, "§2.14 tag definitions")
+}

@@ -1,0 +1,88 @@
+namespace cognation
+
+priv fn check_cardinality(mut report: Report, spec: Examples, row: Vec<str>)
+    fails { std.NotFound, std.sys.IoError } {
+    let parent = row[0]
+    let child_kind = row[1]
+    let tag = spec.tags.get(child_kind)?
+    let rule = "$parent.$tag"
+    let (prefix, level) = example_prefix(spec, parent, .Document)?
+    let parent_line = prefix.lines().len() + 1
+    prefix.push(example_branch(spec, parent, level, child_kind)?)
+    let child = if child_kind == "OBJE" { example_with_value(spec, child_kind, level + 1, "", "@VOID@")? }
+        else { example_branch(spec, child_kind, level + 1, "")? }
+    let second = match child_kind {
+        "TAG" => "${level + 1} TAG _TWO https://example.org/two\n",
+        "FILE-TRAN" => "${level + 1} TRAN media/copy.pdf\n${level + 2} FORM application/pdf\n",
+        "NAME-TRAN" | "PLAC-TRAN" | "NOTE-TRAN" => "${level + 1} TRAN Exemple\n${level + 2} LANG fr\n",
+        _ => child
+    }
+
+    let without_child = "${prefix}0 TRLR\n"
+    let with_two = "$prefix$child${second}0 TRLR\n"
+    let absent = outcome(.Document, without_child)?
+    let single = outcome(.Document, "$prefix${child}0 TRLR\n")?
+    let repeated = outcome(.Document, with_two)?
+    let actual = observed_cardinality(parent, tag, absent, single, repeated) catch {
+        Problem { message, .. } => {
+            report.context_errors.push_entry(move message, rule.clone())
+            compare_rule(mut report, rule, row[2], isolated_cardinality(parent, tag))
+            return
+        }
+    }
+    compare_rule(mut report, rule, row[2], actual)
+    if actual != row[2] { return }
+    if absent.is_some() {
+        compare_problem(mut report, rule, without_child, absent, parent_line,
+            .MissingChild { parent: parent.clone(), tag: spec.tags.get(parent)?, child: tag.clone() })
+    }
+    if repeated.is_some() {
+        let second_line = prefix.lines().len() + child.lines().len() + 1
+        compare_problem(mut report, rule, with_two, repeated, second_line,
+            .DuplicateChild { parent: parent.clone(), child: tag.clone() })
+    }
+}
+
+priv fn observed_cardinality(parent: str, tag: str, absent: Option<Problem>, single: Option<Problem>,
+    repeated: Option<Problem>) -> str fails { Problem } {
+    if single is .Some(error) {
+        if error.kind is .ForbiddenChild { parent: owner, child } && owner == parent && child == tag {
+            return "child forbidden"
+        }
+        fail error.clone()
+    }
+    let minimum = match absent {
+        .None => "0",
+        .Some(error) => match error.kind {
+            .MissingChild { parent: owner, child, .. } if owner == parent && child == tag => "1",
+            _ => fail error.clone()
+        }
+    }
+    let maximum = match repeated {
+        .None => "M",
+        .Some(error) => match error.kind {
+            .DuplicateChild { parent: owner, child } if owner == parent && child == tag => "1",
+            _ => fail error.clone()
+        }
+    }
+    "{$minimum:$maximum}"
+}
+
+priv fn isolated_cardinality(parent: str, tag: str) -> str {
+    let rules = children(parent)
+    let seen: Vec<str> = []
+    for other in rules.required.split(" ") {
+        if !other.is_empty() && other != tag { seen.push(other.clone()) }
+    }
+    if parent == "NOTE-TRAN" { seen.push(if tag == "LANG" { "MIME" } else { "LANG" }) }
+    let frame = Frame { kind: parent.clone(), index: 0, rules: move rules, seen: move seen }
+    let node = Structure { line: 1, level: 0, tag: parent.clone(), xref: "", value: "", pointer: false }
+    let child = Structure { line: 2, level: 1, tag: tag.clone(), xref: "", value: "", pointer: false }
+    let absent: Vec<Problem> = []
+    finish_structure(frame, node, false, mut absent)
+    let single = try accept_child(mut frame, child, false)
+    let repeated = try accept_child(mut frame, child, false)
+    observed_cardinality(parent, tag, absent.get_cloned(0), single.err(), repeated.err()) catch {
+        Problem { message, .. } => "blocked in isolation: $message"
+    }
+}

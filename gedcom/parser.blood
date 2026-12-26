@@ -1,0 +1,134 @@
+namespace cognation
+
+pub struct Structure {
+    line: u64,
+    level: u64,
+    xref: str,
+    tag: str,
+    value: str,
+    // Decoded text and a pointer can have identical values after @@ unescaping.
+    pointer: bool,
+    incomplete: bool = false,
+}
+
+priv fn parse_level(prefix: str, line: u64) -> u64 fails { Problem } {
+    if !digits(prefix) || (prefix.len() > 1 && prefix.starts_with("0")) {
+        fail problem(line, .InvalidLevel)
+    }
+    std.num.parse_u64(prefix) catch {
+        std.Malformed { .. } | std.Overflow { .. } => fail problem(line, .LevelOverflow)
+    }
+}
+
+priv fn parse_identifier(s: str, mut start: u64, level: u64, line: u64) -> str fails { Problem } {
+    if start >= s.len() || s.byte(start) != '@' { return "" }
+    let end = s.find_from(" ", start) ?? s.len()
+    let id = s[start..end].clone()
+    if level != 0 || !valid_reference(id) || id == "@VOID@" {
+        fail problem(line, .InvalidIdentifier)
+    }
+    start = end + 1
+    move id
+}
+
+priv fn decode_value(s: str, tag_end: u64, tag: str, line: u64) -> (str, bool) fails { Problem } {
+    if tag_end == s.len() { return ("", false) }
+    let start = tag_end + 1
+    if start == s.len() { fail problem(line, .MissingValue { tag: tag.clone() }) }
+    if s.byte(start) != '@' { return (s[start..s.len()].clone(), false) }
+    if s[start..s.len()].starts_with("@@") { return (s[start + 1..s.len()].clone(), false) }
+    if !valid_reference(s[start..s.len()]) { fail problem(line, .InvalidPointer { tag: tag.clone() }) }
+    (s[start..s.len()].clone(), true)
+}
+
+priv fn parse_line(s: str, line: u64) -> Structure fails { Problem } {
+    for c in s.chars() {
+        if banned_character(c) {
+            fail problem(line, .ForbiddenCharacter)
+        }
+    }
+    let level_end = s.find(" ") ?? s.len()
+    let level = parse_level(s[0..level_end], line)?
+    let start = level_end + 1
+    let xref = parse_identifier(s, mut start, level, line)?
+    if start >= s.len() { fail problem(line, .MissingTag) }
+    let end = s.find_from(" ", start) ?? s.len()
+    let tag = s[start..end].clone()
+    if !valid_tag(tag) {
+        fail problem(line, .InvalidTag)
+    }
+    if tag == "CONC" { fail problem(line, .ReservedConc) }
+    let (value, pointer) = decode_value(s, end, tag, line)?
+    Structure { line, level, xref: move xref, tag: move tag, value: move value, pointer }
+}
+
+priv fn append_structure(mut nodes: Vec<Structure>, move node: Structure) fails { Problem } {
+    let count = nodes.len()
+    if node.level > 0 && (count == 0 || node.level > nodes[count - 1].level + 1) {
+        fail problem(node.line, .SkippedParent)
+    }
+    if node.tag != "CONT" {
+        nodes.push(move node)
+        return
+    }
+    if count == 0 || node.level != nodes[count - 1].level + 1 || node.pointer || nodes[count - 1].pointer {
+        fail problem(node.line, .InvalidContinuation)
+    }
+    nodes[count - 1].value.push("\n")
+    nodes[count - 1].value.push(node.value)
+}
+
+pub struct Parsed {
+    pub nodes: Vec<Structure> = [],
+    pub problems: Vec<Problem> = [],
+    lost_record: bool = false,
+}
+
+priv fn recovery_level(mut parsed: Parsed, raw: str) -> u64 {
+    let end = raw.find(" ") ?? raw.len()
+    let level = std.num.parse_u64(raw[0..end]) ?? 0
+    if level == 0 { parsed.lost_record = true }
+    let i = parsed.nodes.len()
+    while i > 0 && level > 0 {
+        i -= 1
+        if parsed.nodes[i].level < level {
+            parsed.nodes[i].incomplete = true
+            break
+        }
+    }
+    level
+}
+
+pub fn parse(text: str) -> Parsed {
+    let parsed = Parsed {}
+    let start: u64 = if text.starts_with("\u{FEFF}") { 3 } else { 0 }
+    let line: u64 = 1
+    let resume: Option<u64> = .None
+    while start < text.len() {
+        let end = start
+        while end < text.len() && text.byte(end) != '\r' && text.byte(end) != '\n' {
+            end += 1
+        }
+        let raw = text[start..end]
+        if end == text.len() { parsed.problems.push(problem(line, .MissingTerminator)) }
+        let result = try {
+            let node = parse_line(raw, line)?
+            if resume is .None || (resume is .Some(level) && node.level <= level && node.tag != "CONT") {
+                append_structure(mut parsed.nodes, move node)?
+                resume = .None
+            }
+        }
+        if result is .Err(error) {
+            parsed.problems.push(error.clone())
+            let level = recovery_level(mut parsed, raw)
+            resume = .Some(std.num.min(resume ?? level, level))
+        }
+        if end == text.len() { break }
+        start = end + 1
+        if text.byte(end) == '\r' && start < text.len() && text.byte(start) == '\n' {
+            start += 1
+        }
+        line += 1
+    }
+    move parsed
+}

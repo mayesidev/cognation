@@ -1,0 +1,29 @@
+namespace cognation
+
+test "cardinality of every standard child" {
+    let cards = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("cardinalities")? }
+    assert cards.len() == 1379
+    let spec = provide { std.sys.SystemFs, std.sys.SystemProcess } { examples(cards)? }
+    assert spec.paths.len() == 180
+    let report = Report {}
+    for row in cards { check_cardinality(mut report, spec, row)? }
+    finish_gedcom_report(report, "§3.2 cardinality")
+}
+
+test "enumeration membership and enforcement" {
+    let spec = provide { std.sys.SystemFs, std.sys.SystemProcess } { examples(declarations("cardinalities")?)? }
+    let bindings = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerations")? }
+    let entries = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerationsets")? }
+    assert bindings.len() == 13
+    assert entries.len() == 147
+    let report = Report {}
+    let (sets, vocabulary) = enumeration_sets(entries)
+    let terms = Map.new<str, Vec<str>>()
+    for entry in entries { terms.push_entry(entry[1].clone(), entry[0].clone()) }
+    for binding in bindings {
+        let kind = binding[0]
+        check_enumeration(mut report, spec, kind, sets.get(binding[1])?, vocabulary)?
+        check_enum_aliases(mut report, spec, kind, binding[1], terms)?
+    }
+    finish_gedcom_report(report, "§§1.5, 2.3, 3.4 enumeration membership and aliases")
+}

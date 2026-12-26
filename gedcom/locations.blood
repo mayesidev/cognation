@@ -1,0 +1,135 @@
+namespace cognation
+
+@derive(Copy)
+priv enum LocationPart { RegName, UserInfo, UriTail, UrlTail }
+
+// Check syntax before a URL parser can repair invalid input or remove dot segments.
+priv fn valid_location_part(s: str, part: LocationPart) -> bool {
+    let tail = part is .UriTail || part is .UrlTail
+    let fragment = false
+    let hex: u64 = 0
+    for c in s.chars() {
+        if hex > 0 {
+            if c > 127 || !std.text.is_ascii_hexdigit(c.to_u8()) { return false }
+            hex -= 1
+            continue
+        }
+        if c >= 160 && part is .UrlTail {
+            if (c >= 0xFDD0 && c <= 0xFDEF) || (c & 0xFFFF) >= 0xFFFE { return false }
+            continue
+        }
+        if c > 127 { return false }
+        if std.text.is_ascii_alnum(c.to_u8()) { continue }
+        match c {
+            '-' | '.' | '_' | '~' | '!' | '$' | '&' | '\'' | '(' | ')' | '*' | '+' | ',' | ';' | '=' => (),
+            '%' => hex = 2,
+            ':' if !(part is .RegName) => (),
+            '@' | '/' | '?' if tail => (),
+            '#' if tail && !fragment => fragment = true,
+            _ => return false
+        }
+    }
+    hex == 0
+}
+
+priv fn scheme_colon(s: str) -> u64 {
+    for i in 0..s.len() {
+        match s.byte(i) {
+            ':' => return i,
+            '/' | '?' | '#' => break,
+            _ => ()
+        }
+    }
+    s.len()
+}
+
+priv fn valid_scheme(s: str) -> bool {
+    if s.is_empty() || !std.text.is_ascii_alpha(s.byte(0)) { return false }
+    for i in 1..s.len() {
+        let b = s.byte(i)
+        if !std.text.is_ascii_alnum(b) && b != '+' && b != '-' && b != '.' { return false }
+    }
+    true
+}
+
+priv fn valid_url_host(host: str) -> bool {
+    let domain = std.url.domain_to_ascii_with(host, std.url.IdnaOptions { use_std3_ascii_rules: true }) ?? ""
+    if domain.is_empty() { return false }
+    // WHATWG §3.4 excludes domains ending in a number, including shorthand and hex IPv4.
+    let end = if domain.ends_with(".") { domain.len() - 1 } else { domain.len() }
+    let dot = std.text.rfind(domain[0..end], ".") ?? end
+    let start = if dot == end { 0 } else { dot + 1 }
+    let last = domain[start..end]
+    if digits(last) { return (try std.sys.Ipv4Addr.parse(host)).is_ok() }
+    if !last.starts_with("0x") { return true }
+    for i in 2..last.len() {
+        if !std.text.is_ascii_hexdigit(last.byte(i)) { return true }
+    }
+    false
+}
+
+@derive(Copy)
+priv enum LocationKind { Uri, Web, File }
+
+priv fn valid_authority(s: str, kind: LocationKind) -> bool {
+    let start: u64 = 0
+    let at = s.find("@") ?? s.len()
+    if at < s.len() {
+        if !(kind is .Uri) || !valid_location_part(s[0..at], .UserInfo) { return false }
+        start = at + 1
+    }
+    let address = s[start..s.len()]
+    let end = if address.ends_with("]") { address.len() } else { std.text.rfind(address, ":") ?? address.len() }
+    if end < address.len() {
+        let port = address[end + 1..address.len()]
+        if kind is .File || (!port.is_empty() && !digits(port)) { return false }
+        // RFC 3986 port = *DIGIT. Only WHATWG imposes the 16-bit limit.
+        if kind is .Web && !port.is_empty() && (std.num.parse_u64(port) ?? 65536) > 65535 { return false }
+    }
+    let host = address[0..end]
+    if host.starts_with("[") && host.ends_with("]") {
+        if kind is .Uri { return (try std.url.parse_view("x://$host")).is_ok() }
+        return (try std.sys.Ipv6Addr.parse(host[1..host.len() - 1])).is_ok()
+    }
+    if kind is .Uri { return valid_location_part(host, .RegName) }
+    if host.is_empty() { return kind is .File }
+    valid_url_host(host)
+}
+
+priv fn valid_location(s: str, kind: LocationKind) -> bool {
+    let start: u64 = 0
+    if s.starts_with("//") {
+        start = std.text.find_byte_from(s, 2) { b => b == '/' || b == '?' || b == '#' } ?? s.len()
+        if !valid_authority(s[2..start], kind) { return false }
+    } else if !(kind is .Uri) {
+        return false
+    }
+    valid_location_part(s[start..s.len()], if kind is .Uri { .UriTail } else { .UrlTail })
+}
+
+priv fn valid_uri_reference(value: str) -> bool {
+    if value.is_empty() { return false }
+    let colon = scheme_colon(value)
+    if colon == value.len() { return valid_location(value, .Uri) }
+    valid_scheme(value[0..colon]) && valid_location(value[colon + 1..value.len()], .Uri)
+}
+
+priv fn valid_file_path(value: str) -> bool {
+    if value.is_empty() || value.starts_with("/") { return false }
+    let colon = scheme_colon(value)
+    if colon < value.len() && valid_scheme(value[0..colon]) {
+        let rest = value[colon + 1..value.len()]
+        return match std.text.ascii_lower_str(value[0..colon].clone()) {
+            "ftp" | "http" | "https" => valid_location(rest, .Web),
+            "file" => valid_location(rest, .File),
+            _ => false
+        }
+    }
+    if value.contains("?") || value.contains("#") || !valid_location_part(value, .UrlTail) { return false }
+    let decoded = ""
+    if (try std.url.decode_segment(value, mut decoded)).is_err() { return false }
+    for c in decoded.chars() {
+        if c == '\\' || banned_character(c) { return false }
+    }
+    !decoded.split("/").contains("..")
+}

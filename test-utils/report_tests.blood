@@ -1,0 +1,31 @@
+namespace cognation
+
+test "a shared error names the exceptions when most rules are affected" {
+    let rules = Set.new<str>()
+    let cases: Vec<str> = []
+    for i in 0..12u64 {
+        let _ = rules.insert("rule $i")
+        cases.push("rule $i")
+    }
+    assert affected_cases(rules, cases) == "all rules"
+    let _ = rules.insert("unaffected")
+    assert affected_cases(rules, cases) == "all rules except unaffected"
+}
+
+test "the report counts a rule once and retains later failures" {
+    let report = Report {}
+    compare_rule(mut report, "a", "yes", "no")
+    compare_rule(mut report, "a", "valid", "invalid")
+    compare_rule(mut report, "b", "yes", "yes")
+    compare_rule(mut report, "c", "no", "yes")
+    report.context_errors.push_entry("missing prerequisite", "a")
+    report.context_errors.push_entry("missing prerequisite", "b")
+    let text = report_summary(report, "example")
+    assert text.starts_with("example\n")
+    assert text.contains("Shared error: missing prerequisite")
+    assert text.contains("evaluated: 3, passed: 1, failed: 2")
+    assert text.contains("expected yes, got no")
+    assert text.contains("expected valid, got invalid")
+    assert text.contains("expected no, got yes")
+    assert text.contains("Rechecked in isolation (2): a, b")
+}

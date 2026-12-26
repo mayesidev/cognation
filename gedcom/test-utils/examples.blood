@@ -1,0 +1,115 @@
+namespace cognation
+
+priv struct Examples {
+    tags: Map<str, str>,
+    values: Map<str, str>,
+    required: Map<str, Vec<str>>,
+    paths: Map<str, Vec<str>>,
+}
+
+priv fn sample_value(kind: str, datatype: str) -> str {
+    if kind == "GEDC-VERS" { return GEDCOM_RELEASE }
+    if kind == "OBJE" { return "@IMAGE@" }
+    if kind == "FILE-TRAN" { return "media/transcript.txt" }
+    if datatype.starts_with("@<") { return "@VOID@" }
+    match datatype {
+        "" => "",
+        "Y|<NULL>" => "Y",
+        "http://www.w3.org/2001/XMLSchema#nonNegativeInteger" => "1",
+        "http://www.w3.org/2001/XMLSchema#Language" => "en",
+        "http://www.w3.org/2001/XMLSchema#anyURI" => "https://example.org/",
+        "http://www.w3.org/ns/dcat#mediaType" => "text/plain",
+        "type-Date" | "type-Date#exact" => "1 JAN 1900",
+        "type-Date#period" => "FROM 1900",
+        "type-Time" => "12:00",
+        "type-Age" => "20y",
+        "type-Latitude" => "N50",
+        "type-Longitude" => "E10",
+        "type-FilePath" => "media/photo.jpg",
+        "type-TagDef" => "_ONE https://example.org/one",
+        "type-Enum" | "type-List#Enum" => "_CUSTOM",
+        _ => "Sample"
+    }
+}
+
+priv fn examples(cards: Vec<Vec<str>>) -> Examples
+    needs { std.sys.Fs, std.sys.Process, std.r#test.Asserts } fails { FixtureError } {
+    let tags = Map.new<str, str>()
+    let values = Map.new<str, str>()
+    let required = Map.new<str, Vec<str>>()
+    let paths = Map.new<str, Vec<str>>()
+    for row in declarations("payloads")? {
+        values.insert(row[0].clone(), sample_value(row[0], row[1]))
+    }
+    for row in declarations("substructures")? {
+        tags.insert(row[2].clone(), row[1].clone())
+        if row[0].is_empty() { paths.insert(row[2].clone(), [row[2].clone()]) }
+    }
+    for row in cards {
+        if row[2].starts_with("{1:") { required.push_entry(row[0].clone(), row[1].clone()) }
+    }
+    let previous_path_count: u64 = 0
+    while previous_path_count != paths.len() {
+        previous_path_count = paths.len()
+        for row in cards {
+            if paths.contains(row[1]) { continue }
+            if paths.lookup(row[0]) is .Some(path) {
+                path.push(row[1].clone())
+                paths.insert(row[1].clone(), move path)
+            }
+        }
+    }
+    Examples { tags: move tags, values: move values, required: move required, paths: move paths }
+}
+
+priv fn example_branch(spec: Examples, kind: str, level: u64, omit: str) -> str fails { std.NotFound } {
+    example_with_value(spec, kind, level, omit, spec.values.get(kind)?)?
+}
+
+priv fn example_with_value(spec: Examples, kind: str, level: u64, omit: str, value: str) -> str
+    fails { std.NotFound } {
+    let text = "$level ${spec.tags.get(kind)?}"
+    if !value.is_empty() { text.push(" $value") }
+    text.push("\n")
+    let next = level + 1
+    if spec.required.lookup(kind) is .Some(required) {
+        for child in required {
+            if child == omit { continue }
+            if kind == "FILE" && child == "FORM" {
+                text.push("$next FORM image/jpeg\n")
+            } else {
+                text.push(example_branch(spec, child, next, "")?)
+            }
+        }
+    }
+    // Without a placeholder, omitting the only child could trigger the empty-structure rule (§1.2).
+    if value.is_empty() { text.push("$next _PRESENT yes\n") }
+    // The TSVs omit the requirement for at least one of LANG or MIME (§3.2.3).
+    if kind == "NOTE-TRAN" {
+        text.push(if omit == "LANG" { "$next MIME text/plain\n" } else { "$next LANG en\n" })
+    }
+    move text
+}
+
+priv fn example_prefix(spec: Examples, kind: str, scope: Scope) -> (str, u64) fails { std.NotFound } {
+    let path = spec.paths.get(kind)?
+    let level = path.len() - 1
+    let text = if scope is .Document && path[0] != "HEAD" { reviewed_header() } else { "" }
+    if path.contains("OBJE") { text.push("0 @IMAGE@ OBJE\n1 FILE media/a.png\n2 FORM image/png\n") }
+    for i in 0..level {
+        text.push(example_branch(spec, path[i], i, path[i + 1])?)
+    }
+    (move text, level)
+}
+
+priv fn reviewed_header() -> str {
+    "0 HEAD\n1 GEDC\n2 VERS $GEDCOM_RELEASE\n"
+}
+
+priv fn document(body: str) -> str {
+    "${reviewed_header()}${body}0 TRLR\n"
+}
+
+priv fn versioned_document(version: str, body: str) -> str {
+    "\u{FEFF}0 HEAD\n1 GEDC\n2 VERS $version\n${body}0 TRLR\n"
+}

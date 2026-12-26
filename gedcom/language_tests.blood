@@ -1,0 +1,49 @@
+namespace cognation
+
+test "section 2.9 language, script, region and variant subtags" {
+    let report = Report {}
+    for tag in ["de", "und", "zh-cmn-Hans-CN", "sr-Latn-RS", "es-419", "de-CH-1901",
+        "sl-rozaj-biske", "hy-Latn-IT-arevela", "qaa-Qaaa-QM-x-southern"] {
+        expect_valid_records(mut report, "RFC 5646 Appendix A", "0 SNOTE Note\n1 LANG $tag\n")?
+    }
+    expect_record_error(mut report, "RFC 5646 §2.1", "0 SNOTE Note\n1 LANG\n", 2,
+        .InvalidPayload { structure: "LANG", tag: "LANG" })?
+    for tag in ["a-DE", "123", "abcdefghi", "français", "en_US", "en-", "-en", "en--US",
+        "en US", "en ", "de-419-DE", "zh-cmn-yue", "abcd-cmn", "en-US-Latn", "de-CH-19a",
+        "sl-rozaj-biske-ROZAJ", "sl-rozaj1234"] {
+        expect_record_error(mut report, "RFC 5646 §§2.1–2.2", "0 SNOTE Note\n1 LANG $tag\n", 2,
+            .InvalidPayload { structure: "LANG", tag: "LANG" })?
+    }
+    finish_gedcom_report(report, "§2.9 language subtags")
+}
+
+test "section 2.9 extensions, private use and grandfathered language tags" {
+    let report = Report {}
+    for tag in ["en-US-u-islamcal", "en-t-fr-u-ca-gregory", "zh-CN-u-ca-chinese-x-private",
+        "x-whatever", "X-a-b-1", "de-CH-x-phonebk", "i-enochian", "I-KLINGON", "en-GB-oed",
+        "sgn-BE-FR", "art-lojban", "zh-min-nan"] {
+        expect_valid_records(mut report, "RFC 5646 §2.1", "0 SNOTE Note\n1 LANG $tag\n")?
+    }
+    for tag in ["en-a", "en-a-b-cd", "ar-u-aaa-t-bbb-U-ccc", "x", "en-x", "en-x-abcdefghi",
+        "x-ß", "i-unknown", "i-klingon-x-private", "sgn-BE-GB"] {
+        expect_record_error(mut report, "RFC 5646 §§2.1–2.2", "0 SNOTE Note\n1 LANG $tag\n", 2,
+            .InvalidPayload { structure: "LANG", tag: "LANG" })?
+    }
+    finish_gedcom_report(report, "§2.9 extensions, private use and grandfathered tags")
+}
+
+test "section 2.9 requires registered BCP 47 subtags in the appropriate positions" {
+    let report = Report {}
+    for tag in ["zz", "eng", "en-cmn", "zh-zzz", "de-Qzzz", "en-999", "en-notreal",
+        "en-a-myext", "en-0-ab-cd", "zz-x-private", "i-klingon extra"] {
+        expect_record_error(mut report, "RFC 5646 §§2.2.2, 2.2.6, 2.2.9", "0 SNOTE Note\n1 LANG $tag\n", 2,
+            .InvalidPayload { structure: "LANG", tag: "LANG" })?
+    }
+    for tag in ["qtz-Qabx-QZ", "qaa-Qaaa-XA", "en-XZ", "en-ZZ", "zh-yue", "sgn-ase",
+        "iw-IL", "en-US-x-zzz", "no-bok", "cel-gaulish", "zh-min"] {
+        expect_valid_records(mut report, "registered, reserved range or grandfathered", "0 SNOTE Note\n1 LANG $tag\n")?
+    }
+    expect_record_error(mut report, "header default language", "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 LANG zz\n", 4,
+        .InvalidPayload { structure: "HEAD-LANG", tag: "LANG" })?
+    finish_gedcom_report(report, "§2.9 IANA registry")
+}

@@ -1,0 +1,64 @@
+namespace cognation
+
+test "section 2.10 registered and extension media names" {
+    let report = Report {}
+    let longest = std.text.repeat("a", 127)
+    let file = "0 OBJE\n1 FILE media/photo.jpg\n2 FORM"
+    for value in ["image/jpeg", "application/vnd.api+json", "model/3mf", "X-custom/x-a%*{}",
+        "application/x-$longest"] {
+        expect_valid_records(mut report, "RFC 2045 §5.1 and RFC 6838 §4.2", "$file $value\n")?
+    }
+    expect_record_error(mut report, "RFC 2045 §5.1", "$file\n", 3,
+        .InvalidPayload { structure: "FORM", tag: "FORM" })?
+    for value in ["image", "/jpeg", "image/", "image/jpeg/extra", "image /jpeg", "image/ jpeg",
+        "image/*", " image/jpeg", "!image/jpeg", "image/.jpeg", "image/jp%g", "image/jpég", "image/x-",
+        "X-/jpeg", "image/x-a?", "image/${longest}a", "${longest}a/jpeg"] {
+        expect_record_error(mut report, "RFC 2045 §5.1 and RFC 6838 §4.2", "$file $value\n", 3,
+            .InvalidPayload { structure: "FORM", tag: "FORM" })?
+    }
+    finish_gedcom_report(report, "§2.10 media names")
+}
+
+test "section 2.10 media parameters, tokens and quoted pairs" {
+    let report = Report {}
+    for value in ["text/html;charset=utf-8", "Text/HTML;Charset=\"utf-8\"", "text/plain \t;\t a=b; c=d",
+        "text/plain;; ; ", "text/plain;foo*=a%20b", "text/plain;a=\"\"",
+        "text/plain;a=\"café; = \\\" \\\\\";b=z"] {
+        expect_valid_records(mut report, "RFC 9110 §§5.6.2–6, 8.3.1", "0 SNOTE Note\n1 MIME $value\n")?
+    }
+    for value in ["text/plain ", "text/plain a=b", "text/plain;a", "text/plain;=b", "text/plain;a=",
+        "text/plain;a =b", "text/plain;a= b", "text/plain;a={b}", "text/plain;a=café",
+        "text/plain;a=\"b", "text/plain;a=\"b\\", "text/plain;a=\"b\\\"", "text/plain;a=\"b\"c",
+        "text/plain;a=\"b\n2 CONT c\""] {
+        expect_record_error(mut report, "RFC 9110 §§5.6.2–6", "0 SNOTE Note\n1 MIME $value\n", 2,
+            .InvalidPayload { structure: "MIME", tag: "MIME" })?
+    }
+    finish_gedcom_report(report, "§2.10 media parameters")
+}
+
+test "section 3.3.4 MIME describes text while FILE.FORM can describe binary media" {
+    let report = Report {}
+    for value in ["text/markdown", "Text/X-local"] {
+        expect_valid_records(mut report, "extended text media", "0 SNOTE Note\n1 MIME $value\n")?
+    }
+    expect_record_error(mut report, "note", "0 SNOTE Note\n1 MIME image/png\n", 2,
+        .InvalidPayload { structure: "MIME", tag: "MIME" })?
+    expect_record_error(mut report, "transcription", "0 SOUR\n1 TEXT Text\n2 MIME application/pdf\n", 3,
+        .InvalidPayload { structure: "MIME", tag: "MIME" })?
+    expect_valid_records(mut report, "external media", "0 OBJE\n1 FILE media/a.pdf\n2 FORM application/pdf\n")?
+    finish_gedcom_report(report, "§3.3.4 MIME")
+}
+
+test "section 2.10 checks the registered type and subtype together" {
+    let report = Report {}
+    for value in ["application/vnd.example+json", "image/plain", "unknown/jpeg", "image/jpe", "foo/x-demo"] {
+        expect_record_error(mut report, "IANA media type", "0 OBJE\n1 FILE media/a\n2 FORM $value\n", 3,
+            .InvalidPayload { structure: "FORM", tag: "FORM" })?
+    }
+    expect_record_error(mut report, "inline MIME", "0 SNOTE Text\n1 MIME text/unregistered;charset=UTF-8\n", 2,
+        .InvalidPayload { structure: "MIME", tag: "MIME" })?
+    for value in ["Image/PNG", "application/ld+json", "text/csv;header=present", "image/x-local", "x-demo/abc"] {
+        expect_valid_records(mut report, "registered or experimental", "0 OBJE\n1 FILE media/a\n2 FORM $value\n")?
+    }
+    finish_gedcom_report(report, "§2.10 IANA registry")
+}

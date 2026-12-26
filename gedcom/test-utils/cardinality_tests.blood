@@ -1,0 +1,17 @@
+namespace cognation
+
+test "a child failure under a different parent cannot determine cardinality" {
+    let error = problem(4, .DuplicateChild { parent: "BIRT", child: "DATE" })
+    let repeated = Option.Some(error)
+    let result = try observed_cardinality("DEAT", "DATE", .None, .None, repeated)
+    assert result.is_err()
+}
+
+test "cardinality depends on the violation even when diagnostic text changes" {
+    let repeated = Problem {
+        line: 4,
+        kind: .DuplicateChild { parent: "BIRT", child: "DATE" },
+        message: "reworded diagnostic",
+    }
+    assert observed_cardinality("BIRT", "DATE", .None, .None, .Some(repeated))? == "{0:1}"
+}

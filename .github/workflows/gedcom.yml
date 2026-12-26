@@ -1,0 +1,95 @@
+name: GEDCOM specification drift
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    concurrency: gedcom-drift-${{ github.ref }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - &checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - &blood
+        name: Install the project's Blood toolchain
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang
+          version=$(sed -n 's/^ *toolchain: "\([^"]*\)".*/\1/p' package.blood)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          curl --fail --silent --show-error --location --retry 2 --proto '=https' \
+            "https://raw.githubusercontent.com/anomalyco/blood/v$version/tools/install/install.sh" \
+            --output "$RUNNER_TEMP/install-blood.sh"
+          sh "$RUNNER_TEMP/install-blood.sh" --version "$version"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Test change detection offline
+        working-directory: tools/drift
+        run: blood test
+      - name: Compare the published specification and release assets
+        id: compare
+        shell: bash
+        run: |
+          version=$(sed -n 's/^priv const GEDCOM_RELEASE: str = "\([^"]*\)"/\1/p' gedcom/release.blood)
+          cd tools/drift
+          if ! blood run -- "v$version" "$RUNNER_TEMP/fingerprint" >> "$GITHUB_STEP_SUMMARY"; then
+            echo "Comparison incomplete. See the log for the failed check and retry." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [[ -s "$RUNNER_TEMP/fingerprint" ]]; then
+            echo "marker=gedcom-drift-$(cat "$RUNNER_TEMP/fingerprint")" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check whether this change has already been reported
+        if: steps.compare.outputs.marker
+        id: history
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MARKER: ${{ steps.compare.outputs.marker }}
+        run: |
+          state=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$MARKER&per_page=100" |
+            jq -er 'if any(.artifacts[];
+              .name == env.MARKER and .expired == false and
+              .workflow_run.head_branch == env.GITHUB_REF_NAME and
+              (.workflow_run.head_repository_id | tostring) == env.GITHUB_REPOSITORY_ID
+            ) then "reported" else "new" end')
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+      - name: Refresh alert history for this change
+        if: steps.compare.outputs.marker
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.compare.outputs.marker }}
+          path: ${{ runner.temp }}/fingerprint
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90
+      - name: Request review of new GEDCOM changes
+        if: steps.history.outputs.state == 'new'
+        run: |
+          echo "::error::GEDCOM changed. See the run summary for affected rules and upstream links."
+          exit 1
+
+  registries:
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *blood
+      - name: Refresh IANA registrations
+        working-directory: tools/iana
+        run: |
+          blood pkg fetch
+          blood test
+          blood run
+      - name: Check for new registrations
+        run: git diff --exit-code -- gedcom/iana.blood

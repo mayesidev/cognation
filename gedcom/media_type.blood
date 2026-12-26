@@ -1,0 +1,105 @@
+namespace cognation
+
+// RFC 6838 §4.2, RFC 9110 §5.6.2 and RFC 2045 §5.1 have successively larger alphabets.
+priv fn media_name_char(c: u8) -> bool {
+    match c {
+        '!' | '#' | '$' | '&' | '-' | '^' | '_' | '.' | '+' => true,
+        _ => std.text.is_ascii_alnum(c)
+    }
+}
+
+priv fn parameter_token_char(c: u8) -> bool {
+    match c {
+        '%' | '\'' | '*' | '`' | '|' | '~' => true,
+        _ => media_name_char(c)
+    }
+}
+
+priv fn consume_media_name(value: str, mut i: u64) -> bool {
+    if i >= value.len() || !std.text.is_ascii_alnum(value.byte(i)) { return false }
+    let start = i
+    if (value.byte(i) == 'x' || value.byte(i) == 'X') && i + 1 < value.len() && value.byte(i + 1) == '-' {
+        i += 2
+        while i < value.len() {
+            let c = value.byte(i)
+            if !parameter_token_char(c) && c != '{' && c != '}' { break }
+            i += 1
+        }
+        return i > start + 2
+    }
+    while i < value.len() && media_name_char(value.byte(i)) { i += 1 }
+    i - start <= 127
+}
+
+priv fn skip_media_whitespace(value: str, mut i: u64) {
+    while i < value.len() && (value.byte(i) == ' ' || value.byte(i) == '\t') { i += 1 }
+}
+
+priv fn media_parameter_value(value: str, mut i: u64) -> Option<str> {
+    if i == value.len() { return .None }
+    if value.byte(i) != '"' {
+        let start = i
+        while i < value.len() && parameter_token_char(value.byte(i)) { i += 1 }
+        if i == start { return .None }
+        return .Some(value[start..i].clone())
+    }
+
+    // RFC 9110 §5.6.4 permits obs-text octets and removes the backslash from quoted pairs.
+    let decoded = std.bytes.Bytes.new()
+    i += 1
+    while i < value.len() {
+        let c = value.byte(i)
+        i += 1
+        if c == '"' { return (try decoded.to_str()).ok() }
+        if c == '\\' {
+            if i == value.len() { return .None }
+            c = value.byte(i)
+            i += 1
+        }
+        if (c < 32 && c != '\t') || c == 127 { return .None }
+        decoded.push_byte(c)
+    }
+    .None
+}
+
+priv fn valid_media_type(value: str, text_only: bool) -> bool {
+    let key = media_type_key(value)
+    if key.is_empty() || (text_only && !key.starts_with("text/")) { return false }
+    let name = key.split(";")[0].split("/")
+    let top = name[0]
+    let subtype = name[1]
+    if top.starts_with("x-") { return true }
+    if subtype.starts_with("x-") { return registered("media", top) }
+    registered("$top:${subtype.len()}", subtype)
+}
+
+priv fn media_type_key(value: str) -> str {
+    let i: u64 = 0
+    if !consume_media_name(value, mut i) || i == value.len() || value.byte(i) != '/' { return "" }
+    i += 1
+    if !consume_media_name(value, mut i) { return "" }
+    let key = std.text.ascii_lower_str(value[0..i].clone())
+    let parameters: Vec<str> = []
+    while i < value.len() {
+        skip_media_whitespace(value, mut i)
+        if i == value.len() || value.byte(i) != ';' { return "" }
+        i += 1
+        skip_media_whitespace(value, mut i)
+        // The parameter after each semicolon is optional (RFC 9110 §5.6.6).
+        if i == value.len() || value.byte(i) == ';' { continue }
+        let start = i
+        while i < value.len() && parameter_token_char(value.byte(i)) { i += 1 }
+        if start == i || i == value.len() || value.byte(i) != '=' { return "" }
+        let name = std.text.ascii_lower_str(value[start..i].clone())
+        i += 1
+        let .Some(data) = media_parameter_value(value, mut i) else { return "" }
+        if name == "charset" || (key == "message/external-body" && name == "access-type") {
+            data = std.text.ascii_lower_str(data)
+        }
+        // Lengths keep quoted delimiters distinct from separate parameters.
+        parameters.push(";$name=${data.len()}:$data")
+    }
+    parameters.sort()
+    for parameter in parameters { key.push(parameter) }
+    move key
+}

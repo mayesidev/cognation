@@ -1,0 +1,48 @@
+namespace cognation
+
+test "section 3.3.4 CROP needs a target with a potential pixel image" {
+    let report = Report {}
+    let link = "0 INDI\n1 OBJE @M@\n2 CROP\n3 LEFT 1\n"
+    let audio = "0 @M@ OBJE\n1 FILE song.mp3\n2 FORM Audio/MPEG\n"
+    expect_record_error(mut report, "void target", "0 INDI\n1 OBJE @VOID@\n2 CROP\n3 TOP 0\n", 3, .InvalidCrop)?
+    expect_record_error(mut report, "no image", "$link${audio}1 FILE note.txt\n2 FORM text/plain\n", 3,
+        .InvalidCrop)?
+    expect_valid_records(mut report, "later file has pixels", "${audio}1 FILE cover.png\n2 FORM image/png\n$link")?
+    expect_valid_records(mut report, "unknown binary", "${link}0 @M@ OBJE\n1 FILE raw\n2 FORM application/octet-stream\n")?
+    let schema = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n2 TAG _C https://gedcom.io/terms/v7/CROP\n"
+    expect_record_error(mut report, "relocated crop", "${schema}0 INDI\n1 _C\n2 LEFT 1\n", 7, .InvalidCrop)?
+    finish_gedcom_report(report, "§3.3.4 CROP")
+}
+
+priv layer TestImages: Images {
+    fn dimensions(path: str) -> Option<Pixels> {
+        match path {
+            "media/a.png" => .Some(Pixels { width: 40, height: 20 }),
+            "media/b.png" => .Some(Pixels { width: 80, height: 60 }),
+            _ => .None
+        }
+    }
+}
+
+test "section 3.3.4 CROP uses the first applicable file, defaults and exact pixel bounds" {
+    let report = Report {}
+    let media = "0 @M@ OBJE\n1 FILE media/audio.mp3\n2 FORM audio/mpeg\n1 FILE media/a.png\n2 FORM image/png\n"
+    let files = "${media}1 FILE media/b.png\n2 FORM image/png\n"
+    let prefix = "0 INDI\n1 OBJE @M@\n2 CROP\n"
+    provide { TestImages } {
+        for fields in ["3 LEFT 41\n", "3 TOP 21\n", "3 WIDTH 31\n3 LEFT 10\n", "3 TOP 1\n3 HEIGHT 20\n",
+            "3 WIDTH 18446744073709551616\n", "3 LEFT 1\n3 WIDTH 18446744073709551615\n"] {
+            let input = document("$prefix$fields$files")
+            compare_problem(mut report, "bounds", input, image_outcome(.Document, input)?, 6,
+                .CropBounds { width: 40, height: 20 })
+        }
+        for fields in ["3 LEFT 40\n", "3 TOP 20\n", "3 WIDTH 30\n3 LEFT 10\n3 HEIGHT 19\n3 TOP 1\n"] {
+            let actual = match image_outcome(.Document, document("$prefix$fields$files"))? {
+                .Some(error) => error.message.clone(),
+                .None => "accept"
+            }
+            compare_rule(mut report, "boundary $fields", "accept", actual)
+        }
+    }
+    finish_gedcom_report(report, "§3.3.4 pixel bounds")
+}

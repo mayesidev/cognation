@@ -1,0 +1,56 @@
+namespace cognation
+
+priv struct Report {
+    rules: Set<str> = Set.new(),
+    failures: Map<str, Vec<str>> = Map.new(),
+    context_errors: Map<str, Vec<str>> = Map.new(),
+}
+
+priv fn compare_rule(mut report: Report, rule: str, expected: str, actual: str) {
+    let _ = report.rules.insert(rule.clone())
+    if expected != actual {
+        report.failures.push_entry(rule.clone(), "expected $expected, got $actual")
+    }
+}
+
+priv fn affected_cases(rules: Set<str>, cases: Vec<str>) -> str {
+    if cases.len() > 10 && cases.len() > rules.len() / 2 {
+        let affected = Set.new<str>()
+        for label in cases {
+            if !rules.contains(label) { return std.text.join(cases, ", ") }
+            let _ = affected.insert(label.clone())
+        }
+        let exceptions: Vec<str> = []
+        for rule in rules.items_view() {
+            if !affected.contains(rule) { exceptions.push(rule.clone()) }
+        }
+        if exceptions.is_empty() { return "all rules" }
+        return "all rules except ${std.text.join(exceptions, ", ")}"
+    }
+    std.text.join(cases, ", ")
+}
+
+priv fn report_summary(report: Report, title: str) -> str {
+    let total = report.rules.len()
+    let failed = report.failures.len()
+    let text = "$title\nRules evaluated: $total, passed: ${total - failed}, failed: $failed"
+    for rule in report.failures.keys_view() {
+        text.push("\n  $rule")
+        if report.failures.lookup(rule) is .Some(details) {
+            for detail in details { text.push("\n    $detail") }
+        }
+    }
+    for reason in report.context_errors.keys_view() {
+        if report.context_errors.lookup(reason) is .Some(affected) {
+            text.push("\n  Shared error: $reason\n    Rechecked in isolation (${affected.len()}): ")
+            text.push(affected_cases(report.rules, affected))
+        }
+    }
+    move text
+}
+
+priv fn finish_report(report: Report, title: str) needs { std.r#test.Asserts } {
+    if !report.failures.is_empty() || !report.context_errors.is_empty() {
+        std.r#test.fail_msg(report_summary(report, title))
+    }
+}
