@@ -47,15 +47,20 @@ test "GEDZIP §4 rejects a truncated ZIP archive" {
     assert archive_result(data.view_of()[0..12])? == "truncated ZIP archive"
 }
 
+// These fixtures have no extra fields or comments (APPNOTE §§4.3.7, 4.3.12, 4.3.16).
+priv const LOCAL_HEADER_BYTES: u64 = 30
+priv const CENTRAL_HEADER_BYTES: u64 = 46
+priv const DIRECTORY_TRAILER_BYTES: u64 = 22
+
 priv fn archive_with_name_byte(replacement: u8) -> Vec<u8> fails { zip.Error } {
     let archive = zip.Archive.new()
     archive.put("gedcom.ged", document(""), .Stored)?
     archive.put("gedcom.geX", "", .Stored)?
     let data = archive.to_bytes()
     // Both names must agree or a header mismatch could mask the name violation (APPNOTE §4.3).
-    let second_header = 30 + "gedcom.ged".len() + document("").len()
-    let directory_end = data.len() - 22
-    data[second_header + 30 + "gedcom.ge".len()] = replacement
+    let second_header = LOCAL_HEADER_BYTES + "gedcom.ged".len() + document("").len()
+    let directory_end = data.len() - DIRECTORY_TRAILER_BYTES
+    data[second_header + LOCAL_HEADER_BYTES + "gedcom.ge".len()] = replacement
     data[directory_end - 1] = replacement
     move data
 }
@@ -68,13 +73,13 @@ test "GEDZIP §4 requires UTF-8 entry names" {
     assert archive_result(archive_with_name_byte(255)?)? == "expected nonempty UTF-8 ZIP entry names without NUL"
 }
 
-test "GEDZIP verifies the payload CRC even for media without a crop" {
+test "GEDZIP verifies the payload CRC even for media without a crop (APPNOTE §4.4.7)" {
     let archive = zip.Archive.new()
     archive.put("a.txt", "text", .Stored)?
     archive.put("gedcom.ged", document("0 OBJE\n1 FILE a.txt\n2 FORM text/plain\n"), .Deflated)?
     let data = archive.to_bytes()
-    // APPNOTE §4.3.7, after the fixed local header and filename.
-    data[30 + "a.txt".len()] = 'X'
+    let payload_start = LOCAL_HEADER_BYTES + "a.txt".len()
+    data[payload_start] = 'X'
     assert archive_result(data)? == "ZIP checksum mismatch for \"a.txt\""
 }
 
@@ -90,13 +95,14 @@ test "GEDZIP entry names are relative paths with forward slashes" {
     finish_gedcom_report(report, "§4 and APPNOTE §4.4.17.1 file names")
 }
 
-test "GEDZIP cannot verify an encrypted entry" {
+test "Cognation reports encrypted GEDZIP entries as unverified (APPNOTE §4.4.4)" {
     let archive = zip.Archive.new()
     archive.put("gedcom.ged", document(""), .Stored)?
     let data = archive.to_bytes()
-    // APPNOTE §4.4.4 bit 0 in the local and central flags.
-    data[6] = 1
-    data[data.len() - 22 - 46 - "gedcom.ged".len() + 8] = 1
+    let central_header = data.len() - DIRECTORY_TRAILER_BYTES - CENTRAL_HEADER_BYTES - "gedcom.ged".len()
+    let encrypted: u8 = 1
+    data[6] |= encrypted
+    data[central_header + 8] |= encrypted
     assert archive_result(data)? == "unverified: decrypt the GEDZIP archive before validation"
 }
 

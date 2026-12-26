@@ -42,13 +42,18 @@ priv fn check_entry_name(path: str) fails { GedzipError } {
     }
 }
 
+priv const DOS_DIRECTORY: u32 = 0x10
+priv const ZIP_HOST_UNIX: u16 = 3
+priv const ZIP_HOST_MACOS: u16 = 19
+priv const UNIX_REGULAR_FILE: u32 = 8
+
 priv fn regular_entry(entry: zip.Entry) -> bool {
-    if entry.path.ends_with("/") || (entry.external_attrs & 0x10) != 0 { return false }
-    // Unix (3) and macOS (19) store the file type in the upper mode bits. Zero means unspecified.
-    let creator = entry.version_made_by >> 8
-    if creator != 3 && creator != 19 { return true }
-    let kind = entry.external_attrs >> 28
-    kind == 0 || kind == 8
+    if entry.path.ends_with("/") || (entry.external_attrs & DOS_DIRECTORY) != 0 { return false }
+    let host = entry.version_made_by >> 8
+    if host != ZIP_HOST_UNIX && host != ZIP_HOST_MACOS { return true }
+    // Some writers set Unix permissions without specifying a file type.
+    let file_type = entry.external_attrs >> 28
+    file_type == 0 || file_type == UNIX_REGULAR_FILE
 }
 
 priv fn packaged_dimensions(data: Vec<u8>) -> Option<Pixels> {
@@ -70,7 +75,7 @@ priv fn read_gedzip(data: [u8]) -> (str, PackagedFiles) needs { std.sys.Random }
         let entry = entries[i]
         let path = entry.path
         check_entry_name(path)?
-        // The ZIP reader checks length and CRC only when it decodes an entry.
+        // Even unreferenced entries must be decoded to verify their checksums.
         bytes.clear()
         let _ = archive.bytes_at_into(i, zip.Options.default(), mut scratch, mut bytes) catch {
             zip.Error.CrcMismatch => fail GedzipError { message: "ZIP checksum mismatch for ${std.json.encode(path)}" },
