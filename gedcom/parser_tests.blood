@@ -38,11 +38,12 @@ test "sections 1.1 and 1.3 reject malformed physical lines" {
     for c in ["\u{0000}", "\u{0081}", "\u{FFFF}"] {
         expect_syntax_error(mut report, "banned characters", "0 NOTE $c\n", 1, .ForbiddenCharacter)
     }
-    for s in ["0 @VOID@ INDI", "0 @@ INDI"] {
+    for s in ["0 @VOID@ INDI", "0 @@ INDI", "0 @I-1@ INDI"] {
         expect_syntax_error(mut report, "Xref", "$s\n", 1, .InvalidIdentifier)
     }
-    expect_syntax_error(mut report, "LineVal", "0 INDI @x@\n", 1, .InvalidPointer { tag: "INDI" })
-    expect_syntax_error(mut report, "LineVal", "0 NOTE @\n", 1, .InvalidPointer { tag: "NOTE" })
+    for value in ["@", "@x@", "@I1"] {
+        expect_syntax_error(mut report, "LineVal", "0 NOTE $value\n", 1, .InvalidPointer { tag: "NOTE" })
+    }
     expect_syntax_error(mut report, "EOL", "0 TRLR", 1, .MissingTerminator)
     finish_gedcom_report(report, "§§1.1, 1.3 line grammar")
 }
