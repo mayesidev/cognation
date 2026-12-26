@@ -62,9 +62,10 @@ Treat a mandatory violation as an error. Keep recommendations separate
 from errors, and report missing evidence when a check depends on data
 that is unavailable.
 
-Follow the [upstream workflow](.github/workflows/gedcom.yml) to check for
-GEDCOM changes or refresh IANA registrations. Review affected rules before
-updating the release pin.
+Use the [upstream workflow](.github/workflows/gedcom.yml) to review GEDCOM
+changes or refresh IANA registrations. A new GEDCOM change fails the run
+once. Later runs can pass while the change still needs review. Read the
+run summary before updating the release pin.
 
 ### Keep failures independent
 
