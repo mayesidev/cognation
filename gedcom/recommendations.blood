@@ -110,10 +110,8 @@ priv fn review_records(nodes: Vec<Structure>, structures: Vec<Resolved>, extensi
         if kind == "CROP" && records.get_cloned(nodes[parent].value) is .Some(target) && file_counts[target] > 1 {
             notices.push(notice(line, .MultipleFiles))
         }
-        let reason: NoticeKind = match payload_type(kind) {
-            "Language" => .LanguageRegistry,
-            "MediaType" => .MediaRegistry,
-            _ if kind == "CROP" => .CropDimensions,
+        let reason: NoticeKind = match kind {
+            "CROP" => .CropDimensions,
             _ if contains_token("UID REFN EXID", kind) => .IdentifierScope,
             _ if contains_token("EMAIL WWW PHON FAX", kind) => .Contact,
             _ => continue

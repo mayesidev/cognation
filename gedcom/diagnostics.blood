@@ -107,7 +107,7 @@ priv fn problem_message(kind: ProblemKind) -> str {
 }
 
 priv fn payload_message(structure: str, tag: str) -> str {
-    if structure == "MIME" { return "$tag requires a text media type such as text/plain" }
+    if structure == "MIME" { return "$tag requires a registered or extension text media type such as text/plain" }
     if structure == "ADDR" { return "$tag requires a formatted address" }
     let expected = payload_type(structure)
     match expected {
@@ -121,8 +121,8 @@ priv fn payload_message(structure: str, tag: str) -> str {
         "FilePath" => "$tag requires a relative media path or a supported URL",
         "anyURI" => "$tag requires a URI reference",
         "TagDef" => "$tag requires an extension tag followed by a URI reference",
-        "Language" => "$tag requires a BCP 47 language tag",
-        "MediaType" => "$tag requires a media type such as image/jpeg",
+        "Language" => "$tag requires a valid BCP 47 tag with registered subtags or a private-use tag",
+        "MediaType" => "$tag requires a registered or extension media type such as image/jpeg",
         "List#Text" => "$tag list items cannot start or end with a space",
         "Name" => "$tag requires a name with zero or two surname delimiters (/)",
         _ => "invalid $expected payload for $tag"

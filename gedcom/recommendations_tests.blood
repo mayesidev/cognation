@@ -43,14 +43,14 @@ test "sections 3.3.4 and 3.4 recommendations depend on the enumeration context" 
     finish_gedcom_report(report, "§§3.3–3.4 enumerations")
 }
 
-test "sections 2.9, 2.10 and 3.3.4 separate registry and image checks from recommendations" {
+test "sections 2.9, 2.10 and 3.3.4 only require external evidence for image dimensions" {
     let report = Report {}
     let note = "0 SNOTE Text\n1 MIME text/markdown\n1 LANG en\n"
     let place = "0 INDI\n1 BIRT\n2 PLAC London, England\n3 TRAN Londres\n4 LANG fr\n"
     let link = "1 OBJE @M@\n2 CROP\n3 TOP 1\n"
     let media = "0 @M@ OBJE\n1 FILE a.png\n2 FORM image/png\n1 FILE media/b.png\n2 FORM image/png\n"
     expect_notices(mut report, "external evidence", "\u{FEFF}${document("$note$place$link$media")}",
-        [(5, .ExtendedText, false), (5, .MediaRegistry, true), (6, .LanguageRegistry, true),
+        [(5, .ExtendedText, false),
          (10, .PlaceTranslation, false), (13, .MultipleFiles, false), (13, .CropDimensions, true),
          (16, .LocalPath, false)])?
     finish_gedcom_report(report, "§§2–3 external evidence")
@@ -61,10 +61,10 @@ test "sections 2.7 and 3.2.3 preserve empty list items and compare name pieces i
     let name = "0 INDI\n1 NAME Ann /Doe/\n2 GIVN Ann\n2 SURN Doe\n2 TRAN Anne /Doe/\n3 LANG fr\n"
     let place = "1 BIRT\n2 PLAC London, , England\n"
     expect_notices(mut report, "pieces and separators", "\u{FEFF}${document("${name}3 SURN Doe\n3 GIVN Anne\n$place")}",
-        [(9, .LanguageRegistry, true)])?
+        [])?
     let missing = "${name}3 SURN Doe\n1 BIRT\n2 PLAC London,,England\n"
     expect_notices(mut report, "omitted piece and compact separators", "\u{FEFF}${document(missing)}",
-        [(8, .NameTranslation, false), (9, .LanguageRegistry, true), (12, .Delimiter, false)])?
+        [(8, .NameTranslation, false), (12, .Delimiter, false)])?
     finish_gedcom_report(report, "§§2.7, 3.2.3 formatting")
 }
 

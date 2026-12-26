@@ -1,21 +1,8 @@
 namespace cognation
 
-priv fn language_letters(part: str) -> bool {
-    for i in 0..part.len() {
-        if !std.text.is_ascii_alpha(part.byte(i)) { return false }
-    }
-    true
-}
-
-// GEDCOM §2.9, RFC 5646 §2.1. Registry membership depends on the registry date.
 priv fn valid_language(value: str) -> bool {
     let tag = std.text.ascii_lower_str(value)
-    // The other grandfathered tags also match the ordinary language grammar.
-    if contains_token("en-gb-oed i-ami i-bnn i-default i-enochian i-hak i-klingon i-lux i-mingo", tag) ||
-        contains_token("i-navajo i-pwn i-tao i-tay i-tsu sgn-be-fr sgn-be-nl sgn-ch-de zh-min-nan", tag) {
-        return true
-    }
-
+    if registered("grandfathered", tag) { return true }
     let parts = tag.split("-")
     for part in parts {
         if part.is_empty() || part.len() > 8 { return false }
@@ -24,23 +11,18 @@ priv fn valid_language(value: str) -> bool {
         }
     }
     if parts[0] == "x" { return parts.len() > 1 }
-    if parts[0].len() < 2 || !language_letters(parts[0]) { return false }
+    let language = parts[0]
+    if !registered("language:${language[0..1]}", language) { return false }
 
     let i: u64 = 1
-    // RFC 5646 §2.2.2 permanently reserves the second and third extlang positions.
-    if parts[0].len() <= 3 && i < parts.len() && parts[i].len() == 3 && language_letters(parts[i]) {
-        i += 1
-    }
-    if i < parts.len() && parts[i].len() == 4 && language_letters(parts[i]) { i += 1 }
-    if i < parts.len() && ((parts[i].len() == 2 && language_letters(parts[i])) ||
-        (parts[i].len() == 3 && digits(parts[i]))) {
-        i += 1
-    }
+    if i < parts.len() && registered("extlang:$language", parts[i]) { i += 1 }
+    if i < parts.len() && registered("script", parts[i]) { i += 1 }
+    if i < parts.len() && registered("region", parts[i]) { i += 1 }
 
     let variants: Vec<str> = []
     while i < parts.len() && parts[i].len() > 1 {
         let part = parts[i]
-        if part.len() < 5 && !(part.len() == 4 && std.text.is_ascii_digit(part.byte(0))) { return false }
+        if !registered("variant", part) { return false }
         variants.push(part.clone())
         i += 1
     }
@@ -52,7 +34,7 @@ priv fn valid_language(value: str) -> bool {
     let singletons: Vec<str> = []
     while i < parts.len() {
         if parts[i] == "x" { return i + 1 < parts.len() }
-        if singletons.contains(parts[i]) { return false }
+        if !registered("singleton", parts[i]) || singletons.contains(parts[i]) { return false }
         singletons.push(parts[i].clone())
         i += 1
         if i == parts.len() || parts[i].len() == 1 { return false }

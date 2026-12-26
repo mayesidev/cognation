@@ -4,8 +4,8 @@ test "section 2.10 registered and extension media names" {
     let report = Report {}
     let longest = std.text.repeat("a", 127)
     let file = "0 OBJE\n1 FILE media/photo.jpg\n2 FORM"
-    for value in ["image/jpeg", "application/vnd.example+json", "model/3mf", "X-custom/x-a%*{}",
-        "application/$longest", "application/x-$longest"] {
+    for value in ["image/jpeg", "application/vnd.api+json", "model/3mf", "X-custom/x-a%*{}",
+        "application/x-$longest"] {
         expect_valid_records(mut report, "RFC 2045 §5.1 and RFC 6838 §4.2", "$file $value\n")?
     }
     expect_record_error(mut report, "RFC 2045 §5.1", "$file\n", 3,
@@ -47,4 +47,18 @@ test "section 3.3.4 MIME describes text while FILE.FORM can describe binary medi
         .InvalidPayload { structure: "MIME", tag: "MIME" })?
     expect_valid_records(mut report, "external media", "0 OBJE\n1 FILE media/a.pdf\n2 FORM application/pdf\n")?
     finish_gedcom_report(report, "§3.3.4 MIME")
+}
+
+test "section 2.10 checks the registered type and subtype together" {
+    let report = Report {}
+    for value in ["application/vnd.example+json", "image/plain", "unknown/jpeg", "image/jpe", "foo/x-demo"] {
+        expect_record_error(mut report, "IANA media type", "0 OBJE\n1 FILE media/a\n2 FORM $value\n", 3,
+            .InvalidPayload { structure: "FORM", tag: "FORM" })?
+    }
+    expect_record_error(mut report, "inline MIME", "0 SNOTE Text\n1 MIME text/unregistered;charset=UTF-8\n", 2,
+        .InvalidPayload { structure: "MIME", tag: "MIME" })?
+    for value in ["Image/PNG", "application/ld+json", "text/csv;header=present", "image/x-local", "x-demo/abc"] {
+        expect_valid_records(mut report, "registered or experimental", "0 OBJE\n1 FILE media/a\n2 FORM $value\n")?
+    }
+    finish_gedcom_report(report, "§2.10 IANA registry")
 }
