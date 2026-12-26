@@ -13,15 +13,16 @@ priv fn check_document(nodes: Vec<Structure>) fails { Problem } {
     }
     for i in 0..nodes.len() {
         let node = nodes[i]
+        if node.level != 0 { continue }
         if node.tag == "HEAD" && i != 0 {
             fail problem(node.line, .RepeatedHeader)
         }
-        if node.tag == "TRLR" && (node.level != 0 || i + 1 != nodes.len()) {
+        if node.tag == "TRLR" && i + 1 != nodes.len() {
             fail problem(node.line, .MisplacedTrailer)
         }
     }
     let last = nodes[nodes.len() - 1]
-    if last.tag != "TRLR" {
+    if last.level != 0 || last.tag != "TRLR" {
         fail problem(last.line, .MissingTrailer)
     }
 }
@@ -102,6 +103,10 @@ priv fn accept_child(mut parent: Frame, node: Structure) -> str fails { Problem 
     let single = contains_token(parent.rules.one, node.tag)
     if !single && !contains_token(parent.rules.many, node.tag) {
         fail problem(node.line, .ForbiddenChild { parent: parent.kind.clone(), child: node.tag.clone() })
+    }
+    if parent.kind == "HEAD" && ((node.tag == "NOTE" && parent.seen.contains("SNOTE")) ||
+        (node.tag == "SNOTE" && parent.seen.contains("NOTE"))) {
+        fail problem(node.line, .ConflictingHeaderNotes)
     }
     if parent.seen.contains(node.tag) {
         if single {

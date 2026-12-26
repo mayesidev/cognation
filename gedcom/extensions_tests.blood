@@ -31,3 +31,14 @@ test "sections 1.5.1 and 1.5.2 distinguish duplicate definitions from context-sp
         .InvalidRelocation { tag: "_I", structure: "record-INDI" })?
     finish_gedcom_report(report, "§1.5 extension definitions")
 }
+
+test "section 1.5 standard spellings inside an extension do not delimit the dataset" {
+    let report = Report {}
+    let body = "0 _TABLE\n1 HEAD Fields\n1 TRLR Totals\n"
+    let input = document(body)
+    let result = outcome(.Document, input)?
+    if result is .Some(error) { compare_rule(mut report, "extension-defined tags", "accept", error.message) }
+    let missing = "0 HEAD\n1 GEDC\n2 VERS 7.0\n$body"
+    compare_problem(mut report, "trailer level", missing, outcome(.Document, missing)?, 6, .MissingTrailer)
+    finish_gedcom_report(report, "§§1.4–1.5 extension-defined substructures")
+}
