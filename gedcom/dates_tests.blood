@@ -85,3 +85,15 @@ test "section 2.4 leaves unknown calendar day limits to their authors" {
         .InvalidPayload { structure: "DATE", tag: "DATE" })?
     finish_gedcom_report(report, "§2.4 unknown calendar")
 }
+
+test "sections 3.2.3, 3.3.4 and 6.3 distinguish calendar, ordinance and sorting advice" {
+    let report = Report {}
+    let event = "0 INDI\n1 BIRT\n2 DATE FROM JULIAN 1800 TO 1900\n2 SDATE ABT 1850\n1 BAPL\n2 DATE 1829\n"
+    expect_notices(mut report, "dates", "\u{FEFF}${document(event)}",
+        [(6, .CalendarSpelling, false), (7, .SortDate, false), (9, .OrdinanceDate, false)])?
+    let mixed = "0 INDI\n1 BIRT\n2 DATE FROM JULIAN 1800 TO GREGORIAN 1900\n2 SDATE 1850\n1 BAPL\n2 DATE 1830\n"
+    expect_notices(mut report, "explicit mixed calendars", "\u{FEFF}${document(mixed)}", [])?
+    let gregorian = "0 INDI\n1 BIRT\n2 DATE GREGORIAN 1800\n"
+    expect_notices(mut report, "Gregorian only", "\u{FEFF}${document(gregorian)}", [(6, .CalendarSpelling, false)])?
+    finish_gedcom_report(report, "§§3, 6 date recommendations")
+}

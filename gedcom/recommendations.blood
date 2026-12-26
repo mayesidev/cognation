@@ -70,8 +70,14 @@ priv fn review_records(nodes: Vec<Structure>, structures: Vec<Resolved>, extensi
     let notices: Vec<Notice> = []
     let links = std.SecureMap.new<str, bool>()?
     let reported: Vec<NoticeKind> = []
+    let sealings = std.SecureMap.new<str, bool>()?
     let file_counts = Vec.filled<u64>(nodes.len(), 0)
-    for item in structures {
+    for i in 0..structures.len() {
+        let item = structures[i]
+        if item.kind == "FAMC" && structures[item.parent].kind == "SLGC" && nodes[i].value != "@VOID@" {
+            let person = structures[item.parent].parent
+            sealings.insert("$person:${nodes[i].value}", true)
+        }
         if item.kind == "FILE" { file_counts[item.parent] += 1 }
     }
     review_extensions(mut notices, nodes, structures, extensions)?
@@ -83,6 +89,19 @@ priv fn review_records(nodes: Vec<Structure>, structures: Vec<Resolved>, extensi
             notices.push(notice(line, move issue))
         }
         let parent = structures[i].parent
+        if kind == "PEDI" && nodes[parent].value != "@VOID@" {
+            let term = extensions.get("enum:PEDI:${nodes[i].value}") ?? nodes[i].value.clone()
+            let person = structures[parent].parent
+            if term == "SEALING" && !sealings.contains("$person:${nodes[parent].value}") {
+                notices.push(notice(line, .MissingSealing))
+            }
+        }
+        if kind == "INDI-NAME" { review_name_pieces(mut notices, nodes, structures, i) }
+        let datatype = payload_type(kind)
+        if datatype.starts_with("Date") { review_date(mut notices, nodes[i], kind, structures[parent].kind, extensions) }
+        if datatype.starts_with("List#") && !preferred_delimiters(nodes[i].value) {
+            notices.push(notice(line, .Delimiter))
+        }
         if contains_token("CHIL FAMS INDI-FAMC", kind) && nodes[i].value != "@VOID@" {
             let key = "$parent:$kind:${nodes[i].value}"
             if links.contains(key) { notices.push(notice(line, .RepeatedLink)) }
@@ -105,4 +124,34 @@ priv fn review_records(nodes: Vec<Structure>, structures: Vec<Resolved>, extensi
         }
     }
     move notices
+}
+
+priv fn preferred_delimiters(value: str) -> bool {
+    for i in 0..value.len() {
+        if value.byte(i) != ',' { continue }
+        if i > 0 && value.byte(i - 1) == ' ' && (i < 2 || value.byte(i - 2) != ',') { return false }
+        if i + 1 == value.len() || value.byte(i + 1) != ' ' { return false }
+        if i + 2 < value.len() && value.byte(i + 2) == ' ' { return false }
+    }
+    true
+}
+
+priv fn name_pieces(structures: Vec<Resolved>, i: u64) -> Vec<str> {
+    let pieces: Vec<str> = []
+    for child in structures[i].children {
+        let kind = structures[child].kind
+        if contains_token("NPFX GIVN NICK SPFX SURN NSFX", kind) { pieces.push(kind.clone()) }
+    }
+    pieces.sort()
+    move pieces
+}
+
+priv fn review_name_pieces(mut notices: Vec<Notice>, nodes: Vec<Structure>, structures: Vec<Resolved>, i: u64) {
+    if !has_child(structures, i, "NAME-TRAN") { return }
+    let original = name_pieces(structures, i)
+    for child in structures[i].children {
+        if structures[child].kind == "NAME-TRAN" && name_pieces(structures, child) != original {
+            notices.push(notice(nodes[child].line, .NameTranslation))
+        }
+    }
 }

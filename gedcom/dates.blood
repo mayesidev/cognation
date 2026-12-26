@@ -85,3 +85,38 @@ priv fn valid_age(s: str) -> bool {
     }
     previous > 0
 }
+
+priv fn review_date(mut notices: Vec<Notice>, node: Structure, kind: str, owner: str,
+    extensions: std.SecureMap<str, str>) {
+    if node.value.is_empty() { return }
+    let explicit = false
+    let implicit = false
+    let non_gregorian = false
+    let qualified = false
+    let early = false
+    let start = true
+    for token in node.value.split(" ") {
+        if contains_token("FROM TO BET AND AFT BEF ABT CAL EST", token) {
+            qualified = true
+            start = true
+            continue
+        }
+        if start {
+            let calendar = extensions.get("cal:$token") ?? token.clone()
+            if contains_token("JULIAN HEBREW FRENCH_R", calendar) { non_gregorian = true }
+            else if calendar == "GREGORIAN" { explicit = true }
+            else if !is_extension(token) || extensions.contains("month:$token") { implicit = true }
+            start = false
+        }
+        // The last integer of each date is its year.
+        if digits(token) { early = (std.num.parse_u64(token) ?? 1830) < 1830 }
+        if token == "BCE" { early = true }
+    }
+    if (non_gregorian && implicit) || (!non_gregorian && explicit && !node.value.contains("_")) {
+        notices.push(notice(node.line, .CalendarSpelling))
+    }
+    if kind == "SDATE" && qualified { notices.push(notice(node.line, .SortDate)) }
+    if contains_token("BAPL CONL ENDL INIL SLGC SLGS", owner) && (non_gregorian || (!qualified && early)) {
+        notices.push(notice(node.line, .OrdinanceDate))
+    }
+}
