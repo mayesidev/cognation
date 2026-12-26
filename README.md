@@ -36,4 +36,9 @@ calendar-specific edge cases, language and media types, URI and file path
 rules, and some cross-record constraints still need work. GEDZIP archives
 and website generation are not yet supported.
 
-Run `blood test` to exercise the parser, validator and command line.
+## Tests
+
+Run `blood test` from the repository root. The first run needs `curl` and
+internet access to download five declarations from the [GEDCOM v7.0.18 release](https://github.com/FamilySearch/GEDCOM/releases/tag/v7.0.18).
+The tests verify each file’s SHA-256 digest and [cache the files locally](testdata/gedcom-7.0.18/README.md)
+for offline use. Building and running the validator requires no downloads.
