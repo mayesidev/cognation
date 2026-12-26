@@ -4,11 +4,19 @@ priv fn standard_calendar(tag: str) -> bool {
     contains_token("GREGORIAN JULIAN HEBREW FRENCH_R", tag)
 }
 
-priv fn standard_month(tag: str) -> bool {
-    for calendar in ["GREGORIAN", "FRENCH_R", "HEBREW"] {
-        if day_limit(calendar, tag, "1", false) > 0 { return true }
+priv fn month_number(calendar: str, tag: str) -> u64 {
+    let months = match calendar {
+        "GREGORIAN" | "JULIAN" => "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC",
+        "FRENCH_R" => "VEND BRUM FRIM NIVO PLUV VENT GERM FLOR PRAI MESS THER FRUC COMP",
+        "HEBREW" => "TSH CSH KSL TVT SHV ADR ADS NSN IYR SVN TMZ AAV ELL",
+        _ => return 0
     }
-    false
+    let number: u64 = 0
+    for month in months.split(" ") {
+        number += 1
+        if month == tag { return number }
+    }
+    0
 }
 
 // §2.2 permits more digits than fit in a u64.

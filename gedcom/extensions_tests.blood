@@ -48,6 +48,7 @@ test "section 1.5.1 conflicting definitions cannot depend on declaration order" 
     let schema = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n"
     let prefix = "2 TAG _A https://gedcom.io/terms/v7/"
     for (a, b) in [("cal-JULIAN", "cal-GREGORIAN"), ("month-FEB", "month-JAN"),
+        ("cal-JULIAN", "month-JAN"),
         ("enum-PRIVACY", "enum-LOCKED"), ("BIRT", "enum-CENS")] {
         for definitions in ["$prefix$a\n$prefix$b\n", "$prefix$b\n$prefix$a\n"] {
             expect_record_error(mut report, "$a and $b", "$schema$definitions", 6,
@@ -56,6 +57,12 @@ test "section 1.5.1 conflicting definitions cannot depend on declaration order" 
     }
     expect_valid_records(mut report, "disjoint enumeration sets",
         "$schema${prefix}enum-PRIVACY\n${prefix}enum-PARENT\n0 INDI\n1 RESN _A\n1 ASSO @VOID@\n2 ROLE _A\n")?
+    let months = "${prefix}month-TSH\n${prefix}month-VEND\n"
+    let dates = "0 INDI\n1 BIRT\n2 DATE FROM HEBREW _A 5700 TO FRENCH_R _A 2\n"
+    expect_valid_records(mut report, "different calendars", "$schema$months$dates")?
+    let calendar = "${prefix}cal-JULIAN\n${prefix}month-TSH\n"
+    expect_valid_records(mut report, "calendar and non-Gregorian month",
+        "$schema${calendar}0 INDI\n1 BIRT\n2 DATE FROM HEBREW _A 5700 TO _A 1900\n")?
     finish_gedcom_report(report, "§1.5.1 overlapping definitions")
 }
 
