@@ -52,6 +52,14 @@ priv fn check_text_payload(node: Structure, kind: str, extensions: std.SecureMap
         "Date#exact" => calendar_date(node.value, true, extensions),
         _ => valid_payload(datatype, kind, node.value)
     }
+    if valid && (datatype == "Enum" || datatype == "List#Enum") && node.value.contains("_") {
+        for item in node.value.split(",") {
+            let tag = item.trim()
+            if extensions.contains("enum:$tag") && !extensions.contains("enum:$kind:$tag") {
+                valid = false
+            }
+        }
+    }
     if !valid {
         fail problem(node.line, .InvalidPayload { structure: kind.clone(), tag: node.tag.clone() })
     }

@@ -23,3 +23,28 @@ test "7.0.18 enumeration membership and enforcement" {
     }
     finish_gedcom_report(report, "7.0.18 §§2.3, 3.4 enumerations")
 }
+
+test "section 1.5 documented enumeration values retain their declared sets" {
+    let spec = provide { std.sys.SystemFs, std.sys.SystemProcess } { examples(declarations("cardinalities")?)? }
+    let bindings = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerations")? }
+    let entries = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerationsets")? }
+    let terms = Map.new<str, Vec<str>>()
+    for entry in entries { terms.push_entry(entry[1].clone(), entry[0].clone()) }
+    let report = Report {}
+    for binding in bindings {
+        let kind = binding[0]
+        let (prefix, level) = example_prefix(spec, kind, .Records)?
+        let branch = example_with_value(spec, kind, level, "", "_VALUE")?
+        let tag = spec.tags.get(kind)?
+        for term in terms.keys_view() {
+            let text = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n2 TAG _VALUE https://gedcom.io/terms/v7/$term\n$prefix$branch"
+            if terms.get(term)?.contains(binding[1]) {
+                expect_valid_records(mut report, kind, text)?
+            } else {
+                expect_record_error(mut report, kind, text, 6 + prefix.lines().len(),
+                    .InvalidPayload { structure: kind.clone(), tag: tag.clone() })?
+            }
+        }
+    }
+    finish_gedcom_report(report, "§§1.5, 2.3 standard URIs in enumerations")
+}

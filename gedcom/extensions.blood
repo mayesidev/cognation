@@ -20,22 +20,45 @@ priv fn index_extensions(nodes: Vec<Structure>) -> std.SecureMap<str, str>
         }
         definitions.insert(node.value.clone(), true)
         if !uri.starts_with(prefix) { continue }
-        let kind = uri[prefix.len()..uri.len()]
+        let kind = uri[prefix.len()..uri.len()].clone()
         if kind.starts_with("month-") {
-            standard.insert("month:$tag", kind[6..kind.len()].clone())
-            continue
+            define_term(mut standard, "month:$tag", kind[6..kind.len()].clone(), node, tag)?
+        } else if kind.starts_with("cal-") {
+            define_term(mut standard, "cal:$tag", kind[4..kind.len()].clone(), node, tag)?
+        } else {
+            index_enum_term(mut standard, tag, kind, node)?
+            if !payload_type(kind).is_empty() || kind == "CONT" {
+                define_term(mut standard, tag, kind, node, tag)?
+            }
         }
-        if kind.starts_with("cal-") {
-            standard.insert("cal:$tag", kind[4..kind.len()].clone())
-            continue
-        }
-        if payload_type(kind).is_empty() && kind != "CONT" { continue }
-        if standard.contains(tag) {
-            fail problem(node.line, .DuplicateDefinition { tag: tag.clone() })
-        }
-        standard.insert(tag.clone(), kind.clone())
     }
     move standard
+}
+
+priv fn define_term(mut standard: std.SecureMap<str, str>, key: str, term: str, node: Structure, tag: str)
+    fails { Problem } {
+    if standard.contains(key) { fail problem(node.line, .DuplicateDefinition { tag: tag.clone() }) }
+    standard.insert(key.clone(), term.clone())
+}
+
+// Event terms can identify both a structure and an enumerated value (§3.4).
+priv fn index_enum_term(mut standard: std.SecureMap<str, str>, tag: str, term: str, node: Structure)
+    fails { Problem } {
+    let parts = term.split("-")
+    let value = parts[parts.len() - 1]
+    for kind in ["FAMC-ADOP", "DATA-EVEN", "SOUR-EVEN", "MEDI", "NO", "PEDI", "QUAY",
+        "RESN", "ROLE", "SEX", "ord-STAT", "FAMC-STAT", "NAME-TYPE"] {
+        if !contains_token(choices(kind), value) { continue }
+        let uri = match kind {
+            "FAMC-ADOP" if value != "BOTH" => "enum-ADOP-$value",
+            "NO" | "DATA-EVEN" | "SOUR-EVEN" if !contains_token("CENS NCHI RESI FACT EVEN", value) =>
+                if value == "RELI" || value == "TITL" { "INDI-$value" } else { value.clone() },
+            _ => "enum-$value"
+        }
+        if term != uri { continue }
+        define_term(mut standard, "enum:$kind:$tag", value, node, tag)?
+        standard.insert("enum:$tag", "known")
+    }
 }
 
 priv fn permits_structure(parent: Frame, kind: str) -> bool {
