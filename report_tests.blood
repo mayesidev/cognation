@@ -17,6 +17,26 @@ priv fn compare_rule(mut report: Report, rule: str, expected: str, actual: str) 
     }
 }
 
+// A bad header can affect nearly every document. Name the exceptions
+// instead of printing thousands of labels, without dropping any cases.
+priv fn affected_cases(rules: Set<str>, cases: Vec<str>) -> str {
+    if cases.len() > 10 && cases.len() > rules.len() / 2 {
+        let affected = Set.new<str>()
+        for label in cases {
+            // Enum cases include the value as well as the rule name.
+            if !rules.contains(label) { return std.text.join(cases, ", ") }
+            let _ = affected.insert(label.clone())
+        }
+        let exceptions: Vec<str> = []
+        for rule in rules.items_view() {
+            if !affected.contains(rule) { exceptions.push(rule.clone()) }
+        }
+        if exceptions.is_empty() { return "all rules" }
+        return "all rules except ${std.text.join(exceptions, ", ")}"
+    }
+    std.text.join(cases, ", ")
+}
+
 priv fn Report.summary(report: Report, section: str) -> str {
     let total = report.rules.len()
     let failed = report.failures.len()
@@ -30,10 +50,22 @@ priv fn Report.summary(report: Report, section: str) -> str {
     for reason in report.context_errors.keys_view() {
         if report.context_errors.lookup(reason) is .Some(affected) {
             text.push("\n  Document error: $reason\n    Rechecked in isolation (${affected.len()}): ")
-            text.push(std.text.join(affected, ", "))
+            text.push(affected_cases(report.rules, affected))
         }
     }
     move text
+}
+
+test "a shared error names the exceptions when most rules are affected" {
+    let rules = Set.new<str>()
+    let cases: Vec<str> = []
+    for i in 0..12u64 {
+        let _ = rules.insert("rule $i")
+        cases.push("rule $i")
+    }
+    assert affected_cases(rules, cases) == "all rules"
+    let _ = rules.insert("unaffected")
+    assert affected_cases(rules, cases) == "all rules except unaffected"
 }
 
 priv fn finish_report(report: Report, section: str) needs { std.r#test.Asserts } {
