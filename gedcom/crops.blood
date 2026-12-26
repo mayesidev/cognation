@@ -1,0 +1,33 @@
+namespace cognation
+
+priv fn possible_image(nodes: Vec<Structure>, structures: Vec<Resolved>, file: u64) -> bool {
+    for child in structures[file].children {
+        if structures[child].kind != "FORM" { continue }
+        let media = std.text.ascii_lower_str(nodes[child].value)
+        // A generic binary type can still describe an image. Pixel bounds need the file itself.
+        return !media.starts_with("audio/") && !media.starts_with("text/") && !media.starts_with("font/")
+    }
+    false
+}
+
+priv fn check_crops(nodes: Vec<Structure>, structures: Vec<Resolved>, records: std.SecureMap<str, u64>)
+    fails { Problem } {
+    let images = Vec.filled<bool>(nodes.len(), false)
+    for i in 0..structures.len() {
+        if structures[i].kind != "record-OBJE" { continue }
+        for file in structures[i].children {
+            if structures[file].kind == "FILE" && possible_image(nodes, structures, file) {
+                images[i] = true
+                break
+            }
+        }
+    }
+    for i in 0..structures.len() {
+        if structures[i].kind != "OBJE" { continue }
+        for child in structures[i].children {
+            if structures[child].kind != "CROP" { continue }
+            let .Some(target) = records.get_cloned(nodes[i].value) else { fail problem(nodes[child].line, .InvalidCrop) }
+            if !images[target] { fail problem(nodes[child].line, .InvalidCrop) }
+        }
+    }
+}

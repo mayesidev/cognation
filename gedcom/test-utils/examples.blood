@@ -9,6 +9,7 @@ priv struct Examples {
 
 priv fn sample_value(kind: str, datatype: str) -> str {
     if kind == "GEDC-VERS" { return "7.0" }
+    if kind == "OBJE" { return "@IMAGE@" }
     if kind == "FILE-TRAN" { return "media/transcript.txt" }
     if datatype.starts_with("@<") { return "@VOID@" }
     match datatype {
@@ -94,6 +95,7 @@ priv fn example_prefix(spec: Examples, kind: str, scope: Scope) -> (str, u64) fa
     let path = spec.paths.get(kind)?
     let level = path.len() - 1
     let text = if scope is .Document && path[0] != "HEAD" { "0 HEAD\n1 GEDC\n2 VERS 7.0\n" } else { "" }
+    if path.contains("OBJE") { text.push("0 @IMAGE@ OBJE\n1 FILE media/a.png\n2 FORM image/png\n") }
     for i in 0..level {
         text.push(example_branch(spec, path[i], i, path[i + 1])?)
     }

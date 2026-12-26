@@ -9,7 +9,8 @@ priv fn check_cardinality(mut report: Report, spec: Examples, row: Vec<str>)
     let (prefix, level) = example_prefix(spec, parent, .Document)?
     let parent_line = prefix.lines().len() + 1
     prefix.push(example_branch(spec, parent, level, child_kind)?)
-    let child = example_branch(spec, child_kind, level + 1, "")?
+    let child = if child_kind == "OBJE" { example_with_value(spec, child_kind, level + 1, "", "@VOID@")? }
+        else { example_branch(spec, child_kind, level + 1, "")? }
     let second = match child_kind {
         "TAG" => "${level + 1} TAG _TWO https://example.org/two\n",
         "FILE-TRAN" => "${level + 1} TRAN media/copy.pdf\n${level + 2} FORM application/pdf\n",

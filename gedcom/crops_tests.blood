@@ -1,0 +1,13 @@
+namespace cognation
+
+test "section 3.3.4 CROP needs a target with a potential pixel image" {
+    let report = Report {}
+    let link = "0 INDI\n1 OBJE @M@\n2 CROP\n3 LEFT 1\n"
+    let audio = "0 @M@ OBJE\n1 FILE song.mp3\n2 FORM Audio/MPEG\n"
+    expect_record_error(mut report, "void target", "0 INDI\n1 OBJE @VOID@\n2 CROP\n3 TOP 0\n", 3, .InvalidCrop)?
+    expect_record_error(mut report, "no image", "$link${audio}1 FILE note.txt\n2 FORM text/plain\n", 3,
+        .InvalidCrop)?
+    expect_valid_records(mut report, "later file has pixels", "${audio}1 FILE cover.png\n2 FORM image/png\n$link")?
+    expect_valid_records(mut report, "unknown binary", "${link}0 @M@ OBJE\n1 FILE raw\n2 FORM application/octet-stream\n")?
+    finish_gedcom_report(report, "§3.3.4 CROP")
+}
