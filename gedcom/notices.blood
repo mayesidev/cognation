@@ -11,7 +11,7 @@ pub struct Notice {
 pub enum NoticeKind {
     MissingBom, MixedEndings, HeaderOrder, DeprecatedData, DeprecatedAddress, MissingAuthority,
     LeadingZero, RepeatedSpace, LocalTime, PeriodTime, UndocumentedTag, LateSchema, ReusedUri,
-    RepeatedLink, AncestryCycle, SelfAlias, EventContext, MissingPhrase, Privacy, PlaceTranslation,
+    RepeatedLink, BirthOrder, AncestryCycle, SelfAlias, EventContext, MissingPhrase, Privacy, PlaceTranslation,
     MultipleFiles, ExtendedText, OrdinanceStatus, LocalPath,
     Delimiter, SortDate, CalendarSpelling, OrdinanceDate, MissingSealing, NameTranslation,
     ExtensionMeaning, CropDimensions, IdentifierScope, Contact,
@@ -33,6 +33,7 @@ priv fn notice(line: u64, move kind: NoticeKind) -> Notice {
         .LateSchema => "place SCHMA before the first use of an extension",
         .ReusedUri => "use one tag per schema URI",
         .RepeatedLink => "avoid repeating the same family link",
+        .BirthOrder => "list children in chronological order by birth",
         .AncestryCycle => "family links make an individual their own ancestor",
         .SelfAlias => "ALIA points to its own individual",
         .EventContext => "use NO where the named event would be allowed",

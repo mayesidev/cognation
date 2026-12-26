@@ -51,6 +51,7 @@ priv fn check_records(nodes: Vec<Structure>, details: bool) -> Vec<Notice>
     check_translations(nodes, structures)?
     check_reciprocal_family_links(nodes, records)?
     let notices: Vec<Notice> = if details { review_records(nodes, structures, extensions)? } else { [] }
+    if details { review_birth_order(nodes, structures, records, extensions, mut notices) }
     check_record_cycles(nodes, structures, records, extensions, details, mut notices)?
     check_crops(nodes, structures, records, details, mut notices)?
     move notices
