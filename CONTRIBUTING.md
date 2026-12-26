@@ -64,9 +64,14 @@ from errors, and report missing evidence when a check depends on data
 that is unavailable.
 
 When the [upstream checks](.github/workflows/gedcom.yml) flag a change,
-review the affected rules before updating the release pin. To refresh
-language and media type registrations, run `python3 tools/update_iana.py`
-and review the resulting changes.
+review the affected rules before updating the release pin.
+
+To refresh language and media type registrations, run the following
+from the repository root and review the changes to the offline index.
+
+```sh
+(cd tools/iana && blood pkg fetch && blood run)
+```
 
 ### Keep failures independent
 

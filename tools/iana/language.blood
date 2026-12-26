@@ -1,0 +1,72 @@
+namespace iana
+
+priv fn field(record: str, name: str) -> str fails { InvalidRegistry } {
+    let prefix = "$name: "
+    for line in record.lines() {
+        if line.starts_with(prefix) { return std.text.ascii_lower_str(line[prefix.len()..line.len()].trim()) }
+    }
+    fail InvalidRegistry { message: "Missing $name in language registry" }
+}
+
+priv fn read_extensions(mut index: Index, data: str) fails { InvalidRegistry } {
+    let entries = data.split("%%")
+    for i in 1..entries.len() {
+        if entries[i].trim().is_empty() { continue }
+        add(mut index, "singleton", field(entries[i], "Identifier")?)?
+    }
+}
+
+priv fn read_languages(mut index: Index, data: str) fails { InvalidRegistry, std.Malformed } {
+    let entries = data.split("%%")
+    for i in 1..entries.len() {
+        let entry = entries[i]
+        if entry.trim().is_empty() { continue }
+        let kind = field(entry, "Type")?
+        if kind == "redundant" { continue }
+        if kind == "grandfathered" {
+            add(mut index, kind, field(entry, "Tag")?)?
+            continue
+        }
+        let subtag = field(entry, "Subtag")?
+        if subtag.contains("..") {
+            expand_range(mut index, kind, subtag)?
+        } else if kind == "extlang" {
+            add(mut index, "extlang:${field(entry, "Prefix")?}", subtag)?
+        } else {
+            add_subtag(mut index, kind, subtag)?
+        }
+    }
+}
+
+priv fn add_subtag(mut index: Index, kind: str, code: str) fails { InvalidRegistry } {
+    match kind {
+        "language" if !code.is_empty() && std.text.is_ascii_lower(code.byte(0)) =>
+            add(mut index, "language:${code[0..1]}", code)?,
+        "script" | "region" | "variant" => add(mut index, kind, code)?,
+        _ => fail InvalidRegistry { message: "Unexpected $kind subtag" }
+    }
+}
+
+priv fn expand_range(mut index: Index, kind: str, span: str) fails { InvalidRegistry, std.Malformed } {
+    let bounds = span.split("..")
+    let invalid = InvalidRegistry { message: "Invalid private-use range $span" }
+    if bounds.len() != 2 || bounds[0].len() != bounds[1].len() || bounds[0] >= bounds[1] { fail invalid }
+    for bound in bounds {
+        if bound.len() > 4 { fail invalid }
+        for i in 0..bound.len() {
+            if !std.text.is_ascii_lower(bound.byte(i)) { fail invalid }
+        }
+    }
+    let letters = std.bytes.of_str(bounds[0])
+    loop {
+        let code = std.bytes.to_str(letters)?
+        add_subtag(mut index, kind, code)?
+        if code == bounds[1] { break }
+        let i = letters.len() - 1
+        while letters[i] == 'z' {
+            letters[i] = 'a'
+            i -= 1
+        }
+        letters[i] += 1
+    }
+}
