@@ -58,6 +58,10 @@ def index():
             subtype = item.findtext("{*}name").split()[0].lower()
             groups["media"].add(kind)
             groups[f"{kind}:{len(subtype)}"].add(subtype)
+    required = {"language", "extlang", "script", "region", "variant", "grandfathered", "singleton", "media"}
+    missing = required - {key.partition(":")[0] for key in groups}
+    if missing:
+        raise ValueError(f"Missing IANA registry groups: {', '.join(sorted(missing))}")
     return groups
 
 
