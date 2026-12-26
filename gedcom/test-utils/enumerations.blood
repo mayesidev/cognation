@@ -27,13 +27,11 @@ priv fn enum_accepted(mut report: Report, kind: str, value: str, result: Option<
 priv fn check_enumeration(mut report: Report, spec: Examples, kind: str, declared: Vec<str>, vocabulary: Set<str>)
     fails { std.NotFound, std.sys.IoError } {
     let rejection = ProblemKind.InvalidPayload { structure: kind.clone(), tag: spec.tags.get(kind)? }
-    let ancestors = spec.paths.get(kind)?
-    let _ = ancestors.pop()?
-    let prefix = example_prefix(spec, ancestors, kind)?
+    let (prefix, level) = example_prefix(spec, kind, .Records)?
     let line = prefix.lines().len() + 1
     let (cases, listed) = enumeration_cases(mut report, kind, vocabulary)
     for value in cases.items_view() {
-        let branch = example_with_value(spec, kind, ancestors.len(), "", value)?
+        let branch = example_with_value(spec, kind, level, "", value)?
         let result = outcome(.Records, "$prefix$branch")?
         let accepted = enum_accepted(mut report, kind, value, result, rejection, line)
         let allowed = declared.contains(value)

@@ -6,22 +6,35 @@ priv fn check_cardinality(mut report: Report, spec: Examples, row: Vec<str>)
     let child_kind = row[1]
     let tag = spec.tags.get(child_kind)?
     let rule = "$parent.$tag"
-    let path = spec.paths.get(parent)?
-    let prefix = if path[0] == "HEAD" { "" } else { "0 HEAD\n1 GEDC\n2 VERS 7.0\n" }
-    prefix.push(example_prefix(spec, path, child_kind)?)
-    let child = example_branch(spec, child_kind, path.len(), "")?
-    let second = if tag == "TAG" { "${path.len()} TAG _TWO https://example.org/two\n" } else { child }
+    let (prefix, level) = example_prefix(spec, parent, .Document)?
+    let parent_line = prefix.lines().len() + 1
+    prefix.push(example_branch(spec, parent, level, child_kind)?)
+    let child = example_branch(spec, child_kind, level + 1, "")?
+    let second = if tag == "TAG" { "${level + 1} TAG _TWO https://example.org/two\n" } else { child }
 
-    let absent = outcome(.Document, "${prefix}0 TRLR\n")?
+    let without_child = "${prefix}0 TRLR\n"
+    let with_two = "$prefix$child${second}0 TRLR\n"
+    let absent = outcome(.Document, without_child)?
     let single = outcome(.Document, "$prefix${child}0 TRLR\n")?
-    let repeated = outcome(.Document, "$prefix$child${second}0 TRLR\n")?
+    let repeated = outcome(.Document, with_two)?
     let actual = observed_cardinality(parent, tag, absent, single, repeated) catch {
         Problem { message, .. } => {
             report.context_errors.push_entry(move message, rule.clone())
-            isolated_cardinality(parent, tag)
+            compare_rule(mut report, rule, row[2], isolated_cardinality(parent, tag))
+            return
         }
     }
     compare_rule(mut report, rule, row[2], actual)
+    if actual != row[2] { return }
+    if absent.is_some() {
+        compare_problem(mut report, rule, without_child, absent, parent_line,
+            .MissingChild { parent: parent.clone(), tag: spec.tags.get(parent)?, child: tag.clone() })
+    }
+    if repeated.is_some() {
+        let second_line = prefix.lines().len() + child.lines().len() + 1
+        compare_problem(mut report, rule, with_two, repeated, second_line,
+            .DuplicateChild { parent: parent.clone(), child: tag.clone() })
+    }
 }
 
 priv fn observed_cardinality(parent: str, tag: str, absent: Option<Problem>, single: Option<Problem>,
