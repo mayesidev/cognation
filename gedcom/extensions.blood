@@ -19,31 +19,42 @@ priv fn index_extensions(nodes: Vec<Structure>) -> std.SecureMap<str, str>
             fail problem(node.line, .DuplicateDefinition { tag: tag.clone() })
         }
         definitions.insert(node.value.clone(), true)
-        if !uri.starts_with(prefix) { continue }
+        if !uri.starts_with(prefix) {
+            standard.insert("external:$tag", "")
+            continue
+        }
         let kind = uri[prefix.len()..uri.len()].clone()
-        if kind.starts_with("month-") {
+        if kind.starts_with("month-") && standard_month(kind[6..kind.len()]) {
             define_term(mut standard, "month:$tag", kind[6..kind.len()].clone(), node, tag)?
-        } else if kind.starts_with("cal-") {
+        } else if kind.starts_with("cal-") && standard_calendar(kind[4..kind.len()]) {
             define_term(mut standard, "cal:$tag", kind[4..kind.len()].clone(), node, tag)?
         } else {
-            index_enum_term(mut standard, tag, kind, node)?
+            let enumerated = index_enum_term(mut standard, tag, kind, node)?
             if !payload_type(kind).is_empty() || kind == "CONT" {
                 define_term(mut standard, tag, kind, node, tag)?
+            } else if !enumerated {
+                standard.insert("external:$tag", "")
             }
         }
     }
     move standard
 }
 
+priv fn known_term(standard: std.SecureMap<str, str>, tag: str) -> bool {
+    standard.contains("known:$tag") && !standard.contains("external:$tag")
+}
+
 priv fn define_term(mut standard: std.SecureMap<str, str>, key: str, term: str, node: Structure, tag: str)
     fails { Problem } {
     if standard.contains(key) { fail problem(node.line, .DuplicateDefinition { tag: tag.clone() }) }
+    standard.insert("known:$tag", "")
     standard.insert(key.clone(), term.clone())
 }
 
 // Event terms can identify both a structure and an enumerated value (§3.4).
 priv fn index_enum_term(mut standard: std.SecureMap<str, str>, tag: str, term: str, node: Structure)
-    fails { Problem } {
+    -> bool fails { Problem } {
+    let found = false
     let parts = term.split("-")
     let value = parts[parts.len() - 1]
     for kind in ["FAMC-ADOP", "DATA-EVEN", "SOUR-EVEN", "MEDI", "NO", "PEDI", "QUAY",
@@ -57,8 +68,9 @@ priv fn index_enum_term(mut standard: std.SecureMap<str, str>, tag: str, term: s
         }
         if !matches { continue }
         define_term(mut standard, "enum:$kind:$tag", value, node, tag)?
-        standard.insert("enum:$tag", "known")
+        found = true
     }
+    found
 }
 
 priv fn permits_structure(parent: Frame, kind: str) -> bool {
@@ -72,7 +84,10 @@ priv fn permits_structure(parent: Frame, kind: str) -> bool {
 
 priv fn extension_kind(node: Structure, stack: Vec<Frame>, standard: std.SecureMap<str, str>)
     -> str fails { Problem } {
-    let .Some(kind) = standard.get_cloned(node.tag) else { return "" }
+    let .Some(kind) = standard.get_cloned(node.tag) else {
+        if known_term(standard, node.tag) { fail problem(node.line, .NotStructure { tag: node.tag.clone() }) }
+        return ""
+    }
     if node.level == 0 || kind.starts_with("record-") || contains_token("HEAD TRLR CONT", kind) ||
         permits_structure(stack[node.level - 1], kind) {
         fail problem(node.line, .InvalidRelocation { tag: node.tag.clone(), structure: move kind })
@@ -113,11 +128,7 @@ priv fn review_extensions(mut notices: Vec<Notice>, nodes: Vec<Structure>, struc
             if seen.contains(tag) { continue }
             seen.insert(tag.clone(), true)
             if !defined.contains(tag) { notices.push(notice(node.line, .UndocumentedTag)) }
-            if node.tag == tag && !kind.is_empty() { continue }
-            if standard.contains("enum:$kind:$tag") || standard.contains("month:$tag") { continue }
-            if standard.get_view("cal:$tag") is .Some(cal) && contains_token("GREGORIAN JULIAN HEBREW FRENCH_R", cal) {
-                continue
-            }
+            if known_term(standard, tag) { continue }
             notices.push(notice(node.line, .ExtensionMeaning))
         }
     }

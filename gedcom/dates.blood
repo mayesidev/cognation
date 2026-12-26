@@ -8,14 +8,14 @@ priv fn calendar_date(s: str, exact: bool, extensions: std.SecureMap<str, str>) 
     let calendar = "GREGORIAN"
     let first = parts[0]
     let custom = is_extension(first) && !extensions.contains("month:$first")
-    let known = "GREGORIAN JULIAN HEBREW FRENCH_R"
-    if !exact && (contains_token(known, first) || custom) {
-        let name = extensions.get("cal:$first") ?? ""
-        calendar = if contains_token(known, name) { name.clone() } else { first.clone() }
+    if !exact && (standard_calendar(first) || custom) {
+        if custom && known_term(extensions, first) && !extensions.contains("cal:$first") { return false }
+        calendar = extensions.get("cal:$first") ?? first.clone()
         start += 1
     }
     let bce = parts[end - 1] == "BCE"
     if !exact && (bce || is_extension(parts[end - 1])) {
+        if !bce && known_term(extensions, parts[end - 1]) { return false }
         if !is_extension(calendar) && (!bce || calendar == "HEBREW" || calendar == "FRENCH_R") { return false }
         end -= 1
     }
@@ -27,6 +27,7 @@ priv fn calendar_date(s: str, exact: bool, extensions: std.SecureMap<str, str>) 
     // §2.4 constrains the tag spelling even when the URI identifies a known calendar.
     if custom && !is_extension(month) { return false }
     if is_extension(calendar) {
+        if known_term(extensions, month) && !extensions.contains("month:$month") { return false }
         return is_extension(month) && (end - start == 2 || digits(parts[start]))
     }
     if is_extension(month) {
