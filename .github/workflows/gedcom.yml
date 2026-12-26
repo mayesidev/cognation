@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   compare:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -57,8 +57,8 @@ jobs:
           exit "$status"
 
   registries:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -66,6 +66,8 @@ jobs:
       - name: Install the project's Blood toolchain
         shell: bash
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang
           version=$(sed -n 's/^ *toolchain: "\([^"]*\)".*/\1/p' package.blood)
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           curl --fail --silent --show-error --location --retry 2 --proto '=https' \
