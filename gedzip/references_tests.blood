@@ -1,74 +1,125 @@
 namespace cognation
 
-priv fn check_media(mut report: Report, rule: str, body: str, paths: Vec<str>, expected: str)
+priv fn check_media(mut report: Report, rule: str, text: str, paths: Vec<str>, expected: Vec<(u64, ProblemKind)>)
     fails { zip.Error, std.sys.IoError } {
     let archive = zip.Archive.new()
-    archive.put("gedcom.ged", document(body), .Stored)?
+    archive.put("gedcom.ged", text, .Stored)?
     for path in paths { archive.put(path, "", .Stored)? }
-    provide { std.sys.Random.Fixed } {
-        let actual = try {
+    let errors: Vec<Problem> = provide { std.sys.Random.Fixed } {
+        try {
             let _ = validate_gedzip(archive.to_bytes(), false)?
-            "accept"
+            []
         } catch {
-            Violations { problems } => {
-                let messages: Vec<str> = []
-                for error in problems { messages.push("${error.line}: ${error.message}") }
-                std.text.join(messages, "\n")
+            Violations { problems } => move problems,
+            GedzipError { message, .. } => {
+                compare_rule(mut report, rule, "readable archive", message)
+                return
             },
-            GedzipError { message, .. } => move message,
-            std.Malformed { at } => "invalid UTF-8 at $at",
+            std.Malformed { at } => {
+                compare_rule(mut report, rule, "UTF-8", "invalid byte at $at")
+                return
+            },
             _ => ?
         }
-        compare_rule(mut report, rule, expected, actual)
     }
+    if expected.is_empty() || errors.len() != expected.len() {
+        let wanted: Vec<str> = []
+        let actual: Vec<str> = []
+        for (line, kind) in expected { wanted.push("line $line: ${problem_message(kind)}") }
+        for error in errors { actual.push("line ${error.line}: ${error.message}") }
+        compare_rule(mut report, rule, std.json.encode(wanted), std.json.encode(actual))
+        return
+    }
+    for i in 0..expected.len() {
+        compare_problem(mut report, rule, text, errors.get_cloned(i), expected[i].0, expected[i].1)
+    }
+}
+
+test "GEDZIP requires an entry for every declared FilePath payload" {
+    let (spec, payloads) = provide { std.sys.SystemFs, std.sys.SystemProcess } {
+        (examples(declarations("cardinalities")?)?, declarations("payloads")?)
+    }
+    let kinds: Vec<str> = []
+    let paths: Vec<str> = []
+    for row in payloads {
+        if row[1] != "type-FilePath" { continue }
+        kinds.push(row[0].clone())
+        paths.push(spec.values.get(row[0])?)
+    }
+    assert !kinds.is_empty()
+    // Ancestor structures may have their own required files, which must stay present in both cases.
+    let target = "media/target"
+    let complete = paths.clone()
+    complete.push(target.clone())
+    let report = Report {}
+    for kind in kinds {
+        let (prefix, level) = example_prefix(spec, kind, .Document)?
+        let line = prefix.lines().len() + 1
+        let branch = example_with_value(spec, kind, level, "", target)?
+        let text = "$prefix${branch}0 TRLR\n"
+        check_media(mut report, kind, text, paths, [(line, .MissingMedia { path: target.clone() })])?
+        check_media(mut report, kind, text, complete, [])?
+    }
+    finish_gedcom_report(report, "§4 local entries for §3.2 FilePath payloads")
 }
 
 test "GEDZIP matches case-sensitive UTF-8 entry names after one percent decoding" {
     let report = Report {}
     let file = "media/Zo%C3%AB%20+%20%2520.jpg"
-    let body = "0 OBJE\n1 FILE $file\n2 FORM image/jpeg\n"
-    let name = "media/Zoë + %20.jpg"
-    check_media(mut report, "exact", "$body$body", ["media/", name], "accept")?
+    let text = document("0 OBJE\n1 FILE $file\n2 FORM image/jpeg\n")
+    check_media(mut report, "exact", text, ["media/Zoë + %20.jpg"], [])?
     for wrong in ["media/zoë + %20.jpg", "media/Zoë +  .jpg", file.clone(), "media/"] {
-        check_media(mut report, wrong, body, [wrong.clone()], "5: missing GEDZIP entry for $file")?
+        check_media(mut report, wrong, text, [wrong.clone()], [(5, .MissingMedia { path: file.clone() })])?
     }
-    check_media(mut report, "directory", "0 OBJE\n1 FILE media/\n2 FORM image/jpeg\n", ["media/"],
-        "5: missing GEDZIP entry for media/")?
     finish_gedcom_report(report, "§4 ZIP file names")
 }
 
-test "GEDZIP checks translated and relocated FilePath payloads and skips unrelated text" {
+test "GEDZIP allows multiple references to the same local file" {
     let report = Report {}
-    let body = "0 OBJE\n1 FILE a.jpg\n2 FORM image/jpeg\n2 TRAN b.png\n3 FORM image/png\n"
-    check_media(mut report, "both", body, ["a.jpg", "b.png"], "accept")?
-    check_media(mut report, "translation", body, ["a.jpg"], "7: missing GEDZIP entry for b.png")?
-    check_media(mut report, "both absent", body, [],
-        "5: missing GEDZIP entry for a.jpg\n7: missing GEDZIP entry for b.png")?
-    let schema = "1 SCHMA\n2 TAG _F https://gedcom.io/terms/v7/FILE\n"
-    check_media(mut report, "relocated", "${schema}0 INDI\n1 _F a.jpg\n2 FORM image/jpeg\n", [],
-        "7: missing GEDZIP entry for a.jpg")?
-    check_media(mut report, "extension", "0 INDI\n1 _CUSTOM\n2 FILE a.jpg\n", [], "accept")?
-    finish_gedcom_report(report, "§4 local FilePath entries")
+    let body = "0 OBJE\n1 FILE media/a.jpg\n2 FORM image/jpeg\n"
+    check_media(mut report, "shared entry", document("$body$body"), ["media/a.jpg"], [])?
+    finish_gedcom_report(report, "§4 local entries")
 }
 
-test "GEDZIP reserves the root dataset and prohibits local file URLs" {
+test "GEDZIP reports every missing file in dataset order" {
+    let report = Report {}
+    let text = document("0 OBJE\n1 FILE a.jpg\n2 FORM image/jpeg\n2 TRAN b.png\n3 FORM image/png\n")
+    check_media(mut report, "two absent", text, [],
+        [(5, .MissingMedia { path: "a.jpg" }), (7, .MissingMedia { path: "b.png" })])?
+    finish_gedcom_report(report, "§4 missing file locations")
+}
+
+test "GEDZIP identifies file paths by resolved structure type" {
+    let report = Report {}
+    let schema = "1 SCHMA\n2 TAG _F https://gedcom.io/terms/v7/FILE\n"
+    let relocated = document("${schema}0 INDI\n1 _F a.jpg\n2 FORM image/jpeg\n")
+    check_media(mut report, "relocated", relocated, [], [(7, .MissingMedia { path: "a.jpg" })])?
+    check_media(mut report, "extension", document("0 INDI\n1 _CUSTOM\n2 FILE a.jpg\n"), [], [])?
+    finish_gedcom_report(report, "§§1.5 and 4 file references in extensions")
+}
+
+test "GEDZIP reserves the root dataset name for the embedded stream" {
     let report = Report {}
     for path in ["gedcom.ged", "gedcom%2Eged"] {
-        check_media(mut report, path, "0 OBJE\n1 FILE $path\n2 FORM text/plain\n", [],
-            "5: rename the media file, gedcom.ged is reserved for the dataset")?
+        check_media(mut report, path, document("0 OBJE\n1 FILE $path\n2 FORM text/plain\n"), [], [(5, .DatasetAsMedia)])?
     }
-    for path in ["file:///a", "FILE://LocalHost/a", "file://[::1]/a", "file://127.0.0.1/a"] {
-        check_media(mut report, path, "0 OBJE\n1 FILE $path\n2 FORM text/plain\n", [],
-            "5: local file URLs are forbidden in GEDZIP, use a relative path")?
-    }
-    for path in ["http://example.org/a", "HTTPS://example.org/a", "ftp://example.org/a", "file://server/share/a"] {
-        check_media(mut report, path, "0 OBJE\n1 FILE $path\n2 FORM text/plain\n", [], "accept")?
-    }
-    check_media(mut report, "nested", "0 OBJE\n1 FILE media/gedcom.ged\n2 FORM text/plain\n", ["media/gedcom.ged"], "accept")?
-    finish_gedcom_report(report, "§§2.12 and 4 file locations")
+    let nested = document("0 OBJE\n1 FILE media/gedcom.ged\n2 FORM text/plain\n")
+    check_media(mut report, "nested", nested, ["media/gedcom.ged"], [])?
+    finish_gedcom_report(report, "§4 dataset name")
 }
 
-test "GEDZIP reports missing evidence for file hosts without DNS lookups" {
+test "GEDZIP prohibits local file URLs and permits external URLs" {
+    let report = Report {}
+    for path in ["file:///a", "FILE://LocalHost/a", "file://[::1]/a", "file://127.0.0.1/a"] {
+        check_media(mut report, path, document("0 OBJE\n1 FILE $path\n2 FORM text/plain\n"), [], [(5, .LocalFileUrl)])?
+    }
+    for path in ["http://example.org/a", "HTTPS://example.org/a", "ftp://example.org/a", "file://server/share/a"] {
+        check_media(mut report, path, document("0 OBJE\n1 FILE $path\n2 FORM text/plain\n"), [], [])?
+    }
+    finish_gedcom_report(report, "§2.12 absolute file URLs")
+}
+
+test "GEDCOM §2.12 reports unverified file hosts in GEDZIP without DNS lookups" {
     let archive = zip.Archive.new()
     let body = "0 OBJE\n1 FILE file://server.example/share/a\n2 FORM text/plain\n"
     archive.put("gedcom.ged", versioned_document(GEDCOM_RELEASE, body), .Stored)?

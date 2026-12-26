@@ -23,34 +23,49 @@ test "GEDZIP requires gedcom.ged at the archive root" {
         compare_rule(mut report, name, "missing gedcom.ged at the root of the GEDZIP archive",
             archive_result(archive.to_bytes())?)
     }
-    for method in [zip.Method.Stored, zip.Method.Deflated] {
-        let archive = zip.Archive.new()
-        archive.put("extra.ged", "other data", .Stored)?
-        archive.put("gedcom.ged", document(""), method)?
-        compare_rule(mut report, "$method", GEDCOM_RELEASE, archive_result(archive.to_bytes())?)
-    }
+    let archive = zip.Archive.new()
+    archive.put("extra.ged", "other data", .Stored)?
+    archive.put("gedcom.ged", document(""), .Stored)?
+    compare_rule(mut report, "root dataset beside another .ged file", GEDCOM_RELEASE, archive_result(archive.to_bytes())?)
     finish_gedcom_report(report, "§4 dataset entry")
 }
 
-test "GEDZIP requires a well-formed ZIP with unique UTF-8 names" {
+test "GEDZIP reads stored and Deflate-compressed datasets" {
     let report = Report {}
+    for method in [zip.Method.Stored, zip.Method.Deflated] {
+        let archive = zip.Archive.new()
+        archive.put("gedcom.ged", document(""), method)?
+        compare_rule(mut report, "$method", GEDCOM_RELEASE, archive_result(archive.to_bytes())?)
+    }
+    finish_gedcom_report(report, "§4 compression")
+}
+
+test "GEDZIP §4 rejects a truncated ZIP archive" {
+    let archive = zip.Archive.new()
+    archive.put("gedcom.ged", document(""), .Stored)?
+    let data = archive.to_bytes()
+    assert archive_result(data.view_of()[0..12])? == "truncated ZIP archive"
+}
+
+priv fn archive_with_name_byte(replacement: u8) -> Vec<u8> fails { zip.Error } {
     let archive = zip.Archive.new()
     archive.put("gedcom.ged", document(""), .Stored)?
     archive.put("gedcom.geX", "", .Stored)?
     let data = archive.to_bytes()
-    compare_rule(mut report, "truncated", "truncated ZIP archive", archive_result(data.view_of()[0..12])?)
-    // Change the second name in both the local header and the central directory.
-    let replacements: Vec<u8> = ['d', 255]
-    for replacement in replacements {
-        let changed = data.clone()
-        let first_entry = 30 + "gedcom.ged".len() + document("").len()
-        changed[first_entry + 30 + "gedcom.ge".len()] = replacement
-        changed[changed.len() - 22 - 1] = replacement
-        let expected = if replacement == 'd' { "duplicate ZIP entry name" }
-            else { "expected nonempty UTF-8 ZIP entry names without NUL" }
-        compare_rule(mut report, expected, expected, archive_result(changed)?)
-    }
-    finish_gedcom_report(report, "§4 ZIP directory")
+    // Both names must agree or a header mismatch could mask the name violation (APPNOTE §4.3).
+    let second_header = 30 + "gedcom.ged".len() + document("").len()
+    let directory_end = data.len() - 22
+    data[second_header + 30 + "gedcom.ge".len()] = replacement
+    data[directory_end - 1] = replacement
+    move data
+}
+
+test "GEDZIP rejects ambiguous duplicate dataset names" {
+    assert archive_result(archive_with_name_byte('d')?)? == "duplicate ZIP entry name"
+}
+
+test "GEDZIP §4 requires UTF-8 entry names" {
+    assert archive_result(archive_with_name_byte(255)?)? == "expected nonempty UTF-8 ZIP entry names without NUL"
 }
 
 test "GEDZIP verifies the payload CRC even for media without a crop" {
@@ -89,6 +104,10 @@ test "a link or directory cannot supply a packaged file" {
     let report = Report {}
     let archive = zip.Archive.new()
     archive.put("gedcom.ged", document("0 OBJE\n1 FILE a.txt\n2 FORM text/plain\n"), .Stored)?
+    let directory = zip.Archive.new()
+    directory.put("gedcom.ged", document("0 OBJE\n1 FILE media/\n2 FORM image/jpeg\n"), .Stored)?
+    directory.put("media/", "", .Stored)?
+    compare_rule(mut report, "trailing slash", "5: missing GEDZIP entry for media/", archive_result(directory.to_bytes())?)
     let modes: Vec<u32> = [0x10, 0x40000000, 0xa0000000]
     for mode in modes {
         archive.put_entry(zip.Entry {
