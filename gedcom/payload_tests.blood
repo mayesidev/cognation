@@ -2,22 +2,23 @@ namespace cognation
 
 test "valid lists and exact coordinate boundaries" {
     let report = Report {}
-    check_payload(mut report, "List#Enum", "PRIVACY, LOCKED", true)
+    check_payload(mut report, "List#Enum", "PRIVACY, LOCKED, _1", true)
     check_payload(mut report, "Latitude", "S90.0", true)
     check_payload(mut report, "Longitude", "E180", true)
-    finish_gedcom_report(report, "§§2.7, 2.15–16 valid payloads")
+    finish_gedcom_report(report, "§§2.3, 2.7, 2.15–16 valid payloads")
 }
 
 test "invalid integers, lists, surname delimiters and coordinates" {
     let report = Report {}
     check_payload(mut report, "nonNegativeInteger", "-1", false)
     check_payload(mut report, "Name", "Doe/", false)
-    check_payload(mut report, "List#Enum", "PRIVACY, WRONG", false)
-    check_payload(mut report, "List#Enum", "PRIVACY,,LOCKED", false)
+    for value in ["PRIVACY, WRONG", "PRIVACY,,LOCKED", "LOCKED PRIVACY", "LOCK", "OCKED", "_", "_custom"] {
+        check_payload(mut report, "List#Enum", value, false)
+    }
     check_payload(mut report, "Latitude", "N90.00000000000000001", false)
     check_payload(mut report, "Latitude", "E45", false)
     check_payload(mut report, "Longitude", "W181", false)
-    finish_gedcom_report(report, "§§2.2, 2.7–8, 2.15–16 invalid payloads")
+    finish_gedcom_report(report, "§§2.2–3, 2.7–8, 2.15–16 invalid payloads")
 }
 
 test "section 3.3.4 rejects unsupported and malformed GEDC versions" {
