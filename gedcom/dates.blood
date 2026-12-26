@@ -7,7 +7,7 @@ priv fn calendar_date(s: str, exact: bool, extensions: std.SecureMap<str, str>) 
     let end = parts.len()
     let calendar = "GREGORIAN"
     let first = parts[0]
-    let custom = is_extension(first) && !extensions.contains("month:$first")
+    let custom = is_extension(first) && !extensions.contains("month:GREGORIAN:$first")
     if !exact && (standard_calendar(first) || custom) {
         if custom && known_term(extensions, first) && !extensions.contains("cal:$first") { return false }
         calendar = extensions.get("cal:$first") ?? first.clone()
@@ -31,7 +31,7 @@ priv fn calendar_date(s: str, exact: bool, extensions: std.SecureMap<str, str>) 
         return is_extension(month) && (end - start == 2 || digits(parts[start]))
     }
     if is_extension(month) {
-        month = extensions.get("month:$month") ?? ""
+        month = extensions.get("month:$calendar:$month") ?? ""
     }
     let limit = day_limit(calendar, month, year, bce)
     if end - start == 2 { return limit > 0 }
@@ -106,7 +106,7 @@ priv fn review_date(mut notices: Vec<Notice>, node: Structure, kind: str, owner:
             let calendar = extensions.get("cal:$token") ?? token.clone()
             if contains_token("JULIAN HEBREW FRENCH_R", calendar) { non_gregorian = true }
             else if calendar == "GREGORIAN" { explicit = true }
-            else if !is_extension(token) || extensions.contains("month:$token") { implicit = true }
+            else if !is_extension(token) || extensions.contains("month:GREGORIAN:$token") { implicit = true }
             start = false
         }
         // The last integer of each date is its year.

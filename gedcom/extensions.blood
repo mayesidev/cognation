@@ -24,8 +24,16 @@ priv fn index_extensions(nodes: Vec<Structure>) -> std.SecureMap<str, str>
             continue
         }
         let kind = uri[prefix.len()..uri.len()].clone()
-        if kind.starts_with("month-") && standard_month(kind[6..kind.len()]) {
-            define_term(mut standard, "month:$tag", kind[6..kind.len()].clone(), node, tag)?
+        if kind.starts_with("month-") {
+            let month = kind[6..kind.len()].clone()
+            let found = false
+            for calendar in ["GREGORIAN", "JULIAN", "HEBREW", "FRENCH_R"] {
+                if month_number(calendar, month) == 0 { continue }
+                define_term(mut standard, "month:$calendar:$tag", month, node, tag)?
+                found = true
+            }
+            if found { standard.insert("month:$tag", "") }
+            else { standard.insert("external:$tag", "") }
         } else if kind.starts_with("cal-") && standard_calendar(kind[4..kind.len()]) {
             define_term(mut standard, "cal:$tag", kind[4..kind.len()].clone(), node, tag)?
         } else {
@@ -35,6 +43,10 @@ priv fn index_extensions(nodes: Vec<Structure>) -> std.SecureMap<str, str>
             } else if !enumerated {
                 standard.insert("external:$tag", "")
             }
+        }
+        // §2.4 allows both a calendar and an implicit Gregorian month before a bare year.
+        if standard.contains("cal:$tag") && standard.contains("month:GREGORIAN:$tag") {
+            fail problem(node.line, .DuplicateDefinition { tag: tag.clone() })
         }
     }
     move standard
