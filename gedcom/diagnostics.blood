@@ -34,6 +34,7 @@ pub enum ProblemKind {
     DuplicateChild { parent: str, child: str },
     MissingChild { parent: str, tag: str, child: str },
     PlaceFormat { form_line: u64, expected: u64, actual: u64 },
+    DuplicateTranslation { first_line: u64 },
     MissingTranslationMetadata,
     EmptyStructure { tag: str },
     UnsupportedVersion,
@@ -81,6 +82,8 @@ priv fn problem_message(kind: ProblemKind) -> str {
         .MissingChild { tag, child, .. } => "$tag requires $child",
         .PlaceFormat { form_line, expected, actual } =>
             "PLAC has $actual jurisdictions, expected $expected from FORM on line $form_line",
+        .DuplicateTranslation { first_line } =>
+            "TRAN must differ in language or media type from the structure on line $first_line",
         .MissingTranslationMetadata => "note TRAN requires LANG or MIME",
         .EmptyStructure { tag } => "$tag needs a value or a child structure",
         .UnsupportedVersion => "expected GEDCOM version 7.0 or 7.0.x",
