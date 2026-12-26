@@ -73,7 +73,7 @@ test "sections 1.5 and 2.4 documented terms keep their role wherever the spellin
     for term in ["DATE", "month-JAN", "cal-JULIAN"] {
         let data = "$schema$prefix$term\n0 INDI\n1 RESN LOCKED, _T\n"
         expect_record_error(mut report, "non-enum in list", data, 7,
-            .InvalidPayload { structure: "RESN", tag: "RESN" })?
+            .IncompatibleAlias { structure: "RESN", alias: "_T", term: term.clone() })?
     }
     for term in ["DATE", "enum-LOCKED"] {
         for date in ["_T 1900", "_CUSTOM 1 _T 1900", "_CUSTOM 1900 _T"] {

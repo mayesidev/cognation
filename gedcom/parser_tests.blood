@@ -24,7 +24,12 @@ test "literal at signs and pointers are distinct" {
 
 test "sections 1.1 and 1.3 reject malformed physical lines" {
     let report = Report {}
-    for s in ["", " 0 HEAD", "00 HEAD"] {
+    expect_syntax_error(mut report, "blank line", "\n", 1, .BlankLine)
+    for s in [" 0 HEAD", "\t0 HEAD"] {
+        expect_syntax_error(mut report, "indentation", "$s\n", 1, .IndentedLine)
+    }
+    expect_syntax_error(mut report, "delimiter", "1\tNAME Jo\n", 1, .TabAfterLevel)
+    for s in ["A HEAD", "00 HEAD"] {
         expect_syntax_error(mut report, "Level", "$s\n", 1, .InvalidLevel)
     }
     expect_syntax_error(mut report, "Level", "18446744073709551616 NOTE\n", 1, .LevelOverflow)
@@ -89,4 +94,16 @@ test "section 1.3 a missing final terminator leaves the record index intact" {
     assert errors.len() == 2
     assert errors[0].line == 5 && errors[0].kind is .UnresolvedPointer { id: "@I@" }
     assert errors[1].line == 6 && errors[1].kind is .MissingTerminator
+}
+
+test "section 1.3 preserves sibling errors after a blank or indented line" {
+    let report = Report {}
+    for line in ["", " 1 NAME Jo", "\t1 NAME Jo"] {
+        let errors = violations(document("0 INDI\n$line\n1 NAME A/\n"))?
+        let label = std.json.encode(line)
+        compare_rule(mut report, label, "2 errors", "${errors.len()} errors")
+        compare_problem(mut report, label, line, errors.get_cloned(1), 6,
+            .InvalidPayload { structure: "INDI-NAME", tag: "NAME" })
+    }
+    finish_gedcom_report(report, "§1.3 line recovery")
 }

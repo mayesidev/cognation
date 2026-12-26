@@ -36,7 +36,7 @@ priv fn index_extensions(nodes: Vec<Structure>) -> std.SecureMap<str, str>
         }
         definitions.insert(node.value.clone(), true)
         if type_or_enum_set(uri) {
-            standard.insert("known:$tag", "")
+            standard.insert("known:$tag", uri.clone())
             continue
         }
         if !uri.starts_with(prefix) {
@@ -64,6 +64,7 @@ priv fn index_extensions(nodes: Vec<Structure>) -> std.SecureMap<str, str>
                 standard.insert("external:$tag", "")
             }
         }
+        if !standard.contains("external:$tag") { standard.insert("known:$tag", kind.clone()) }
         // §2.4 allows both a calendar and an implicit Gregorian month before a bare year.
         if standard.contains("cal:$tag") && standard.contains("month:GREGORIAN:$tag") {
             fail problem(node.line, .DuplicateDefinition { tag: tag.clone() })
@@ -79,7 +80,6 @@ priv fn known_term(standard: std.SecureMap<str, str>, tag: str) -> bool {
 priv fn define_term(mut standard: std.SecureMap<str, str>, key: str, term: str, node: Structure, tag: str)
     fails { Problem } {
     if standard.contains(key) { fail problem(node.line, .DuplicateDefinition { tag: tag.clone() }) }
-    standard.insert("known:$tag", "")
     standard.insert(key.clone(), term.clone())
 }
 

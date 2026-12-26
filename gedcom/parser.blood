@@ -41,14 +41,21 @@ priv fn decode_value(s: str, tag_end: u64, tag: str, line: u64) -> (str, bool) f
     (s[start..s.len()].clone(), true)
 }
 
+priv fn level_delimiter(s: str, start: u64) -> u64 {
+    std.text.find_byte_from(s, start) { b => b == ' ' || b == '\t' } ?? s.len()
+}
+
 priv fn parse_line(s: str, line: u64) -> Structure fails { Problem } {
     for c in s.chars() {
         if banned_character(c) {
             fail problem(line, .ForbiddenCharacter)
         }
     }
-    let level_end = s.find(" ") ?? s.len()
+    if s.is_empty() { fail problem(line, .BlankLine) }
+    let level_end = level_delimiter(s, 0)
+    if level_end == 0 { fail problem(line, .IndentedLine) }
     let level = parse_level(s[0..level_end], line)?
+    if level_end < s.len() && s.byte(level_end) == '\t' { fail problem(line, .TabAfterLevel) }
     let start = level_end + 1
     let xref = parse_identifier(s, mut start, level, line)?
     if start >= s.len() { fail problem(line, .MissingTag) }
@@ -85,8 +92,10 @@ pub struct Parsed {
 }
 
 priv fn recovery_level(mut parsed: Parsed, raw: str) -> u64 {
-    let end = raw.find(" ") ?? raw.len()
-    let level = std.num.parse_u64(raw[0..end]) ?? 0
+    let start: u64 = 0
+    while start < raw.len() && (raw.byte(start) == ' ' || raw.byte(start) == '\t') { start += 1 }
+    let end = level_delimiter(raw, start)
+    let level = std.num.parse_u64(raw[start..end]) ?? 0
     if level == 0 { parsed.lost_record = true }
     let i = parsed.nodes.len()
     while i > 0 && level > 0 {
@@ -120,8 +129,10 @@ pub fn parse(text: str) -> Parsed {
         }
         if result is .Err(error) {
             parsed.problems.push(error.clone())
-            let level = recovery_level(mut parsed, raw)
-            resume = .Some(std.num.min(resume ?? level, level))
+            if !(error.kind is .BlankLine) {
+                let level = recovery_level(mut parsed, raw)
+                resume = .Some(std.num.min(resume ?? level, level))
+            }
         }
         if end == text.len() { break }
         start = end + 1
