@@ -25,8 +25,12 @@ priv fn recommendation(nodes: Vec<Structure>, structures: Vec<Resolved>, i: u64,
     let owner = structures[parent].kind
     let value = nodes[i].value
     let datatype = payload_type(kind)
-    if datatype == "nonNegativeInteger" && value.len() > 1 && value.starts_with("0") {
-        return .Some(.LeadingZero)
+    if datatype == "nonNegativeInteger" || datatype == "Age" || datatype.starts_with("Date") {
+        for part in value.split(" ") {
+            if part.len() > 1 && part.byte(0) == '0' && std.text.is_ascii_digit(part.byte(1)) {
+                return .Some(.LeadingZero)
+            }
+        }
     }
     if datatype == "Name" && value.contains("  ") { return .Some(.RepeatedSpace) }
     if datatype == "FilePath" && scheme_colon(value) == value.len() && !value.starts_with("media/") {

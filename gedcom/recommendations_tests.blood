@@ -1,13 +1,31 @@
 namespace cognation
 
-test "sections 2.2, 2.5, 2.8 and 3.2.3 distinguish discouraged forms from invalid payloads" {
+test "section 2.2 recommends omitting leading zeros once per affected payload" {
     let report = Report {}
-    let body = "0 INDI\n1 NCHI 01\n1 NAME Pat  /Jones/\n1 BIRT\n2 DATE FROM 1900\n3 TIME 12:00\n"
-    expect_notices(mut report, "integers, names and periods", "\u{FEFF}${document(body)}",
-        [(5, .LeadingZero, false), (6, .RepeatedSpace, false), (9, .PeriodTime, false)])?
+    let cases = [
+        "1 BIRT\n2 DATE 01 JAN 1900", "1 BIRT\n2 DATE ABT 0099 BCE",
+        "1 BIRT\n2 DATE BET 1900 AND 02 FEB 1901", "1 NO BIRT\n2 DATE FROM 1900 TO 01901",
+        "1 CHAN\n2 DATE 01 MAY 01900", "1 BIRT\n2 SDATE 02 APR 1901",
+        "1 DEAT\n2 AGE 01y", "1 DEAT\n2 AGE < 1y 02m", "1 DEAT\n2 AGE 03w 04d", "1 DEAT\n2 AGE 00d"
+    ]
+    for fields in cases {
+        let text = document("0 INDI\n$fields\n")
+        expect_notices(mut report, fields, "\u{FEFF}$text", [(6, .LeadingZero, false)])?
+    }
+    expect_notices(mut report, "integer", "\u{FEFF}${document("0 INDI\n1 NCHI 01\n")}", [(5, .LeadingZero, false)])?
+    let ordinary = "0 INDI\n1 NCHI 0\n1 DEAT\n2 AGE 0y 0m 0w 0d\n2 DATE 1 JAN 1900\n3 TIME 02:05:00.01\n"
+    expect_notices(mut report, "zero and §2.5 time fields", "\u{FEFF}${document(ordinary)}", [])?
+    finish_gedcom_report(report, "§§2.2, 2.4–2.6 integer spelling")
+}
+
+test "sections 2.5, 2.8 and 3.2.3 distinguish discouraged forms from invalid payloads" {
+    let report = Report {}
+    let body = "0 INDI\n1 NAME Pat  /Jones/\n1 BIRT\n2 DATE FROM 1900\n3 TIME 12:00\n"
+    expect_notices(mut report, "names and periods", "\u{FEFF}${document(body)}",
+        [(5, .RepeatedSpace, false), (8, .PeriodTime, false)])?
     expect_notices(mut report, "exact time", "\u{FEFF}${document("1 DATE 1 MAY 1900\n2 TIME 12:00\n")}",
         [(5, .LocalTime, false)])?
-    let ordinary = "0 INDI\n1 NCHI 0\n1 NAME Pat /Jones/\n1 BIRT\n2 DATE 1900\n3 TIME 12:00\n"
+    let ordinary = "0 INDI\n1 NAME Pat /Jones/\n1 BIRT\n2 DATE 1900\n3 TIME 12:00\n"
     expect_notices(mut report, "event local time", "\u{FEFF}${document(ordinary)}", [])?
     finish_gedcom_report(report, "§§2–3 payload recommendations")
 }
