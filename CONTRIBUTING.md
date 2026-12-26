@@ -22,9 +22,8 @@ succeed without any test code.
 ### Run the tests
 
 After [setup](README.md#getting-started), run `blood check`, `blood lint`
-and `blood test` in each affected package’s directory. If a tool has its
-own `package.lock`, repeat the dependency fetch in that directory before
-testing it.
+and `blood test` in each affected package’s directory. If dependencies
+are missing, repeat the fetch step in that directory first.
 
 If a [pull request check](.github/workflows/pull-request.yml) fails, open
 the job log and rerun the failing command in the affected package. To

@@ -22,7 +22,7 @@ blood run -- validate family.ged
 
 Validation works offline and doesn’t fetch remote media. Add `--details`
 before the filename to see warnings and checks that need more evidence.
-A file can pass with warnings or unverified checks.
+Neither makes the file invalid.
 
 Use the reported locations to correct errors, then validate again. Some
 checks need a readable record or an unambiguous reference before they
@@ -36,21 +36,14 @@ version as unverified.
 
 ### Troubleshoot a GEDZIP archive
 
-You can check a [GEDZIP archive](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html#gedzip)
-without unpacking it.
-
-```sh
-blood run -- validate --details family.gdz
-```
-
-Line numbers refer to `gedcom.ged` at the archive root. For missing media,
-compare the reported path with the name inside the archive, including
-capitalization. For example, `FILE media/Jo%20Lee.jpg` requires an entry
-named `media/Jo Lee.jpg`.
+For [GEDZIP](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html#gedzip),
+line numbers refer to `gedcom.ged` at the archive root. If media is missing,
+check the path and capitalization inside the archive. For example,
+`FILE media/Jo%20Lee.jpg` requires an entry named `media/Jo Lee.jpg`.
 
 If the whole archive is unverified, validation didn’t finish. Export a
-copy with encryption or unsupported compression turned off, then try
-again. If the archive exceeded a size or entry limit, try a smaller export.
+copy without the unsupported feature, or try a smaller export if the
+archive exceeded a size or entry limit.
 
 ## Contributing
 
