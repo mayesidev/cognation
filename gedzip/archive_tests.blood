@@ -57,11 +57,11 @@ priv fn archive_with_name_byte(replacement: u8) -> Vec<u8> fails { zip.Error } {
     archive.put("gedcom.ged", document(""), .Stored)?
     archive.put("gedcom.geX", "", .Stored)?
     let data = archive.to_bytes()
-    // Both names must agree or a header mismatch could mask the name violation (APPNOTE §4.3).
     let second_header = LOCAL_HEADER_BYTES + "gedcom.ged".len() + document("").len()
-    let directory_end = data.len() - DIRECTORY_TRAILER_BYTES
-    data[second_header + LOCAL_HEADER_BYTES + "gedcom.ge".len()] = replacement
-    data[directory_end - 1] = replacement
+    let local_name_last_byte = second_header + LOCAL_HEADER_BYTES + "gedcom.ge".len()
+    let central_name_last_byte = data.len() - DIRECTORY_TRAILER_BYTES - 1
+    data[local_name_last_byte] = replacement
+    data[central_name_last_byte] = replacement
     move data
 }
 

@@ -2,7 +2,6 @@ namespace cognation
 
 pub struct GedzipError {
     message: str,
-    /// True when a reader limitation prevents a verdict on the archive.
     unverified: bool = false,
 }
 
@@ -45,15 +44,15 @@ priv fn check_entry_name(path: str) fails { GedzipError } {
 priv const DOS_DIRECTORY: u32 = 0x10
 priv const ZIP_HOST_UNIX: u16 = 3
 priv const ZIP_HOST_MACOS: u16 = 19
+priv const UNIX_TYPE_UNSPECIFIED: u32 = 0
 priv const UNIX_REGULAR_FILE: u32 = 8
 
 priv fn regular_entry(entry: zip.Entry) -> bool {
     if entry.path.ends_with("/") || (entry.external_attrs & DOS_DIRECTORY) != 0 { return false }
     let host = entry.version_made_by >> 8
     if host != ZIP_HOST_UNIX && host != ZIP_HOST_MACOS { return true }
-    // Some writers set Unix permissions without specifying a file type.
     let file_type = entry.external_attrs >> 28
-    file_type == 0 || file_type == UNIX_REGULAR_FILE
+    file_type == UNIX_TYPE_UNSPECIFIED || file_type == UNIX_REGULAR_FILE
 }
 
 priv fn packaged_dimensions(data: Vec<u8>) -> Option<Pixels> {
@@ -75,7 +74,6 @@ priv fn read_gedzip(data: [u8]) -> (str, PackagedFiles) needs { std.sys.Random }
         let entry = entries[i]
         let path = entry.path
         check_entry_name(path)?
-        // Even unreferenced entries must be decoded to verify their checksums.
         bytes.clear()
         let _ = archive.bytes_at_into(i, zip.Options.default(), mut scratch, mut bytes) catch {
             zip.Error.CrcMismatch => fail GedzipError { message: "ZIP checksum mismatch for ${std.json.encode(path)}" },
@@ -95,7 +93,6 @@ priv fn read_gedzip(data: [u8]) -> (str, PackagedFiles) needs { std.sys.Random }
     (move text, move files)
 }
 
-/// Resolves local references within the archive without extracting files or consulting the host filesystem.
 pub fn validate_gedzip(data: [u8], details: bool) -> Assessment needs { std.sys.Random }
     fails { GedzipError, std.Malformed, Violations, std.sys.IoError } {
     let (text, files) = read_gedzip(data)?
