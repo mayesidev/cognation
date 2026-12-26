@@ -8,27 +8,16 @@ Use Blood’s built-in guides for the version you have installed.
 - `blood guide std` shows function signatures for common standard library APIs.
 - `blood guide list` lists all available topics.
 
-### Where code belongs
+### File organization
 
-Group code by the behavior it implements. For example, `gedcom/` determines
-whether a reference is valid. `cli/` decides how to display the result and
-which exit code to return.
+Group code by responsibility. Keep tests in separate files beside the
+code they exercise.
+
+Keep test helpers with the component they depend on. Share them only
+when they work independently of that component. Production builds should
+succeed without any test code.
 
 ## Testing
-
-### Organize tests
-
-Put test cases in `*_tests.blood` files beside the code they exercise.
-Keep helpers in their own files, with their tests alongside them.
-
-Choose a helper’s home by what it needs to know. A helper that builds
-GEDCOM records belongs in `gedcom/test-utils/`, even when CLI tests use it.
-Helpers that work across components, such as a checksum verifier, belong
-in the root `test-utils/` directory.
-
-When adding or moving a helper directory, check that
-[package.blood](package.blood) marks it as test-only. Run `blood build`
-to verify the CLI builds without test code.
 
 ### Run the tests
 
