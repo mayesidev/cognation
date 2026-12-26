@@ -72,11 +72,12 @@ test "help exits successfully and goes to stdout" {
 
 test "detailed validation separates warnings and unverified rules without changing success" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
-        std.sys.write_text("tree.txt", document("0 INDI\n1 UID Alice\n"))?
+        let schema = "1 SCHMA\n2 TAG _CUSTOM https://example.org/custom\n"
+        std.sys.write_text("tree.txt", document("${schema}0 INDI\n1 _CUSTOM Example\n"))?
         assert run(["validate", "--details", "tree.txt"])? == 0
         let output = std.sys.Stdio.Capture.stderr_text()?
         assert output.contains("tree.txt: warning:") && output.contains(".ged")
-        assert output.contains("tree.txt:1: warning:") && output.contains("tree.txt:5: unverified:")
+        assert output.contains("tree.txt:1: warning:") && output.contains("tree.txt:7: unverified:")
         assert std.sys.Stdio.Capture.stdout_text()?.contains("checks passed")
     }
 }
