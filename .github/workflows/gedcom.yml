@@ -21,21 +21,40 @@ jobs:
           manifest="$PWD/gedcom/test-utils/release.sha256"
           version=$(sed -n 's/^priv const GEDCOM_RELEASE: str = "\([^"]*\)"/\1/p' gedcom/release.blood)
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          cd "$RUNNER_TEMP"
+          cd "$(mktemp -d "$RUNNER_TEMP/gedcom.XXXXXXXX")"
           fetch() {
             curl --fail --silent --show-error --location --retry 2 --proto '=https' --max-time 30 "$1"
           }
-          latest=$(fetch https://api.github.com/repos/FamilySearch/GEDCOM/releases/latest | jq -er '.tag_name')
-          if [[ $latest != "v$version" ]]; then
-            echo "::error::GEDCOM $latest is available. Review changes since v$version."
-            exit 1
+          fetch https://api.github.com/repos/FamilySearch/GEDCOM/releases/latest > release.json
+          latest=$(jq -er '.tag_name' release.json)
+          [[ $latest =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          jq -er '.assets[].name | select(test("[.](tsv|abnf|gedstruct)$"))' release.json > assets
+          while read -r asset; do
+            [[ $asset =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*\.(tsv|abnf|gedstruct)$ ]]
+            fetch "https://github.com/FamilySearch/GEDCOM/releases/download/$latest/$asset" > "$asset"
+            sha256sum "$asset"
+          done < assets > downloaded
+
+          status=0
+          export LC_ALL=C
+          grep -v '  FamilySearchGEDCOMv7.html$' "$manifest" | sort -k2 > reviewed
+          sort -k2 downloaded > published
+          if diff -u reviewed published; then
+            echo "GEDCOM $latest declarations and grammars match v$version."
+          else
+            echo "::error::GEDCOM $latest declarations or grammars differ from v$version."
+            status=1
           fi
           fetch https://gedcom.io/specifications/FamilySearchGEDCOMv7.html > FamilySearchGEDCOMv7.html
-          while read -r digest asset; do
-            [[ $asset == *.tsv ]] || continue
-            fetch "https://github.com/FamilySearch/GEDCOM/releases/download/v$version/$asset" > "$asset"
-          done < "$manifest"
-          sha256sum --check --strict "$manifest"
+          if ! grep '  FamilySearchGEDCOMv7.html$' "$manifest" | sha256sum --check --strict; then
+            echo "::error::The published specification changed. Review the normative text."
+            status=1
+          fi
+          if [[ $latest != "v$version" ]]; then
+            echo "::error::Review GEDCOM $latest, including its normative text, before replacing v$version."
+            status=1
+          fi
+          exit "$status"
 
   registries:
     runs-on: ubuntu-latest
