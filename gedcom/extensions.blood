@@ -1,0 +1,50 @@
+namespace cognation
+
+priv fn index_extensions(nodes: Vec<Structure>) -> std.SecureMap<str, str>
+    needs { std.sys.Random } fails { Problem, std.sys.IoError } {
+    let standard = std.SecureMap.new<str, str>()?
+    let definitions = std.SecureMap.new<str, bool>()?
+    let prefix = "https://gedcom.io/terms/v7/"
+    let in_schema = false
+    for node in nodes {
+        if node.level == 0 && node.tag != "HEAD" { break }
+        if node.level == 1 { in_schema = node.tag == "SCHMA" }
+        if !in_schema || node.level != 2 || node.tag != "TAG" { continue }
+        let parts = node.value.split(" ")
+        if parts.len() != 2 || !is_extension(parts[0]) { continue }
+        let tag = parts[0]
+        let uri = parts[1]
+        // §1.5.1 permits a shared spelling for distinct contexts, such as a record and a pointer.
+        if definitions.contains(node.value) {
+            fail problem(node.line, .DuplicateDefinition { tag: tag.clone() })
+        }
+        definitions.insert(node.value.clone(), true)
+        if !uri.starts_with(prefix) { continue }
+        let kind = uri[prefix.len()..uri.len()]
+        if payload_type(kind).is_empty() && kind != "CONT" { continue }
+        if standard.contains(tag) {
+            fail problem(node.line, .DuplicateDefinition { tag: tag.clone() })
+        }
+        standard.insert(tag.clone(), kind.clone())
+    }
+    move standard
+}
+
+priv fn permits_structure(parent: Frame, kind: str) -> bool {
+    for tags in [parent.rules.one.clone(), parent.rules.many.clone()] {
+        for tag in tags.split(" ") {
+            if !tag.is_empty() && child_kind(parent.kind, tag) == kind { return true }
+        }
+    }
+    false
+}
+
+priv fn extension_kind(node: Structure, stack: Vec<Frame>, standard: std.SecureMap<str, str>)
+    -> str fails { Problem } {
+    let .Some(kind) = standard.get_cloned(node.tag) else { return "" }
+    if node.level == 0 || kind.starts_with("record-") || contains_token("HEAD TRLR CONT", kind) ||
+        permits_structure(stack[node.level - 1], kind) {
+        fail problem(node.line, .InvalidRelocation { tag: node.tag.clone(), structure: move kind })
+    }
+    move kind
+}

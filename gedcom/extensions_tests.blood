@@ -1,0 +1,33 @@
+namespace cognation
+
+test "section 1.5 relocated standard structures retain placement and content restrictions" {
+    let report = Report {}
+    let header = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n2 TAG _DATE https://gedcom.io/terms/v7/DATE\n"
+    let name = "${header}0 INDI\n1 NAME John /Doe/\n"
+    expect_valid_records(mut report, "relocated DATE", "${name}2 _DATE 1900\n3 PHRASE Around 1900\n")?
+    expect_record_error(mut report, "existing standard placement", "${header}0 INDI\n1 BIRT\n2 _DATE 1900\n", 8,
+        .InvalidRelocation { tag: "_DATE", structure: "DATE" })?
+    expect_record_error(mut report, "relocated record", "${header}0 _DATE 1900\n", 6,
+        .InvalidRelocation { tag: "_DATE", structure: "DATE" })?
+    expect_record_error(mut report, "relocated payload", "${name}2 _DATE yesterday\n", 8,
+        .InvalidPayload { structure: "DATE", tag: "_DATE" })?
+    expect_record_error(mut report, "relocated child", "${name}2 _DATE 1900\n3 BIRT Y\n", 9,
+        .ForbiddenChild { parent: "DATE", child: "BIRT" })?
+    expect_record_error(mut report, "relocated cardinality", "${name}2 _DATE 1900\n3 PHRASE A\n3 PHRASE B\n", 10,
+        .DuplicateChild { parent: "DATE", child: "PHRASE" })?
+    finish_gedcom_report(report, "§1.5 relocated structures")
+}
+
+test "sections 1.5.1 and 1.5.2 distinguish duplicate definitions from context-specific meanings" {
+    let report = Report {}
+    let schema = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n"
+    let location = "2 TAG _LOC https://example.org/LocationRecord\n"
+    let pointer = "2 TAG _LOC https://example.org/LocationPointer\n"
+    expect_valid_records(mut report, "different contexts",
+        "$schema$location${pointer}0 @L@ _LOC Paris\n0 INDI\n1 _LOC @L@\n")?
+    expect_record_error(mut report, "duplicate definition", "$schema$location$location", 6,
+        .DuplicateDefinition { tag: "_LOC" })?
+    expect_record_error(mut report, "record type", "${schema}2 TAG _I https://gedcom.io/terms/v7/record-INDI\n0 _I Ann\n", 6,
+        .InvalidRelocation { tag: "_I", structure: "record-INDI" })?
+    finish_gedcom_report(report, "§1.5 extension definitions")
+}

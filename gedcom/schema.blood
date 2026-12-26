@@ -142,7 +142,14 @@ priv fn payload_type(kind: str) -> str {
         "TAG" => "TagDef",
         "TIME" => "Time",
         "EXID-TYPE" => "anyURI",
-        _ => "Text"
+        "ABBR" | "ADDR" | "ADR1" | "ADR2" | "ADR3" | "AGNC" | "AUTH" | "CALN" | "CAST" => "Text",
+        "CAUS" | "CITY" | "COPR" | "CORP" | "CTRY" | "DEST" | "DSCR" | "EDUC" | "EMAIL" => "Text",
+        "EXID" | "FAM-EVEN" | "FAM-FACT" | "FAM-RESI" | "FAX" | "GEDC-VERS" | "GIVN" | "HEAD-SOUR" | "HEAD-SOUR-DATA" => "Text",
+        "IDNO" | "INDI-EVEN" | "INDI-FACT" | "INDI-RELI" | "INDI-RESI" | "INDI-TITL" | "NAME" | "NATI" | "NICK" => "Text",
+        "NOTE" | "NOTE-TRAN" | "NPFX" | "NSFX" | "OCCU" | "PAGE" | "PHON" | "PHRASE" | "POST" => "Text",
+        "PROP" | "PUBL" | "REFN" | "RELI" | "SPFX" | "SSN" | "STAE" | "SURN" | "TEMP" => "Text",
+        "TEXT" | "TITL" | "TYPE" | "UID" | "VERS" | "WWW" | "record-SNOTE" => "Text",
+        _ => ""
     }
 }
 
