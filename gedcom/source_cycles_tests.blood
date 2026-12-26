@@ -1,0 +1,21 @@
+namespace cognation
+
+test "section 3.2.2 rejects cycles between sources and shared notes or media" {
+    let report = Report {}
+    let media = "0 @M@ OBJE\n1 FILE photo.jpg\n2 FORM image/jpeg\n"
+    expect_record_error(mut report, "shared note", "0 @S@ SOUR\n1 SNOTE @N@\n0 @N@ SNOTE Note\n1 SOUR @S@\n", 4,
+        .SourceCycle { record_line: 1 })?
+    expect_record_error(mut report, "multimedia", "${media}1 SOUR @S@\n0 @S@ SOUR\n1 OBJE @M@\n", 6,
+        .SourceCycle { record_line: 1 })?
+    let chain = "0 @A@ SOUR\n1 SNOTE @N@\n0 @N@ SNOTE Note\n1 SOUR @B@\n0 @B@ SOUR\n1 OBJE @M@\n"
+    expect_record_error(mut report, "indirect cycle", "$chain${media}1 SOUR @A@\n", 10,
+        .SourceCycle { record_line: 1 })?
+    finish_gedcom_report(report, "§3.2.2 source cycles")
+}
+
+test "section 3.2.2 permits shared targets and disregards void and unrelated extension pointers" {
+    let report = Report {}
+    let sources = "0 @A@ SOUR\n1 SNOTE @N@\n0 @B@ SOUR\n1 SNOTE @N@\n1 OBJE @VOID@\n"
+    expect_valid_records(mut report, "shared target", "${sources}0 @N@ SNOTE Note\n1 _LINK @A@\n")?
+    finish_gedcom_report(report, "§3.2.2 acyclic references")
+}

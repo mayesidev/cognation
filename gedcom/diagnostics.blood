@@ -36,6 +36,7 @@ pub enum ProblemKind {
     UnsupportedVersion,
     InvalidPayload { structure: str, tag: str },
 
+    SourceCycle { record_line: u64 },
     DuplicateIdentifier { id: str, first_line: u64 },
     UnexpectedPointer { tag: str },
     RequiredPointer { tag: str, expected: str },
@@ -78,6 +79,7 @@ priv fn problem_message(kind: ProblemKind) -> str {
         .UnsupportedVersion => "expected GEDCOM version 7.0 or 7.0.x",
         .InvalidPayload { structure, tag } => payload_message(structure, tag),
 
+        .SourceCycle { record_line } => "source reference cycle returns to the record on line $record_line",
         .DuplicateIdentifier { id, first_line } => "duplicate $id, first defined on line $first_line",
         .UnexpectedPointer { tag } => "$tag cannot contain a pointer",
         .RequiredPointer { tag, expected } => "$tag requires a pointer to $expected",
