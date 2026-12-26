@@ -16,6 +16,7 @@ test "section 3.3.4 MIME applies to HTML payloads and translations that inherit 
     let report = Report {}
     let note = "0 INDI\n1 NOTE A &amp; B\n2 MIME Text/HTML; charset=utf-8\n"
     let cases = [
+        ("inline note", "0 INDI\n1 NOTE &copy;\n2 MIME text/html\n", "&copy;"),
         ("inherited HTML", "${note}2 TRAN A &copy; B\n3 LANG fr\n", "&copy;"),
         ("explicit HTML", "0 SNOTE Text\n1 TRAN &reg;\n2 MIME text/html\n", "&reg;"),
         ("transcription", "0 SOUR\n1 TEXT &copy;\n2 MIME text/html\n", "&copy;")
