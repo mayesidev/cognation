@@ -1,5 +1,7 @@
 **Cognation** is a toolkit for validating and visualizing GEDCOM files. Written in Blood.
 
+The name comes from [cognation](https://www.wordnik.com/words/cognation), the kinship shared by people who descend from a common ancestor.
+
 ## Getting started
 
 Install the [Blood](https://blood-lang.org/) toolchain specified in
