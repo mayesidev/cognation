@@ -1,0 +1,102 @@
+namespace cognation
+
+pub struct GedzipError {
+    message: str,
+    unverified: bool = false,
+}
+
+priv struct PackagedFiles {
+    media: std.SecureMap<str, Option<Pixels>>,
+    reserved: bool = false,
+}
+
+priv fn archive_error(error: zip.Error) -> GedzipError {
+    match error {
+        .Unsupported { feature: .Encrypted } =>
+            GedzipError { message: "decrypt the GEDZIP archive before validation", unverified: true },
+        .Unsupported { feature: .CompressionMethod { method } } =>
+            GedzipError { message: "unsupported ZIP compression method $method, use Store or Deflate", unverified: true },
+        .Unsupported { feature } =>
+            GedzipError { message: "unsupported ZIP feature: $feature", unverified: true },
+        .TooManyEntries { limit, .. } =>
+            GedzipError { message: "ZIP reader supports up to $limit entries", unverified: true },
+        .ArchiveTooLarge { limit, .. } =>
+            GedzipError { message: "ZIP archive exceeds the $limit byte read limit", unverified: true },
+        .EntryTooLarge { limit, .. } | .InflatedTooLarge { limit } =>
+            GedzipError { message: "ZIP entry exceeds the $limit byte decompression limit", unverified: true },
+        .AggregateTooLarge { limit, .. } =>
+            GedzipError { message: "ZIP entries together exceed the $limit byte decompression limit", unverified: true },
+        .InvalidName { .. } => GedzipError { message: "expected nonempty UTF-8 ZIP entry names without NUL" },
+        .DuplicateEntry => GedzipError { message: "duplicate ZIP entry name" },
+        .Truncated => GedzipError { message: "truncated ZIP archive" },
+        .Overlap => GedzipError { message: "overlapping ZIP entries" },
+        _ => GedzipError { message: "invalid ZIP archive" }
+    }
+}
+
+priv fn check_entry_name(path: str) fails { GedzipError } {
+    let drive = path.len() >= 2 && std.text.is_ascii_alpha(path.byte(0)) && path.byte(1) == ':'
+    if drive || path.starts_with("/") || path.contains("\\") || path.split("/").contains("..") {
+        fail GedzipError { message: "expected a relative ZIP entry name: ${std.json.encode(path)}" }
+    }
+}
+
+priv const DOS_DIRECTORY: u32 = 0x10
+priv const ZIP_HOST_UNIX: u16 = 3
+priv const ZIP_HOST_MACOS: u16 = 19
+priv const UNIX_TYPE_UNSPECIFIED: u32 = 0
+priv const UNIX_REGULAR_FILE: u32 = 8
+
+priv fn regular_entry(entry: zip.Entry) -> bool {
+    if entry.path.ends_with("/") || (entry.external_attrs & DOS_DIRECTORY) != 0 { return false }
+    let host = entry.version_made_by >> 8
+    if host != ZIP_HOST_UNIX && host != ZIP_HOST_MACOS { return true }
+    let file_type = entry.external_attrs >> 28
+    file_type == UNIX_TYPE_UNSPECIFIED || file_type == UNIX_REGULAR_FILE
+}
+
+priv fn packaged_dimensions(data: Vec<u8>) -> Option<Pixels> {
+    image_dimensions(data) { offset, length =>
+        if offset > data.len() || length > data.len() - offset { return .None }
+        .Some(data.slice(offset, offset + length))
+    }
+}
+
+priv fn read_gedzip(data: [u8]) -> (str, PackagedFiles) needs { std.sys.Random }
+    fails { GedzipError, std.Malformed, std.sys.IoError } {
+    let archive = zip.Archive.from_bytes(data) catch { error => fail archive_error(error) }
+    let files = PackagedFiles { media: std.SecureMap.new<str, Option<Pixels>>()? }
+    let document: Option<str> = .None
+    let scratch = zip.DecodeScratch.new()
+    let bytes: Vec<u8> = []
+    let entries = archive.entries()
+    for i in 0..entries.len {
+        let entry = entries[i]
+        let path = entry.path
+        check_entry_name(path)?
+        bytes.clear()
+        let _ = archive.bytes_at_into(i, zip.Options.default(), mut scratch, mut bytes) catch {
+            zip.Error.CrcMismatch => fail GedzipError { message: "ZIP checksum mismatch for ${std.json.encode(path)}" },
+            _ => fail GedzipError { message: "corrupt ZIP entry ${std.json.encode(path)}" }
+        }
+        if path == "MANIFEST.MF" || path.starts_with("META-INF/") { files.reserved = true }
+        if !regular_entry(entry) { continue }
+        if path == "gedcom.ged" {
+            document = .Some(std.text.from_utf8(bytes)?)
+        } else {
+            files.media.insert(path.clone(), packaged_dimensions(bytes))
+        }
+    }
+    let .Some(text) = move document else {
+        fail GedzipError { message: "missing gedcom.ged at the root of the GEDZIP archive" }
+    }
+    (move text, move files)
+}
+
+pub fn validate_gedzip(data: [u8], details: bool) -> Assessment needs { std.sys.Random }
+    fails { GedzipError, std.Malformed, Violations, std.sys.IoError } {
+    let (text, files) = read_gedzip(data)?
+    provide { PackagedImages(files) } {
+        assess(text, details, .Some(files))?
+    }
+}

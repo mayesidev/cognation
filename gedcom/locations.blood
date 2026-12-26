@@ -114,6 +114,13 @@ priv fn valid_uri_reference(value: str) -> bool {
     valid_scheme(value[0..colon]) && valid_location(value[colon + 1..value.len()], .Uri)
 }
 
+priv fn local_file_name(path: str) -> Option<str> {
+    if scheme_colon(path) != path.len() { return .None }
+    let name = ""
+    if (try std.url.decode_segment(path, mut name)).is_err() { return .None }
+    .Some(move name)
+}
+
 priv fn valid_file_path(value: str) -> bool {
     if value.is_empty() || value.starts_with("/") { return false }
     let colon = scheme_colon(value)

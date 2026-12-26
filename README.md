@@ -5,15 +5,16 @@ It’s also a toolkit for validating and visualizing family tree data in GEDCOM 
 ## Getting started
 
 Install the [Blood](https://blood-lang.org/) toolchain specified in
-[package.blood](package.blood).
+[package.blood](package.blood). From the repository root, run
+`blood pkg fetch` to download the [pinned dependencies](package.lock).
 
-## Validate a GEDCOM file
+## Validate a GEDCOM file or GEDZIP archive
 
 Use Cognation to find problems in a family tree before sharing it or
 importing it into another application. Validation leaves your file unchanged.
 
 Run this command from the repository root, replacing `family.ged` with
-the path to your file.
+the path to your `.ged` or `.gdz` file.
 
 ```sh
 blood run -- validate family.ged
@@ -32,6 +33,17 @@ Passing Cognation’s
 checks doesn’t guarantee full conformance or historical accuracy. For
 newer minor releases, Cognation applies the rules it knows and flags the
 version as unverified.
+
+### Troubleshoot a GEDZIP archive
+
+For [GEDZIP](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html#gedzip),
+line numbers refer to `gedcom.ged` at the archive root. If media is missing,
+check the path and capitalization inside the archive. For example,
+`FILE media/Jo%20Lee.jpg` requires an entry named `media/Jo Lee.jpg`.
+
+If the whole archive is unverified, validation didn’t finish. Export a
+copy without the unsupported feature, or try a smaller export if the
+archive exceeded a size or entry limit.
 
 ## Contributing
 
