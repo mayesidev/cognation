@@ -1,0 +1,43 @@
+namespace cognation
+
+priv struct TranslationFormat {
+    language: str = "",
+    media: str = "",
+}
+
+priv fn translation_format(nodes: Vec<Structure>, structures: Vec<Resolved>, index: u64) -> TranslationFormat {
+    let format = TranslationFormat {}
+    for child in structures[index].children {
+        match structures[child].kind {
+            "LANG" => format.language = std.text.ascii_lower_str(nodes[child].value),
+            "MIME" | "FORM" => format.media = media_type_key(nodes[child].value),
+            _ => ()
+        }
+    }
+    move format
+}
+
+priv fn check_translations(nodes: Vec<Structure>, structures: Vec<Resolved>)
+    needs { std.sys.Random } fails { Problem, std.sys.IoError } {
+    let seen = std.SecureMap.new<str, u64>()?
+    for parent in 0..structures.len() {
+        if structures[parent].children.is_empty() { continue }
+        let original = translation_format(nodes, structures, parent)
+        if original.language.is_empty() { original.language = "und" }
+        for child in structures[parent].children {
+            if !structures[child].kind.ends_with("-TRAN") { continue }
+            let format = translation_format(nodes, structures, child)
+            // Inherited fields and explicit repetitions of the parent mean the same thing (§3.3.4).
+            if format.language == original.language { format.language = "" }
+            if format.media == original.media { format.media = "" }
+            if format.language.is_empty() && format.media.is_empty() {
+                fail problem(nodes[child].line, .DuplicateTranslation { first_line: nodes[parent].line })
+            }
+            let key = "$parent:${format.language}:${format.media}"
+            if seen.get_cloned(key) is .Some(first_line) {
+                fail problem(nodes[child].line, .DuplicateTranslation { first_line })
+            }
+            seen.insert(move key, nodes[child].line)
+        }
+    }
+}

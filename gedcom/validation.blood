@@ -31,6 +31,7 @@ priv fn check_records(nodes: Vec<Structure>) needs { std.sys.Random } fails { Pr
     let extensions = index_extensions(nodes)?
     let structures = check_structures(nodes, records, extensions)?
     check_places(nodes, structures)?
+    check_translations(nodes, structures)?
     check_source_cycles(nodes, structures, records)?
     check_reciprocal_family_links(nodes, records)?
 }

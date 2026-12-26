@@ -1,0 +1,30 @@
+namespace cognation
+
+test "section 3.3.4 note translations inherit the missing part of their format" {
+    let report = Report {}
+    let note = "0 SNOTE Text\n1 LANG en\n1 MIME text/html\n"
+    expect_valid_records(mut report, "distinct formats",
+        "${note}1 TRAN Texte\n2 LANG fr\n1 TRAN Text\n2 MIME text/plain\n1 TRAN Texte\n2 LANG fr\n2 MIME text/plain\n")?
+    expect_record_error(mut report, "same as parent", "0 SNOTE Note\n1 TRAN Text\n2 LANG EN\n1 LANG en\n", 2,
+        .DuplicateTranslation { first_line: 1 })?
+    expect_record_error(mut report, "same as sibling",
+        "${note}1 TRAN Texte\n2 LANG fr\n1 TRAN Autre\n2 LANG FR\n2 MIME Text/HTML\n", 6,
+        .DuplicateTranslation { first_line: 4 })?
+    finish_gedcom_report(report, "§3.3.4 NOTE-TRAN inheritance")
+}
+
+test "section 3.3.4 translations of names, places and files require distinct formats" {
+    let report = Report {}
+    let name = "0 INDI\n1 NAME Jean\n2 TRAN John\n3 LANG en\n"
+    expect_record_error(mut report, "name", "${name}2 TRAN Jon\n3 LANG EN\n", 5,
+        .DuplicateTranslation { first_line: 3 })?
+    expect_record_error(mut report, "place", "0 INDI\n1 BIRT\n2 PLAC Paris\n3 LANG fr\n3 TRAN Paris\n4 LANG fr\n", 5,
+        .DuplicateTranslation { first_line: 3 })?
+    let file = "0 OBJE\n1 FILE a.txt\n2 FORM text/plain; charset=UTF-8; format=flowed\n"
+    expect_record_error(mut report, "file",
+        "${file}2 TRAN b.txt\n3 FORM Text/Plain;format=flowed;charset=\"utf-8\"\n", 4,
+        .DuplicateTranslation { first_line: 2 })?
+    expect_valid_records(mut report, "different parent",
+        "${name}1 NAME Pierre\n2 TRAN Peter\n3 LANG en\n")?
+    finish_gedcom_report(report, "§3.3.4 TRAN uniqueness")
+}
