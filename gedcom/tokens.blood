@@ -29,3 +29,7 @@ priv fn valid_reference(s: str) -> bool {
 priv fn contains_token(words: str, word: str) -> bool {
     !word.is_empty() && !word.contains(" ") && " $words ".contains(" $word ")
 }
+
+priv fn banned_character(c: u32) -> bool {
+    (c < 32 && c != 9 && c != 10 && c != 13) || (c >= 127 && c <= 159) || c == 65534 || c == 65535
+}
