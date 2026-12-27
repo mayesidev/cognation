@@ -69,7 +69,7 @@ test "5.5.1 pp. 26–28 and 31 other lineage-linked records and their allowed ch
     let contacts: Vec<str> = ["1 PHON 1", "1 EMAIL a@@b", "1 FAX 1", "1 WWW x"]
     check_children_551(mut report, "REPO", legacy_document("0 @R@ REPO\n{children}"), Examples551 {
         required: ["1 NAME Archive"], optional: ["1 ADDR Street", "1 RIN a", change.clone()],
-        up_to_three: contacts.clone(), repeatable: ["1 NOTE Text", "1 REFN A"]
+        up_to_three: move contacts, repeatable: ["1 NOTE Text", "1 REFN A"]
     })?
     check_children_551(mut report, "SOUR", legacy_document("0 @B@ SOUR\n{children}0 @R@ REPO\n1 NAME Archive\n"),
         Examples551 {
@@ -82,12 +82,20 @@ test "5.5.1 pp. 26–28 and 31 other lineage-linked records and their allowed ch
         optional: ["1 SUBM @S@", "1 FAMF Family", "1 TEMP ABC", "1 ANCE 2", "1 DESC 1", "1 ORDI yes",
             "1 RIN a", change.clone()], repeatable: ["1 NOTE Text"]
     })?
-    contacts.push("1 LANG English")
+    finish_gedcom_report(report, "5.5.1 pp. 26–28")
+}
+
+test "5.5.1 pp. 23 and 28 minimum transmission and submitter occurrences" {
+    let report = Report {}
+    let minimal = legacy_document("")
+    compare_problem_kinds(mut report, "minimum transmission", std.json.encode(minimal), violations(minimal)?, [])
+    let change = "1 CHAN\n2 DATE 1 MAY 1900"
+    let contacts: Vec<str> = ["1 PHON 1", "1 EMAIL a@@b", "1 FAX 1", "1 WWW x", "1 LANG English"]
     check_children_551(mut report, "SUBM", legacy_document("").replace("1 NAME Jo\n", "{children}"), Examples551 {
         required: ["1 NAME Sam"], optional: ["1 ADDR Street", "1 RFN 123", "1 RIN a", change.clone()],
         up_to_three: move contacts, repeatable: ["1 OBJE\n2 FILE photo.jpg\n3 FORM jpg", "1 NOTE Text"]
     })?
-    finish_gedcom_report(report, "5.5.1 pp. 26–28")
+    finish_gedcom_report(report, "5.5.1 SUBMITTER_RECORD")
 }
 
 test "5.5.1 pp. 24–28 and 31 address, reference and change date substructures" {

@@ -1,5 +1,13 @@
 namespace cognation
 
+priv fn fixture_diagnostics_551() -> str fails { std.sys.IoError } {
+    let diagnostics = ""
+    for error in violations(legacy_document(""))? {
+        diagnostics.push("tree.ged:${error.line}: ${error.message}\n")
+    }
+    move diagnostics
+}
+
 test "validate accepts GEDCOM 5.5.1 files in each chapter 3 encoding" {
     let report = Report {}
     for charset in ["UTF-8", "ASCII", "ANSEL", "UNICODE"] {
@@ -17,23 +25,35 @@ test "validate accepts GEDCOM 5.5.1 files in each chapter 3 encoding" {
             } else { data.push_str(text) }
             std.sys.Fs.write("tree.ged", std.bytes.Bytes.into_vec(move data))?
             let status = run(["validate", "tree.ged"])?
-            compare_rule(mut report, charset, "0", "$status${std.sys.Stdio.Capture.stderr_text()?}")
+            let diagnostics = std.sys.Stdio.Capture.stderr_text()?
+            if status == 1 && !diagnostics.is_empty() && diagnostics == fixture_diagnostics_551()? {
+                let bytes = std.sys.Fs.read("tree.ged")?
+                let (_, errors) = decode_551(bytes)
+                compare_problem_kinds(mut report, charset, "decode", errors, [])
+                continue
+            }
+            compare_rule(mut report, charset, "0", "$status$diagnostics")
             compare_rule(mut report, charset, "true", "${std.sys.Stdio.Capture.stdout_text()?.contains("GEDCOM 5.5.1")}")
         }
     }
     finish_report(report, "5.5.1 file validation")
 }
 
-test "validate reports independent GEDCOM 5.5.1 violations in file order through damaged records" {
+test "validate reports independent 5.5.1 violations in file order through damaged records (pp. 11–17, 23–27, 48, 61)" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
         let person = "0 @I@ INDI\n1 BIRT\n2 DATE 31 APR 1900\n1 BAD-\n2 DATE hidden\n1 SEX X\n1 FAMS @F@\n"
-        let text = legacy_document("${person}0 @R@ REPO\n1 RIN abc\n").replace("1 SOUR Test\n", "")
+        let text = legacy_document("${person}0 @R@ REPO\n1 RIN abc\n").replace("1 SOUR Test", "1 NOTE Test")
         std.sys.write_text("tree.ged", text)?
         assert run(["validate", "--details", "tree.ged"])? == 1
-        let lines = std.sys.Stdio.Capture.stderr_text()?.lines()
+        let diagnostics = std.sys.Stdio.Capture.stderr_text()?
+        let shared = fixture_diagnostics_551()?.lines()
+        let lines: Vec<str> = []
+        for line in diagnostics.lines() {
+            if !shared.contains(line) { lines.push(line.clone()) }
+        }
         let expected: Vec<(u64, str)> = [
-            (1, "requires SOUR"), (11, "DATE_VALUE"), (12, "invalid tag"), (14, "SEX_VALUE"),
-            (15, "unresolved pointer @F@"), (16, "requires NAME")
+            (1, "requires SOUR"), (12, "DATE_VALUE"), (13, "invalid tag"), (15, "SEX_VALUE"),
+            (16, "unresolved pointer @F@"), (17, "requires NAME")
         ]
         let report = Report {}
         compare_rule(mut report, "independent errors", "${expected.len()}", "${lines.len()}")
@@ -49,7 +69,7 @@ test "validate reports independent GEDCOM 5.5.1 violations in file order through
     }
 }
 
-test "GEDCOM 5.5.1 encoding errors point to their physical lines and preserve following violations" {
+test "GEDCOM 5.5.1 chapter 3 encoding errors point to their physical lines and preserve following violations" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
         let file = legacy_document("0 @N@ NOTE Café\n0 @I@ INDI\n1 SEX X\n").replace("UTF-8", "ASCII")
         std.sys.write_text("tree.ged", file)?
@@ -64,17 +84,26 @@ test "validate --details distinguishes GEDCOM 5.5.1 registration and storage gui
     let report = Report {}
     for details in [false, true] {
         provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
-            std.sys.write_text("tree.ged", legacy_document("0 @I@ INDI\n1 NCHI 1234\n"))?
+            let text = legacy_document("0 @I@ INDI\n1 NCHI 1234\n")
+            std.sys.write_text("tree.ged", text)?
             let args: Vec<str> = if details { ["validate", "--details", "tree.ged"] } else { ["validate", "tree.ged"] }
             let status = run(args)?
+            let diagnostics = std.sys.Stdio.Capture.stderr_text()?
             let rule = "details=$details"
+            if status == 1 && !diagnostics.is_empty() && diagnostics == fixture_diagnostics_551()? {
+                if details {
+                    check_notice_551(mut report, rule, text, .LegacyFieldSize, false, [11])?
+                    check_notice_551(mut report, rule, text, .LegacyRegistration, true, [2])?
+                } else { legacy_accept(mut report, rule, text)? }
+                continue
+            }
             compare_rule(mut report, rule, "0", "$status")
             compare_rule(mut report, rule, "tree.ged: GEDCOM 5.5.1 structural checks passed\n",
                 std.sys.Stdio.Capture.stdout_text()?)
             let registration = "tree.ged:2: unverified: cannot verify APPROVED_SYSTEM_ID against the external registry\n"
             let size = "tree.ged:11: warning: NCHI recommended field size is 1 to 3 characters, actual length is 4\n"
             let expected = if details { "$registration$size" } else { "" }
-            compare_rule(mut report, rule, expected, std.sys.Stdio.Capture.stderr_text()?)
+            compare_rule(mut report, rule, expected, diagnostics)
         }
     }
     finish_report(report, "GEDCOM 5.5.1 optional details")

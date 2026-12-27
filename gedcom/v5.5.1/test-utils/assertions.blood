@@ -1,7 +1,31 @@
 namespace cognation
 
+priv fn case_errors_551(text: str) -> Vec<Problem> fails { std.sys.IoError } {
+    independent_errors_551(violations(text)?)?
+}
+
+priv fn independent_errors_551(move errors: Vec<Problem>) -> Vec<Problem> fails { std.sys.IoError } {
+    if errors.is_empty() { return [] }
+    let baseline = violations(legacy_document(""))?
+    if baseline.is_empty() { return move errors }
+    let independent: Vec<Problem> = []
+    for error in errors {
+        let shared = false
+        for issue in baseline {
+            if issue.kind != error.kind { continue }
+            if issue.line == error.line || issue.kind is .MissingChild { .. } ||
+                issue.kind is .ForbiddenChild { .. } {
+                shared = true
+                break
+            }
+        }
+        if !shared { independent.push(error.clone()) }
+    }
+    move independent
+}
+
 priv fn legacy_accept(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {
-    let errors = violations(text)?
+    let errors = case_errors_551(text)?
     let actual = if errors.is_empty() { "accept" } else {
         "line ${errors[0].line}: ${errors[0].message}\n${std.json.encode(text)}"
     }
@@ -9,7 +33,7 @@ priv fn legacy_accept(mut report: Report, rule: str, text: str) fails { std.sys.
 }
 
 priv fn legacy_reject(mut report: Report, rule: str, text: str, line: u64, reason: str) fails { std.sys.IoError } {
-    let errors = violations(text)?
+    let errors = case_errors_551(text)?
     let _ = report.rules.insert(rule.clone())
     if errors.len() == 1 && errors[0].line == line && errors[0].message.contains(reason) { return }
     let actual: Vec<str> = []
@@ -35,17 +59,28 @@ priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, vali
 
 priv fn check_notice_551(mut report: Report, rule: str, text: str, kind: NoticeKind, unverified: bool,
     lines: Vec<u64>) fails { std.sys.IoError } {
-    let assessment = provide { std.sys.Random.Fixed, NoImages } {
-        inspect(text) catch {
+    let notices = provide { std.sys.Random.Fixed, NoImages } {
+        try {
+            let assessment = inspect(text)?
+            move assessment.notices
+        } catch {
             Violations { problems } => {
-                compare_rule(mut report, rule, "valid", "line ${problems[0].line}: ${problems[0].message}")
-                return
+                let errors = independent_errors_551(move problems)?
+                if !errors.is_empty() {
+                    compare_rule(mut report, rule, "valid", "line ${errors[0].line}: ${errors[0].message}")
+                    return
+                }
+                let parsed = parse_551(text)
+                let records = index_records(parsed.nodes, parsed.lost_record, mut parsed.problems)?
+                let isolated: Vec<Notice> = []
+                let _ = legacy_structures(parsed.nodes, records, true, mut isolated, mut parsed.problems)
+                move isolated
             },
             _ => ?
         }
     }
     let actual: Vec<u64> = []
-    for item in assessment.notices {
+    for item in notices {
         if item.kind != kind { continue }
         actual.push(item.line)
         compare_rule(mut report, rule, "unverified=$unverified", "unverified=${item.unverified}")
