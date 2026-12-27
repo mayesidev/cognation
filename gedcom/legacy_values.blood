@@ -75,6 +75,16 @@ priv fn legacy_value_error(primitive: str, value: str) -> str {
         "ROLE_IN_EVENT" => {
             if !legacy_role(value) { return "expected CHIL, HUSB, WIFE, MOTH, FATH, SPOU or a role in parentheses" }
         },
+        "NAME_TEXT" => {
+            if !legacy_name_text(value) { return "expected name text without numbers, commas or special symbols" }
+        },
+        "NAME_PERSONAL" | "NAME_PHONETIC_VARIATION" | "NAME_ROMANIZED_VARIATION" => return legacy_name_error(value),
+        "NAME_PIECE_GIVEN" | "NAME_PIECE_NICKNAME" | "NAME_PIECE_PREFIX" | "NAME_PIECE_SUFFIX" |
+        "NAME_PIECE_SURNAME" | "NAME_PIECE_SURNAME_PREFIX" => {
+            for piece in value.split(",") {
+                if piece.trim().is_empty() { return "separate nonempty name pieces with commas" }
+            }
+        },
         _ => ()
     }
     ""

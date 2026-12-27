@@ -1,0 +1,40 @@
+namespace cognation
+
+test "GEDCOM 5.5.1 pp. 54–56 personal names and their variants have five surname forms" {
+    let report = Report {}
+    for primitive in ["NAME_PERSONAL", "NAME_PHONETIC_VARIATION", "NAME_ROMANIZED_VARIATION"] {
+        for value in ["William Lee", "/Parry/", "William Lee /Parry/", "/Parry/ Lee", "William /Lee/ Parry",
+                      "William Lee /Mac Parry/", "William Lee /Pa.../", "Joe/Williams/"] {
+            expect_legacy_value(mut report, primitive, value, true)
+        }
+        for value in ["William /Parry", "William Parry/", "William //", "/ /", "/Lee/ /Parry/", "William /Lee//"] {
+            expect_legacy_value(mut report, primitive, value, false)
+        }
+    }
+    finish_report(report, "GEDCOM 5.5.1 surname delimiters")
+}
+
+test "GEDCOM 5.5.1 pp. 54–56 and 72 name text allows diacritics, ellipses and quoted nicknames" {
+    let report = Report {}
+    for primitive in ["NAME_TEXT", "NAME_PERSONAL", "NAME_PHONETIC_VARIATION", "NAME_ROMANIZED_VARIATION"] {
+        for value in ["Élodie", "E\u{301}lodie", "Anne-Marie", "O’Neil", "O'Neil", "山田", "Pa...", "Edward \"Ted\""] {
+            expect_legacy_value(mut report, primitive, value, true)
+        }
+        for value in ["Lee, William", "William 2", "William ２", "William + Lee", "William@Lee", "William \"Will"] {
+            expect_legacy_value(mut report, primitive, value, false)
+        }
+    }
+    expect_legacy_value(mut report, "NAME_PERSONAL", "William /Lee2/", false)
+    expect_legacy_value(mut report, "NAME_PERSONAL", "William /Lee/ 2", false)
+    finish_report(report, "GEDCOM 5.5.1 name text")
+}
+
+test "GEDCOM 5.5.1 pp. 55–56 name pieces form nonempty comma-separated lists" {
+    let report = Report {}
+    for primitive in ["NAME_PIECE_GIVEN", "NAME_PIECE_NICKNAME", "NAME_PIECE_PREFIX", "NAME_PIECE_SUFFIX",
+                      "NAME_PIECE_SURNAME", "NAME_PIECE_SURNAME_PREFIX"] {
+        for value in ["de", "de, la", "de,la"] { expect_legacy_value(mut report, primitive, value, true) }
+        for value in [",de", "de,", "de,,la", "de, ,la"] { expect_legacy_value(mut report, primitive, value, false) }
+    }
+    finish_report(report, "GEDCOM 5.5.1 name pieces")
+}
