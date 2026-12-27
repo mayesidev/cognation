@@ -55,7 +55,7 @@ priv fn field_sizes_551() -> Vec<str> {
 test "GEDCOM 5.5.1 pp. 41–65 with errata count characters at both field size boundaries" {
     let report = Report {}
     let sizes = field_sizes_551()
-    assert sizes.len() == 143
+    compare_rule(mut report, "size declarations", "143", "${sizes.len()}")
     for declaration in sizes {
         let fields = declaration.split(":")
         let minimum = std.num.parse_u64(fields[1])?
@@ -144,6 +144,7 @@ priv fn size_example_551(primitive: str) -> str {
         "USER_REFERENCE_NUMBER" => legacy_document("0 @I@ INDI\n1 REFN {value}\n"),
         "USER_REFERENCE_TYPE" => legacy_document("0 @I@ INDI\n1 REFN A\n2 TYPE {value}\n"),
         "VERSION_NUMBER" => legacy_document("").replace("1 SUBM", "2 VERS {value}\n1 SUBM"),
+        "CHANGE_DATE" | "PUBLICATION_DATE" | "TRANSMISSION_DATE" |
         "APPROVED_SYSTEM_ID" | "COUNT_OF_CHILDREN" | "COUNT_OF_MARRIAGES" | "EVENT_TYPE_CITED_FROM" |
         "EVENTS_RECORDED" | "FILE_NAME" | "GENERATIONS_OF_ANCESTORS" | "GENERATIONS_OF_DESCENDANTS" |
         "MULTIMEDIA_FILE_REFERENCE" | "NAME_OF_PRODUCT" | "NAME_PERSONAL" | "NAME_PHONETIC_VARIATION" |
@@ -159,6 +160,7 @@ priv fn inspect_size_551(mut report: Report, primitive: str, example: str, lengt
     fails { std.sys.IoError } {
     let rule = "$primitive ($length characters)"
     let value = match primitive {
+        "CHANGE_DATE" | "PUBLICATION_DATE" | "TRANSMISSION_DATE" => "1 JAN ${std.text.repeat("1", length - 6)}",
         "PLACE_LATITUDE" => "N1.${std.text.repeat("1", length - 3)}",
         "PLACE_LONGITUDE" => "E1.${std.text.repeat("1", length - 3)}",
         "DATE_VALUE" | "DATE_LDS_ORD" | "ENTRY_RECORDING_DATE" | "ROLE_IN_EVENT" => "(${std.text.repeat("a", length - 2)})",
@@ -200,6 +202,6 @@ test "5.5.1 pp. 23–65 inspect reports storage guidance at the affected field i
         inspect_size_551(mut report, fields[0], example, maximum, false)?
         inspect_size_551(mut report, fields[0], example, maximum + 1, true)?
     }
-    assert checked.len() == 80
+    compare_rule(mut report, "complete document examples", "83", "${checked.len()}")
     finish_gedcom_report(report, "5.5.1 field sizes through inspect")
 }
