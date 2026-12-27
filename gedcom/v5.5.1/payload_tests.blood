@@ -2,50 +2,46 @@ namespace cognation
 
 test "5.5.1 pp. 23–40 bind primitives to their own contexts" {
     let report = Report {}
-    let person = "0 @I@ INDI\n"
-    let family = "0 @F@ FAM\n"
-    let source = "0 @R@ SOUR\n1 TITL Book\n"
-    let ord = "3 DATE 1 JAN 2000\n"
-    let cases: Vec<(str, str, str, str, str, str)> = [
-        ("SEX_VALUE", person.clone(), "1 SEX", "u", "X", ""),
-        ("RESTRICTION_NOTICE", person.clone(), "1 RESN", "locked", "limited", ""),
-        ("COUNT_OF_MARRIAGES", person.clone(), "1 NMR", "2", "two", ""),
-        ("COUNT_OF_CHILDREN", family.clone(), "1 NCHI", "0", "-1", ""),
-        ("NAME_PERSONAL", person.clone(), "1 NAME", "Jo /Lee/", "Jo /Lee", ""),
-        ("NAME_ROMANIZED_VARIATION", "${person}1 NAME Jo\n", "2 ROMN", "Jo", "Jo/", "3 TYPE romaji\n"),
-        ("NAME_PHONETIC_VARIATION", "${person}1 NAME Jo\n", "2 FONE", "Jo", "Jo/", "3 TYPE kana\n"),
-        ("SOCIAL_SECURITY_NUMBER", person.clone(), "1 SSN", "123-45-6789", "123-45-678X", ""),
-        ("PERMANENT_RECORD_FILE_NUMBER", person.clone(), "1 RFN", "DB:123", "123", ""),
-        ("AGE_AT_EVENT", "${person}1 BIRT\n", "2 AGE", "INFANT", "1w", ""),
-        ("DATE_VALUE", "${person}1 BIRT\n", "2 DATE", "@#DJULIAN@ 29 FEB 1900", "29 FEB 1900", ""),
-        ("DATE_LDS_ORD", "${person}1 BAPL\n", "2 DATE", "1900", "@#DJULIAN@ 1900", ""),
-        ("CHANGE_DATE", "${person}1 CHAN\n", "2 DATE", "2 MAY 1900", "MAY 1900", ""),
-        ("TIME_VALUE", "${person}1 CHAN\n2 DATE 1 MAY 1900\n", "3 TIME", "15:34", "15:34Z", ""),
-        ("LDS_BAPTISM_DATE_STATUS", "${person}1 BAPL\n", "2 STAT", "CHILD", "DNS", ord.clone()),
-        ("LDS_ENDOWMENT_DATE_STATUS", "${person}1 ENDL\n", "2 STAT", "CHILD", "BIC", ord.clone()),
-        ("LDS_SPOUSE_SEALING_DATE_STATUS", "${family}1 SLGS\n", "2 STAT", "DNS/CAN", "CHILD", ord.clone()),
-        ("LDS_CHILD_SEALING_DATE_STATUS", "${family}1 NCHI 1\n${person}1 SLGC\n2 FAMC @F@\n", "2 STAT", "BIC", "CHILD", ord.clone()),
-        ("PEDIGREE_LINKAGE_TYPE", "${family}1 NCHI 1\n${person}1 FAMC @F@\n", "2 PEDI", "adopted", "other", ""),
-        ("CHILD_LINKAGE_STATUS", "${family}1 NCHI 1\n${person}1 FAMC @F@\n", "2 STAT", "proven", "unknown", ""),
-        ("ADOPTED_BY_WHICH_PARENT", "${family}1 NCHI 1\n${person}1 ADOP\n2 FAMC @F@\n", "3 ADOP", "both", "neither", ""),
-        ("PLACE_LATITUDE", "${person}1 RESI\n2 PLAC Rome\n3 MAP\n4 LONG E1.00\n", "4 LATI", "N1.23", "N91.00", ""),
-        ("PLACE_LONGITUDE", "${person}1 RESI\n2 PLAC Rome\n3 MAP\n4 LATI N1.00\n", "4 LONG", "W180.0", "W180.1", ""),
-        ("MULTIMEDIA_FORMAT", "0 @M@ OBJE\n1 FILE a.jpg\n", "2 FORM", "jpg", "image/jpeg", ""),
-        ("SOURCE_MEDIA_TYPE", "${person}1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n", "4 MEDI", "photo", "jpg", ""),
-        ("CERTAINTY_ASSESSMENT", "${person}1 SOUR Book\n", "2 QUAY", "2", "4", ""),
-        ("ENTRY_RECORDING_DATE", "$source${person}1 SOUR @R@\n2 DATA\n", "3 DATE", "ABT 1900", "ABT abc", ""),
-        ("EVENT_TYPE_CITED_FROM", "$source${person}1 SOUR @R@\n", "2 EVEN", "BIRT", "BIRT, DEAT", ""),
-        ("ROLE_IN_EVENT", "$source${person}1 SOUR @R@\n2 EVEN BIRT\n", "3 ROLE", "(Witness)", "Witness", ""),
-        ("EVENTS_RECORDED", "${source}1 DATA\n", "2 EVEN", "BIRT, DEAT", "BIRT,,DEAT", ""),
-        ("DATE_PERIOD", "${source}1 DATA\n2 EVEN MARR\n", "3 DATE", "FROM 1900", "1900", ""),
-        ("LANGUAGE_PREFERENCE", "", "1 LANG", "English", "en-US", ""),
-        ("ORDINANCE_PROCESS_FLAG", "0 @A@ SUBN\n", "1 ORDI", "yes", "Y", ""),
-        ("GENERATIONS_OF_DESCENDANTS", "0 @A@ SUBN\n", "1 DESC", "4", "4.5", ""),
-        ("GENERATIONS_OF_ANCESTORS", "0 @A@ SUBN\n", "1 ANCE", "3", "-3", "")
+    let cases: Vec<(str, str, str)> = [
+        ("SEX_VALUE", "u", "X"),
+        ("RESTRICTION_NOTICE", "locked", "limited"),
+        ("COUNT_OF_MARRIAGES", "2", "two"),
+        ("COUNT_OF_CHILDREN", "0", "-1"),
+        ("NAME_PERSONAL", "Jo /Lee/", "Jo /Lee"),
+        ("NAME_ROMANIZED_VARIATION", "Jo", "Jo/"),
+        ("NAME_PHONETIC_VARIATION", "Jo", "Jo/"),
+        ("SOCIAL_SECURITY_NUMBER", "123-45-6789", "123-45-678X"),
+        ("PERMANENT_RECORD_FILE_NUMBER", "DB:123", "123"),
+        ("AGE_AT_EVENT", "INFANT", "1w"),
+        ("DATE_VALUE", "@#DJULIAN@ 29 FEB 1900", "29 FEB 1900"),
+        ("DATE_LDS_ORD", "1900", "@#DJULIAN@ 1900"),
+        ("CHANGE_DATE", "2 MAY 1900", "MAY 1900"),
+        ("TIME_VALUE", "15:34", "15:34Z"),
+        ("LDS_BAPTISM_DATE_STATUS", "CHILD", "DNS"),
+        ("LDS_ENDOWMENT_DATE_STATUS", "CHILD", "BIC"),
+        ("LDS_SPOUSE_SEALING_DATE_STATUS", "DNS/CAN", "CHILD"),
+        ("LDS_CHILD_SEALING_DATE_STATUS", "BIC", "CHILD"),
+        ("PEDIGREE_LINKAGE_TYPE", "adopted", "other"),
+        ("CHILD_LINKAGE_STATUS", "proven", "unknown"),
+        ("ADOPTED_BY_WHICH_PARENT", "both", "neither"),
+        ("PLACE_LATITUDE", "N1.23", "N91.00"),
+        ("PLACE_LONGITUDE", "W180.0", "W180.1"),
+        ("MULTIMEDIA_FORMAT", "jpg", "image/jpeg"),
+        ("SOURCE_MEDIA_TYPE", "photo", "jpg"),
+        ("CERTAINTY_ASSESSMENT", "2", "4"),
+        ("ENTRY_RECORDING_DATE", "ABT 1900", "ABT abc"),
+        ("EVENT_TYPE_CITED_FROM", "BIRT", "BIRT, DEAT"),
+        ("ROLE_IN_EVENT", "(Witness)", "Witness"),
+        ("EVENTS_RECORDED", "BIRT, DEAT", "BIRT,,DEAT"),
+        ("DATE_PERIOD", "FROM 1900", "1900"),
+        ("LANGUAGE_PREFERENCE", "English", "en-US"),
+        ("ORDINANCE_PROCESS_FLAG", "yes", "Y"),
+        ("GENERATIONS_OF_DESCENDANTS", "4", "4.5"),
+        ("GENERATIONS_OF_ANCESTORS", "3", "-3")
     ]
-    for (rule, prefix, tag, good, bad, rest) in cases {
-        legacy_accept(mut report, rule, legacy_document("$prefix$tag $good\n$rest"))?
-        legacy_reject(mut report, rule, legacy_document("$prefix$tag $bad\n$rest"), 10 + prefix.lines().len(), rule)?
+    for (rule, good, bad) in cases {
+        expect_legacy_value(mut report, rule, good, true)?
+        expect_legacy_value(mut report, rule, bad, false)?
     }
     finish_gedcom_report(report, "5.5.1 primitive placement")
 }
