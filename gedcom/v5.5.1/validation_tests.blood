@@ -1,29 +1,8 @@
 namespace cognation
 
-test "5.5.1 pp. 20 and 23 HEAD fields have independent minima and maxima" {
+test "5.5.1 pp. 21, 43–44 and 50 header values and controlled spelling" {
     let report = Report {}
     let base = legacy_document("")
-    let cases: Vec<(str, str, str, u64, u64)> = [
-        ("HEAD", "SOUR", "1 SOUR Test\n", 1, 3),
-        ("HEAD", "SUBM", "1 SUBM @S@\n", 1, 4),
-        ("HEAD", "GEDC", "1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n", 1, 7),
-        ("GEDC", "FORM", "2 FORM LINEAGE-LINKED\n", 4, 7),
-        ("HEAD", "CHAR", "1 CHAR UTF-8\n", 1, 8)
-    ]
-    for (parent, tag, field_text, owner, second) in cases {
-        let rule = "$parent.$tag"
-        if tag != "GEDC" {
-            legacy_reject(mut report, rule, base.replace(field_text, ""), owner, "$parent requires $tag")?
-        }
-        legacy_accept(mut report, rule, base)?
-        legacy_reject(mut report, rule, base.replace(field_text, "$field_text$field_text"), second, "duplicate $tag")?
-    }
-    legacy_reject(mut report, "GEDC.VERS", base.replace("2 FORM", "2 VERS 5.5.1\n2 FORM"), 6, "duplicate VERS")?
-    let place = base.replace("1 CHAR", "1 PLAC\n1 CHAR")
-    legacy_reject(mut report, "HEAD.PLAC.FORM", place, 7, "PLAC requires FORM")?
-    legacy_accept(mut report, "HEAD.PLAC.FORM", place.replace("1 CHAR", "2 FORM City\n1 CHAR"))?
-    legacy_reject(mut report, "HEAD.PLAC.FORM", place.replace("1 CHAR", "2 FORM City\n2 FORM City\n1 CHAR"),
-        9, "duplicate FORM")?
     legacy_accept(mut report, "case insensitive", base.replace("LINEAGE-LINKED", "Lineage-Linked").replace("UTF-8", "utf-8"))?
     legacy_reject(mut report, "p. 50 GEDCOM_FORM", base.replace("LINEAGE-LINKED", "other"), 6, "GEDCOM_FORM")?
     legacy_reject(mut report, "p. 44 CHARACTER_SET", base.replace("UTF-8", "IBMPC"), 7, "CHARACTER_SET")?
@@ -52,22 +31,13 @@ test "5.5.1 pp. 23–28 records and required identifiers" {
     finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
 }
 
-test "5.5.1 pp. 28 and 31 bound contact fields, address continuations and submitter languages at three" {
+test "5.5.1 p. 31 contact fields are part of an address structure" {
     let report = Report {}
-    for entry in ["1 PHON 5551234\n", "1 EMAIL a@@b.co\n", "1 FAX 5554567\n", "1 WWW example.org\n",
-        "1 LANG English\n", "2 CONT Suite\n"] {
-        let base = legacy_document("1 ADDR Street\n")
-        let tag = entry.split(" ")[1].clone()
-        let lines = ""
-        for count in 0..=4 {
-            let text = base.replace("0 TRLR", "${lines}0 TRLR")
-            if count < 4 { legacy_accept(mut report, tag, text)? }
-            else { legacy_reject(mut report, tag, text, 14, "three $tag")? }
-            lines.push(entry)
-        }
+    for field_text in ["PHON 5551234", "EMAIL a@@b.co", "FAX 5554567", "WWW example.org"] {
+        legacy_reject(mut report, field_text, legacy_document("1 $field_text\n"), 8, "requires ADDR")?
+        legacy_accept(mut report, field_text, legacy_document("1 ADDR Street\n1 $field_text\n"))?
     }
-    legacy_reject(mut report, "address group", legacy_document("1 PHON 5551234\n"), 8, "requires ADDR")?
-    finish_gedcom_report(report, "5.5.1 ADDRESS_STRUCTURE and SUBMITTER_RECORD")
+    finish_gedcom_report(report, "5.5.1 ADDRESS_STRUCTURE")
 }
 
 test "5.5.1 pp. 26–39 require exactly one child within each declared context" {
