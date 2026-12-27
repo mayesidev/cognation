@@ -55,8 +55,15 @@ test "section 1.5.1 conflicting definitions cannot depend on declaration order" 
                 .DuplicateDefinition { tag: "_A" })?
         }
     }
-    expect_valid_records(mut report, "disjoint enumeration sets",
-        "$schema${prefix}enum-PRIVACY\n${prefix}enum-PARENT\n0 INDI\n1 RESN _A\n1 ASSO @VOID@\n2 ROLE _A\n")?
+    let privacy = "${prefix}enum-PRIVACY\n"
+    let parent = "${prefix}enum-PARENT\n"
+    for definitions in ["$privacy$parent", "$parent$privacy"] {
+        expect_valid_records(mut report, "disjoint enumeration sets",
+            "$schema${definitions}0 INDI\n1 RESN _A\n1 ASSO @VOID@\n2 ROLE _A\n")?
+        let text = "$schema${definitions}0 INDI\n1 SEX _A\n0 TRLR\n"
+        compare_problem_kinds(mut report, "outside both enumeration sets", text, violations(text)?,
+            [.IncompatibleAlias { structure: "SEX", alias: "_A", term: "" }])
+    }
     let months = "${prefix}month-TSH\n${prefix}month-VEND\n"
     let dates = "0 INDI\n1 BIRT\n2 DATE FROM HEBREW _A 5700 TO FRENCH_R _A 2\n"
     expect_valid_records(mut report, "different calendars", "$schema$months$dates")?
@@ -72,8 +79,8 @@ test "sections 1.5 and 2.4 documented terms keep their role wherever the spellin
     let prefix = "2 TAG _T https://gedcom.io/terms/v7/"
     for term in ["DATE", "month-JAN", "cal-JULIAN"] {
         let data = "$schema$prefix$term\n0 INDI\n1 RESN LOCKED, _T\n"
-        expect_record_error(mut report, "non-enum in list", data, 7,
-            .IncompatibleAlias { structure: "RESN", alias: "_T", term: term.clone() })?
+        compare_problem_kinds(mut report, "non-enum in list", data, violations("${data}0 TRLR\n")?,
+            [.IncompatibleAlias { structure: "RESN", alias: "_T", term: term.clone() }])
     }
     for term in ["DATE", "enum-LOCKED"] {
         for date in ["_T 1900", "_CUSTOM 1 _T 1900", "_CUSTOM 1900 _T"] {

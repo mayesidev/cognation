@@ -1,5 +1,21 @@
 namespace cognation
 
+priv fn dataset_problems(text: str, format: str) -> Vec<Problem>
+    fails { zip.Error, std.sys.IoError, GedzipError, std.Malformed } {
+    if format == "GEDCOM" { return violations(text)? }
+    let archive = zip.Archive.new()
+    archive.put("gedcom.ged", text, .Deflated)?
+    provide { std.sys.Random.Fixed } {
+        try {
+            let _ = validate_gedzip(archive.to_bytes(), false)?
+            []
+        } catch {
+            Violations { problems } => move problems,
+            _ => ?
+        }
+    }
+}
+
 priv fn archive_result(data: [u8]) -> str fails { std.sys.IoError } {
     provide { std.sys.Random.Fixed } {
         try {
@@ -38,6 +54,22 @@ test "GEDZIP reads stored and Deflate-compressed datasets" {
         compare_rule(mut report, "$method", GEDCOM_RELEASE, archive_result(archive.to_bytes())?)
     }
     finish_gedcom_report(report, "§4 compression")
+}
+
+test "validation reports subsequent independent problems after syntax and alias errors" {
+    let report = Report {}
+    let cases: Vec<(str, ProblemKind)> = [
+        ("0 INDI\n1\tNAME Jo\n", .TabAfterLevel),
+        (incompatible_sex_alias(), .IncompatibleAlias { structure: "SEX", alias: "_VALUE", term: "enum-0" })
+    ]
+    for (body, initial) in cases {
+        let text = document("${body}1 NAME A/\n")
+        for format in ["GEDCOM", "GEDZIP"] {
+            compare_problem_kinds(mut report, "independent violations", "$format ${std.json.encode(text)}",
+                dataset_problems(text, format)?, [initial.clone(), .InvalidPayload { structure: "INDI-NAME", tag: "NAME" }])
+        }
+    }
+    finish_gedcom_report(report, "§§1.3, 1.5.1 and 2.3 error recovery in GEDCOM and GEDZIP")
 }
 
 test "GEDZIP §4 rejects a truncated ZIP archive" {

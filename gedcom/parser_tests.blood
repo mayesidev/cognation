@@ -24,11 +24,12 @@ test "literal at signs and pointers are distinct" {
 
 test "sections 1.1 and 1.3 reject malformed physical lines" {
     let report = Report {}
-    expect_syntax_error(mut report, "blank line", "\n", 1, .BlankLine)
-    for s in [" 0 HEAD", "\t0 HEAD"] {
-        expect_syntax_error(mut report, "indentation", "$s\n", 1, .IndentedLine)
+    let whitespace: Vec<(str, ProblemKind)> = [
+        ("", .BlankLine), (" 0 HEAD", .IndentedLine), ("\t0 HEAD", .IndentedLine), ("1\tNAME Jo", .TabAfterLevel)
+    ]
+    for (line, expected) in whitespace {
+        compare_problem_kinds(mut report, "whitespace", std.json.encode(line), parse("$line\n").problems, [expected.clone()])
     }
-    expect_syntax_error(mut report, "delimiter", "1\tNAME Jo\n", 1, .TabAfterLevel)
     for s in ["A HEAD", "00 HEAD"] {
         expect_syntax_error(mut report, "Level", "$s\n", 1, .InvalidLevel)
     }
@@ -96,15 +97,42 @@ test "section 1.3 a missing final terminator leaves the record index intact" {
     assert errors[1].line == 6 && errors[1].kind is .MissingTerminator
 }
 
-test "section 1.3 preserves sibling errors after a blank or indented line" {
+test "section 1.3 identifies malformed lines and preserves the next sibling violation" {
     let report = Report {}
-    for line in ["", " 1 NAME Jo", "\t1 NAME Jo"] {
-        let text = document("0 INDI\n$line\n1 NAME A/\n")
-        let errors = violations(text)?
-        let label = std.json.encode(line)
-        compare_rule(mut report, "sibling recovery", "$label: 2 errors", "$label: ${errors.len()} errors")
-        compare_problem(mut report, "sibling recovery", text, errors.get_cloned(1), 6,
-            .InvalidPayload { structure: "INDI-NAME", tag: "NAME" })
+    let cases: Vec<(str, Vec<ProblemKind>)> = [
+        ("", [.BlankLine]), ("   ", [.BlankLine]), ("\t", [.BlankLine]), (" \t ", [.BlankLine]),
+        (" 1 NAME Jo", [.IndentedLine]), ("\t1 NAME Jo", [.IndentedLine]), ("1\tNAME Jo", [.TabAfterLevel]),
+        (" 1 NAME Jo\n 2 GIVN Jo", [.IndentedLine, .IndentedLine]),
+        (" 1 NAME Jo\n\t2 GIVN Jo", [.IndentedLine, .IndentedLine])
+    ]
+    for (lines, initial) in cases {
+        let text = document("0 INDI\n$lines\n1 NAME A/\n")
+        let expected = initial.clone()
+        expected.push(.InvalidPayload { structure: "INDI-NAME", tag: "NAME" })
+        compare_problem_kinds(mut report, "sibling recovery", std.json.encode(text), violations(text)?, expected)
     }
     finish_gedcom_report(report, "§1.3 line recovery")
+}
+
+test "blank lines do not hide independent unresolved pointers" {
+    let report = Report {}
+    for line in ["", " ", "\t", " \t "] {
+        let text = document("0 FAM\n1 CHIL @I@\n$line\n0 INDI\n1 NAME Jo\n")
+        compare_problem_kinds(mut report, "record index", std.json.encode(text), violations(text)?,
+            [.UnresolvedPointer { id: "@I@" }, .BlankLine])
+    }
+    finish_gedcom_report(report, "§§1.3 and 1.4 blank lines and record references")
+}
+
+test "discarded descendants do not hide an empty preceding sibling" {
+    let report = Report {}
+    for child in [" 2 GIVN Jo", "\t2 GIVN Jo"] {
+        let text = document("0 INDI\n1 BIRT\n 1 NAME Jo\n$child\n")
+        let empty: Vec<Problem> = []
+        for error in violations(text)? {
+            if error.kind is .EmptyStructure { .. } { empty.push(error.clone()) }
+        }
+        compare_problem_kinds(mut report, "discarded branch", std.json.encode(text), empty, [.EmptyStructure { tag: "BIRT" }])
+    }
+    finish_gedcom_report(report, "§§1.2 and 1.3 empty structures and line recovery")
 }

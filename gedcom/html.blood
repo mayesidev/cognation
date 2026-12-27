@@ -71,13 +71,16 @@ priv enum HtmlState { Data, Comment, Tag, RawText, Rcdata }
 priv fn check_html_export(node: Structure, mut problems: Vec<Problem>) {
     let text = node.value
     let line = node.line
+    let continuation: u64 = 0
     let state = HtmlState.Data
     let quote: u8 = 0
     let element = ""
     for i in 0..text.len() {
         let c = text.byte(i)
-        // Each CONT contributes one newline to the decoded payload.
-        if c == '\n' { line += 1 }
+        if c == '\n' {
+            line = node.continuation_lines[continuation]
+            continuation += 1
+        }
         match state {
             .Comment => {
                 if c == '-' && text[i..text.len()].starts_with("-->") { state = .Data }
