@@ -1,18 +1,38 @@
 namespace cognation
 
-test "5.5.1 Appendix C nonspacing marks precede the base, CF means Ess Zed" {
-    let bytes = std.bytes.Bytes.new()
-    bytes.push_str("0 HEAD\n1 SOUR ")
-    bytes.push_byte(0xA1)
-    bytes.push_str("\n1 GEDC\n2 VERS 5.5.1\n1 CHAR ANSEL\n0 NOTE ")
-    bytes.push_byte(0xEA)
-    bytes.push_str("a Preu")
-    bytes.push_byte(0xCF)
-    bytes.push_str("en\n")
-    assert declares_551(bytes)
-    let (text, errors) = decode_551(bytes)
-    assert errors.is_empty()
-    assert text == "0 HEAD\n1 SOUR Ł\n1 GEDC\n2 VERS 5.5.1\n1 CHAR ANSEL\n0 NOTE a\u{030A} Preußen\n"
+priv fn check_ansel_551(mut report: Report, codes: Vec<(u8, str)>, base: str) {
+    let example = legacy_document("0 @N@ NOTE {text}\n").replace("UTF-8", "ANSEL")
+    let parts = example.split("{text}")
+    for (byte, character) in codes {
+        let data = std.bytes.Bytes.new()
+        data.push_str(parts[0])
+        data.push_byte(byte)
+        data.push_str(base)
+        data.push_str(parts[1])
+        check_551_decoding(mut report, "ANSEL decimal $byte", data, example.replace("{text}", "$base$character"))
+    }
+}
+
+test "5.5.1 Appendix C pp. 97–98 ANSEL nonspacing marks precede the base" {
+    let report = Report {}
+    check_ansel_551(mut report, [
+        (225, "\u{0300}"), (226, "\u{0301}"), (227, "\u{0302}"), (228, "\u{0303}"), (229, "\u{0304}"),
+        (230, "\u{0306}"), (231, "\u{0307}"), (232, "\u{0308}"), (233, "\u{030C}"), (234, "\u{030A}"),
+        (237, "\u{0315}"), (238, "\u{030B}"), (240, "\u{0327}"), (241, "\u{0328}"), (246, "\u{0332}"),
+        (254, "\u{0313}")
+    ], "a")
+    finish_gedcom_report(report, "5.5.1 ANSEL nonspacing characters")
+}
+
+test "5.5.1 Appendix C pp. 99–100 ANSEL spacing characters" {
+    let report = Report {}
+    check_ansel_551(mut report, [
+        (161, "Ł"), (162, "Ø"), (163, "Đ"), (164, "Þ"), (165, "Æ"), (166, "Œ"), (168, "·"),
+        (169, "♭"), (170, "®"), (171, "±"), (174, "ʼ"), (176, "ʻ"), (177, "ł"), (178, "ø"),
+        (179, "đ"), (180, "þ"), (181, "æ"), (182, "œ"), (184, "ı"), (185, "£"), (186, "ð"),
+        (195, "©"), (197, "¿"), (198, "¡"), (207, "ß")
+    ], "")
+    finish_gedcom_report(report, "5.5.1 ANSEL spacing characters")
 }
 
 priv fn check_551_decoding(mut report: Report, label: str, bytes: [u8], text: str) {
@@ -24,7 +44,8 @@ priv fn check_551_decoding(mut report: Report, label: str, bytes: [u8], text: st
 
 priv fn check_551_encoding_error(mut report: Report, label: str, bytes: [u8], line: u64, rule: str) {
     let (_, errors) = decode_551(bytes)
-    compare_problem(mut report, "encoding mismatch", label, errors.get_cloned(0), line, .Legacy { rule: rule.clone() })
+    compare_problem_kinds(mut report, "encoding mismatch", label, errors, [.Legacy { rule: rule.clone() }])
+    if errors.len() == 1 { compare_rule(mut report, label, "line $line", "line ${errors[0].line}") }
 }
 
 test "5.5.1 p. 23 only HEAD.GEDC.VERS selects the reader" {
@@ -49,7 +70,7 @@ test "5.5.1 p. 23 only HEAD.GEDC.VERS selects the reader" {
     for (text, expected) in versions {
         compare_rule(mut report, std.json.encode(text), "$expected", "${declares_551(text)}")
     }
-    assert report.rules.len() == versions.len()
+    compare_rule(mut report, "distinct examples", "${versions.len()}", "${report.rules.len()}")
     finish_gedcom_report(report, "5.5.1 version selection")
 }
 
@@ -117,10 +138,16 @@ test "5.5.1 chapter 3 illegal sequences before and after CHAR retain physical li
         let (text, errors) = decode_551(bytes)
         let label = "$charset $bad"
         let expected = ProblemKind.Legacy { rule: "invalid $charset byte sequence" }
+        compare_rule(mut report, label, "2 errors", "${errors.len()} errors")
         compare_problem(mut report, "before CHAR", label, errors.get_cloned(0), 2, expected)
         compare_problem(mut report, "after CHAR", label, errors.get_cloned(1), 6, expected)
         compare_rule(mut report, "recovery $label", "true", "${text.ends_with("\n0 TRLR\n")}")
     }
+    finish_gedcom_report(report, "5.5.1 decoding")
+}
+
+test "5.5.1 p. 78 ANSEL includes printable ASCII" {
+    let report = Report {}
     let clean = "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR ANSEL\n0 NOTE text\n0 TRLR\n"
     check_551_decoding(mut report, "ASCII subset of ANSEL", clean, clean)
     finish_gedcom_report(report, "5.5.1 decoding")
