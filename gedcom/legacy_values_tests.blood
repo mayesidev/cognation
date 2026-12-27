@@ -97,3 +97,116 @@ test "GEDCOM 5.5.1 p. 61 custom roles require a descriptor inside matching paren
     }
     finish_report(report, "GEDCOM 5.5.1 custom roles")
 }
+
+test "GEDCOM 5.5.1 pp. 42–43 the registered system name uses underscores for spaces" {
+    let report = Report {}
+    expect_legacy_value(mut report, "APPROVED_SYSTEM_ID", "Family_Tree", true)
+    expect_legacy_value(mut report, "APPROVED_SYSTEM_ID", "Family Tree", false)
+    expect_legacy_value(mut report, "NAME_OF_PRODUCT", "Family Tree", true)
+    finish_report(report, "GEDCOM 5.5.1 system name")
+}
+
+test "GEDCOM 5.5.1 pp. 44, 48, 50, 57 counts and generations use decimal digits" {
+    let report = Report {}
+    for primitive in ["COUNT_OF_CHILDREN", "COUNT_OF_MARRIAGES", "GENERATIONS_OF_ANCESTORS",
+                      "GENERATIONS_OF_DESCENDANTS", "NUMBER"] {
+        for value in ["0", "12", "12345"] { expect_legacy_value(mut report, primitive, value, true) }
+        for value in ["-1", "+1", "1.2", "1a", "1 2", "١"] { expect_legacy_value(mut report, primitive, value, false) }
+    }
+    expect_legacy_value(mut report, "DIGIT", "9", true)
+    expect_legacy_value(mut report, "DIGIT", "10", false)
+    expect_legacy_value(mut report, "DIGIT", "a", false)
+    finish_report(report, "GEDCOM 5.5.1 numbers")
+}
+
+test "GEDCOM 5.5.1 pp. 48–50 a citation names one event and a source can list several" {
+    let report = Report {}
+    for primitive in ["EVENT_ATTRIBUTE_TYPE", "EVENT_TYPE_CITED_FROM", "EVENTS_RECORDED"] {
+        for value in ["BIRT", "MARR", "CAST", "School census"] {
+            expect_legacy_value(mut report, primitive, value, true)
+        }
+        for value in ["BIRT, DEAT, MARR", "BIRT,School census"] {
+            expect_legacy_value(mut report, primitive, value, primitive == "EVENTS_RECORDED")
+        }
+        for value in [",BIRT", "BIRT,", "BIRT,,MARR", "BIRT, ,MARR"] {
+            expect_legacy_value(mut report, primitive, value, false)
+        }
+    }
+    finish_report(report, "GEDCOM 5.5.1 source event types")
+}
+
+test "GEDCOM 5.5.1 p. 50 file names may omit the extension" {
+    let report = Report {}
+    expect_legacy_value(mut report, "FILE_NAME", "Smith", true)
+    expect_legacy_value(mut report, "FILE_NAME", "Smith.ged", true)
+    expect_legacy_value(mut report, "FILE_NAME", "Smith.", false)
+    finish_report(report, "GEDCOM 5.5.1 file names")
+}
+
+test "GEDCOM 5.5.1 pp. 11–13, 21, 56–57 user-defined tags start with an underscore" {
+    let report = Report {}
+    for value in ["_NAME", "_2", std.text.repeat("_", 31)] { expect_legacy_value(mut report, "NEW_TAG", value, true) }
+    for value in ["NAME", "_name", "_N-1", std.text.repeat("_", 32)] {
+        expect_legacy_value(mut report, "NEW_TAG", value, false)
+    }
+    finish_report(report, "GEDCOM 5.5.1 new tags")
+}
+
+test "GEDCOM 5.5.1 p. 57 a permanent record file number has a resource and record identifier" {
+    let report = Report {}
+    expect_legacy_value(mut report, "PERMANENT_RECORD_FILE_NUMBER", "DB:I23", true)
+    for value in ["I23", ":I23", "DB:", "DB::I23", "DB:I23:45"] {
+        expect_legacy_value(mut report, "PERMANENT_RECORD_FILE_NUMBER", value, false)
+    }
+    expect_legacy_value(mut report, "SUBMITTER_REGISTERED_RFN", "I23", true)
+    finish_report(report, "GEDCOM 5.5.1 permanent record file numbers")
+}
+
+test "GEDCOM 5.5.1 p. 58 coordinates use directional prefixes and decimal degrees" {
+    let report = Report {}
+    for value in ["N18.150944", "S90.0", "n00.00", "S89.999999"] {
+        expect_legacy_value(mut report, "PLACE_LATITUDE", value, true)
+    }
+    for value in ["E18.150944", "18.150944", "N+18.1", "N18,1", "S90.000001", "N91.00", "N1.2.3"] {
+        expect_legacy_value(mut report, "PLACE_LATITUDE", value, false)
+    }
+    for value in ["E168.150944", "W180.0", "e00.00", "W179.999999"] {
+        expect_legacy_value(mut report, "PLACE_LONGITUDE", value, true)
+    }
+    for value in ["N168.150944", "168.150944", "E-18.1", "W18.", "W180.000001", "E181.0", "W.12"] {
+        expect_legacy_value(mut report, "PLACE_LONGITUDE", value, false)
+    }
+    finish_report(report, "GEDCOM 5.5.1 latitude and longitude")
+}
+
+test "GEDCOM 5.5.1 pp. 58–59 a comma separates jurisdictions including missing ones" {
+    let report = Report {}
+    expect_legacy_value(mut report, "PLACE_TEXT", "Cove", true)
+    expect_legacy_value(mut report, "PLACE_TEXT", "Cove, Utah", false)
+    for primitive in ["PLACE_NAME", "PLACE_PHONETIC_VARIATION", "PLACE_ROMANIZED_VARIATION",
+                      "PLACE_LIVING_ORDINANCE", "SOURCE_JURISDICTION_PLACE"] {
+        expect_legacy_value(mut report, primitive, "Cove, , Utah, USA", true)
+    }
+    finish_report(report, "GEDCOM 5.5.1 place text")
+}
+
+test "GEDCOM 5.5.1 p. 61 Social Security numbers are numeric" {
+    let report = Report {}
+    for value in ["123456789", "123-45-6789", "123 45 6789"] {
+        expect_legacy_value(mut report, "SOCIAL_SECURITY_NUMBER", value, true)
+    }
+    for value in ["123-45-678X", "-123456789", "123--456789"] {
+        expect_legacy_value(mut report, "SOCIAL_SECURITY_NUMBER", value, false)
+    }
+    finish_report(report, "GEDCOM 5.5.1 Social Security numbers")
+}
+
+test "GEDCOM 5.5.1 pp. 41, 54, 56–58, 61 open values and field sizes permit user text" {
+    let report = Report {}
+    expect_legacy_value(mut report, "MULTIMEDIA_FILE_REFERENCE", "https://example.org/a-long-family-photo-name.jpg", true)
+    expect_legacy_value(mut report, "TEXT", std.text.repeat("あ", 249), true)
+    expect_legacy_value(mut report, "NAME_TYPE", "chosen", true)
+    expect_legacy_value(mut report, "PHONETIC_TYPE", "local reading", true)
+    expect_legacy_value(mut report, "ROMANIZED_TYPE", "local convention", true)
+    finish_report(report, "GEDCOM 5.5.1 open values and size guidance")
+}
