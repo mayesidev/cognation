@@ -32,3 +32,23 @@ priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, vali
         legacy_reject(mut report, primitive, text, line, primitive)?
     }
 }
+
+priv fn check_notice_551(mut report: Report, rule: str, text: str, kind: NoticeKind, unverified: bool,
+    lines: Vec<u64>) fails { std.sys.IoError } {
+    let assessment = provide { std.sys.Random.Fixed, NoImages } {
+        inspect(text) catch {
+            Violations { problems } => {
+                compare_rule(mut report, rule, "valid", "line ${problems[0].line}: ${problems[0].message}")
+                return
+            },
+            _ => ?
+        }
+    }
+    let actual: Vec<u64> = []
+    for item in assessment.notices {
+        if item.kind != kind { continue }
+        actual.push(item.line)
+        compare_rule(mut report, rule, "unverified=$unverified", "unverified=${item.unverified}")
+    }
+    compare_rule(mut report, rule, std.json.encode(lines), std.json.encode(actual))
+}

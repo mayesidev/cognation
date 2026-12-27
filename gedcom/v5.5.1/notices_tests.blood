@@ -1,0 +1,59 @@
+namespace cognation
+
+test "5.5.1 pp. 42–43, 57 and 63 registrations need external evidence" {
+    let report = Report {}
+    check_notice_551(mut report, "APPROVED_SYSTEM_ID", legacy_document(""), .LegacyRegistration, true, [2])?
+    let cases: Vec<(str, str, u64)> = [
+        ("SUBMITTER_REGISTERED_RFN", "1 RFN 123", 10),
+        ("ANCESTRAL_FILE_NUMBER", "0 @I@ INDI\n1 AFN 123", 11),
+        ("PERMANENT_RECORD_FILE_NUMBER", "0 @I@ INDI\n1 RFN DB:123", 11),
+        ("TEMPLE_CODE in a submission", "0 @A@ SUBN\n1 TEMP SLAKE", 11),
+        ("TEMPLE_CODE in an ordinance", "0 @I@ INDI\n1 BAPL\n2 TEMP SLAKE", 12)
+    ]
+    for (rule, record, line) in cases {
+        check_notice_551(mut report, rule, legacy_document("$record\n"), .LegacyRegistration, true, [2, line])?
+    }
+    finish_gedcom_report(report, "5.5.1 registration evidence")
+}
+
+test "5.5.1 pp. 45–48 Roman and unknown calendars have no defined date rules" {
+    let report = Report {}
+    for primitive in ["DATE_VALUE", "DATE_PERIOD", "ENTRY_RECORDING_DATE"] {
+        let example = value_example_551(primitive)
+        let line = example.split("{value}")[0].lines().len()
+        let prefix = if primitive == "DATE_PERIOD" { "FROM " } else { "" }
+        for calendar in ["@#DROMAN@", "@#DUNKNOWN@", "@#DJULIAN@"] {
+            let text = example.replace("{value}", "$prefix$calendar 1900")
+            let lines: Vec<u64> = if calendar == "@#DJULIAN@" { [] } else { [line] }
+            check_notice_551(mut report, "$primitive $calendar", text, .LegacyCalendar, true, lines)?
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 DATE_CALENDAR_ESCAPE")
+}
+
+test "5.5.1 p. 49 TYPE is recommended for unclassified EVEN" {
+    let report = Report {}
+    for record in ["INDI", "FAM"] {
+        let event = "0 @A@ $record\n1 EVEN Lease\n"
+        check_notice_551(mut report, record, legacy_document(event), .EventClassification, false, [11])?
+        check_notice_551(mut report, "$record TYPE", legacy_document("${event}2 TYPE Contract\n"),
+            .EventClassification, false, [])?
+    }
+    finish_gedcom_report(report, "5.5.1 EVENT_OR_FACT_CLASSIFICATION")
+}
+
+test "5.5.1 p. 61 only inline source descriptions need bibliographic review" {
+    let report = Report {}
+    let record = "0 @I@ INDI\n1 SOUR "
+    check_notice_551(mut report, "inline", legacy_document("${record}Book\n"), .LegacySource, true, [11])?
+    check_notice_551(mut report, "linked", legacy_document("${record}@R@\n0 @R@ SOUR\n1 TITL Book\n"),
+        .LegacySource, true, [])?
+    finish_gedcom_report(report, "5.5.1 SOURCE_DESCRIPTION")
+}
+
+test "5.5.1 p. 74 only the defining system can interpret a user-defined tag" {
+    let report = Report {}
+    check_notice_551(mut report, "extension", legacy_document("0 @I@ INDI\n1 _CUSTOM X\n"),
+        .ExtensionMeaning, true, [11])?
+    finish_gedcom_report(report, "5.5.1 user-defined tags")
+}

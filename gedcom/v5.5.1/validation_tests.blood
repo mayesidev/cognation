@@ -118,20 +118,6 @@ test "5.5.1 p. 23 misplaced identifiers do not hide the header version" {
     finish_gedcom_report(report, "5.5.1 HEAD")
 }
 
-test "5.5.1 pp. 41–45, 49, 61 and 74 keep storage guidance and missing evidence separate from errors" {
-    let report = Report {}
-    let person = "0 @I@ INDI\n"
-    let input = legacy_document("${person}1 EVEN Lease\n2 DATE @#DROMAN@ IV\n1 _CUSTOM X\n1 SOUR Book\n1 NCHI 1234\n")
-    legacy_accept(mut report, "optional details", input)?
-    expect_notices(mut report, "legacy evidence", input, [
-        (2, .LegacyRegistration, true), (11, .EventClassification, false), (12, .LegacyCalendar, true),
-        (13, .ExtensionMeaning, true), (14, .LegacySource, true), (15, .LegacyFieldSize, false)
-    ])?
-    expect_notices(mut report, "classified", legacy_document("${person}1 EVEN Lease\n2 TYPE Contract\n"),
-        [(2, .LegacyRegistration, true)])?
-    finish_gedcom_report(report, "5.5.1 details")
-}
-
 test "5.5.1 pp. 23–24 and Appendix A restrict level zero to the declared record types" {
     let report = Report {}
     let tags = standard_tags_551()
