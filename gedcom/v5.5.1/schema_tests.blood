@@ -1,0 +1,77 @@
+namespace cognation
+
+priv fn check_optional_fields(mut report: Report, parent: str, document: str, fields: Vec<str>)
+    needs { std.r#test.Asserts } fails { std.sys.IoError } {
+    let parts = document.split("{fields}")
+    assert parts.len() == 2
+    legacy_accept(mut report, "$parent without optional fields", "${parts[0]}${parts[1]}")?
+    for field_text in fields {
+        let tag = field_text.split(" ")[1].split("\n")[0].clone()
+        let rule = "$parent.$tag"
+        let once = "${parts[0]}$field_text\n"
+        legacy_accept(mut report, rule, "$once${parts[1]}")?
+        legacy_reject(mut report, rule, "$once$field_text\n${parts[1]}", once.lines().len() + 1, "duplicate $tag")?
+    }
+}
+
+test "5.5.1 p. 23 optional header fields occur at most once within their parent" {
+    let report = Report {}
+    let base = legacy_document("0 @A@ SUBN\n1 ANCE 1\n")
+    check_optional_fields(mut report, "HEAD", base.replace("1 SUBM", "{fields}1 SUBM"), [
+        "1 DEST App", "1 DATE 2 MAY 1900", "1 SUBN @A@", "1 FILE tree.ged", "1 COPR Author",
+        "1 LANG English", "1 PLAC\n2 FORM City", "1 NOTE Text"
+    ])?
+    check_optional_fields(mut report, "HEAD.SOUR", base.replace("1 SUBM", "{fields}1 SUBM"), [
+        "2 VERS 1", "2 NAME App", "2 CORP Publisher", "2 DATA Register"
+    ])?
+    check_optional_fields(mut report, "HEAD.SOUR.DATA", base.replace("1 SUBM", "2 DATA Register\n{fields}1 SUBM"),
+        ["3 DATE 1 MAY 1900", "3 COPR Author"])?
+    check_optional_fields(mut report, "HEAD.DATE", base.replace("1 SUBM", "1 DATE 2 MAY 1900\n{fields}1 SUBM"),
+        ["2 TIME 12:30"])?
+    check_optional_fields(mut report, "HEAD.CHAR", base.replace("0 @S@", "{fields}0 @S@"), ["2 VERS 1"])?
+    finish_gedcom_report(report, "5.5.1 HEADER {0:1}")
+}
+
+test "5.5.1 pp. 24–28 enforce the upper bound on {0:1} record fields" {
+    let report = Report {}
+    let family = "0 @I@ INDI\n1 FAMS @F@\n0 @F@ FAM\n1 MARR Y\n"
+    let person = "0 @I@ INDI\n1 NAME Jo\n"
+    check_optional_fields(mut report, "FAM", legacy_document("${family}{fields}"), [
+        "1 RESN privacy", "1 HUSB @I@", "1 WIFE @I@", "1 NCHI 2"
+    ])?
+    check_optional_fields(mut report, "INDI", legacy_document("${person}{fields}"), [
+        "1 RESN privacy", "1 SEX U", "1 RFN DB:123", "1 AFN 123"
+    ])?
+    check_optional_fields(mut report, "SOUR", legacy_document("0 @B@ SOUR\n1 NOTE Book\n{fields}"), [
+        "1 DATA\n2 AGNC Archive", "1 AUTH Jo", "1 TITL Book", "1 ABBR B", "1 PUBL Press", "1 TEXT Entry"
+    ])?
+    check_optional_fields(mut report, "SUBN", legacy_document("0 @A@ SUBN\n1 NOTE Text\n{fields}"), [
+        "1 SUBM @S@", "1 FAMF Family", "1 TEMP ABC", "1 ANCE 2", "1 DESC 1", "1 ORDI yes"
+    ])?
+    check_optional_fields(mut report, "SUBM", legacy_document("{fields}"), ["1 ADDR Street", "1 RFN 123"])?
+    finish_gedcom_report(report, "5.5.1 record fields {0:1}")
+}
+
+test "5.5.1 pp. 24–28 enforce REFN, CHAN and RIN counts for each record type" {
+    let report = Report {}
+    let records: Vec<(str, str)> = [
+        ("FAM", "\n1 MARR Y"), ("INDI", "\n1 NAME Jo"), ("OBJE", "\n1 FILE a.jpg\n2 FORM jpg"),
+        ("NOTE", " Text"), ("REPO", "\n1 NAME Archive"), ("SOUR", "\n1 TITL Book"),
+        ("SUBN", "\n1 SUBM @S@"), ("SUBM", "\n1 NAME Sam")
+    ]
+    for (tag, content) in records {
+        let record = "0 @A@ $tag$content\n"
+        check_optional_fields(mut report, tag, legacy_document("${record}{fields}"), ["1 CHAN\n2 DATE 1 MAY 1900"])?
+        legacy_accept(mut report, "$tag.RIN", legacy_document("${record}1 RIN a\n"))?
+        legacy_reject(mut report, "$tag.RIN", legacy_document("${record}1 RIN a\n1 RIN b\n"),
+            11 + record.lines().len(), "duplicate RIN")?
+        let one = "${record}1 REFN A\n"
+        if tag == "SUBN" || tag == "SUBM" {
+            legacy_reject(mut report, "$tag.REFN", legacy_document(one), 10 + record.lines().len(), "REFN is not allowed")?
+        } else {
+            legacy_accept(mut report, "$tag.REFN", legacy_document(one))?
+            legacy_accept(mut report, "$tag.REFN", legacy_document("${one}1 REFN B\n"))?
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 REFN, CHAN and RIN")
+}
