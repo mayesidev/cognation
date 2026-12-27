@@ -38,6 +38,11 @@ priv fn check_placements_551(mut report: Report, context: str, parent: str, leve
             owner == parent && child == forbidden[error.line - first] {
             let _ = found.insert(error.line)
         } else if error.line < first || error.line - first >= forbidden.len() {
+            let isolated = violations("$prefix$suffix")?
+            if !isolated.is_empty() {
+                report.context_errors.push_entry(isolated[0].message.clone(), context.clone())
+                return
+            }
             compare_rule(mut report, context, "valid surrounding records", "line ${error.line}: ${error.message}")
         }
     }
@@ -102,6 +107,7 @@ priv fn check_children_551(mut report: Report, context: str, document: str, exam
             let _ = allowed.insert(tag.clone())
             let rule = "$context.$tag {$count}"
             let prefix = base.clone()
+            let valid_parent = !report.failures.contains("$context minimum")
             if count == "1:1" || count == "1:M" {
                 let absent = base.replace("$entry\n", "")
                 if tag == "GEDC" || (tag == "VERS" && parent == "GEDC") {
@@ -115,8 +121,9 @@ priv fn check_children_551(mut report: Report, context: str, document: str, exam
                 if count == "0:3" && tag != "CONT" && tag != "LANG" { prefix.push("$level ADDR Street\n") }
                 prefix.push("$entry\n")
                 legacy_accept(mut report, rule, "$prefix$suffix")?
+                valid_parent = !report.failures.contains(rule)
             }
-            if !entry.contains("\n") && terminal_field_551(context, parent, tag) {
+            if valid_parent && !entry.contains("\n") && terminal_field_551(context, parent, tag) {
                 let leaf = if count == "1:1" { "${base.replace("$entry\n", "")}$entry\n" } else { prefix.clone() }
                 check_placements_551(mut report, "$context.$tag", tag, level + 1, leaf, suffix, Set.new<str>())?
             }
