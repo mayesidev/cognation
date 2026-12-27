@@ -1,0 +1,122 @@
+namespace cognation
+
+// Chapter 1, pp. 11–17. Spaces can occur inside both a pointer and an xref_ID.
+priv fn alphanum_551(b: u8) -> bool {
+    std.text.is_ascii_alnum(b) || b == '_'
+}
+
+priv fn reference_551(s: str) -> bool {
+    s.len() >= 3 && s.starts_with("@") && s.ends_with("@") && alphanum_551(s.byte(1))
+        && !s[1..s.len() - 1].contains("@") && !s.contains(":") && std.text.char_count(s) <= 22
+}
+
+priv fn identifier_551(raw: str, mut start: u64, line: u64) -> str fails { Problem } {
+    if start >= raw.len() || raw.byte(start) != '@' { return "" }
+    let end = raw.find_from("@", start + 1) ?? raw.len()
+    if end == raw.len() || !reference_551(raw[start..end + 1])
+        || (end + 1 < raw.len() && raw.byte(end + 1) != ' ') {
+        fail problem(line, .Legacy { rule: "invalid cross-reference identifier (maximum 22 characters including @ signs)" })
+    }
+    let id = raw[start..end + 1].clone()
+    start = end + 2
+    move id
+}
+
+// Retain escapes for the payload grammar (including dates with multiple calendars).
+priv fn text_551(value: str, line: u64) -> str fails { Problem } {
+    let i: u64 = 0
+    let escape: Option<u64> = .None
+    let decoded = ""
+    let start: u64 = 0
+    while i < value.len() {
+        let at = value.find_from("@", i) ?? value.len()
+        if at == value.len() { break }
+        i = at + 1
+        if i < value.len() && value.byte(i) == '@' {
+            decoded.push(value[start..i])
+            i += 1
+            start = i
+        } else if escape is .Some(open) {
+            if at == open || i == value.len() {
+                fail problem(line, .Legacy { rule: "expected @#escape_text@ followed by a non-@ character" })
+            }
+            escape = .None
+        } else if i < value.len() && value.byte(i) == '#' {
+            i += 1
+            escape = .Some(i)
+        } else {
+            fail problem(line, .Legacy { rule: "write a literal @ as @@" })
+        }
+    }
+    if escape.is_some() { fail problem(line, .Legacy { rule: "unterminated @# escape" }) }
+    decoded.push(value[start..value.len()])
+    move decoded
+}
+
+priv fn value_551(raw: str, end: u64, tag: str, line: u64) -> (str, bool) fails { Problem } {
+    if end == raw.len() { return ("", false) }
+    let value = raw[end + 1..raw.len()]
+    if value.is_empty() { fail problem(line, .MissingValue { tag: tag.clone() }) }
+    if value.starts_with("@") && !value.starts_with("@@") && !value.starts_with("@#") {
+        if !reference_551(value) { fail problem(line, .InvalidPointer { tag: tag.clone() }) }
+        return (raw[end + 1..raw.len()].clone(), true)
+    }
+    (text_551(value, line)?, false)
+}
+
+priv fn parse_line_551(raw: str, line: u64) -> Structure fails { Problem } {
+    let prefix = level_delimiter(raw, 0)
+    if prefix > 2 && digits(raw[0..prefix]) {
+        fail problem(line, .Legacy { rule: "expected a level from 0 through 99" })
+    }
+    let level = parse_level(raw[0..prefix], line)?
+    if prefix < raw.len() && raw.byte(prefix) == '\t' { fail problem(line, .TabAfterLevel) }
+    for c in raw.chars() {
+        if c < 32 || c == 127 { fail problem(line, .ForbiddenCharacter) }
+    }
+    let start = prefix + 1
+    let xref = identifier_551(raw, mut start, line)?
+    if start >= raw.len() { fail problem(line, .MissingTag) }
+    let end = raw.find_from(" ", start) ?? raw.len()
+    let tag = raw[start..end]
+    // The lineage-linked form restricts chapter 1's alphanum tags to uppercase (p. 21).
+    if tag.len() > 31 || !tag_chars(tag) { fail problem(line, .InvalidTag) }
+    let (value, pointer) = value_551(raw, end, tag, line)?
+    Structure { line, level, xref: move xref, tag: raw[start..end].clone(), value: move value, pointer }
+}
+
+priv fn parse_551(text: str) -> Parsed {
+    let parsed = Parsed {}
+    let resume: Option<u64> = .None
+    let line: u64 = 1
+    let start: u64 = if text.starts_with("\u{FEFF}") { 3 } else { 0 }
+    while start < text.len() {
+        let (end, next) = line_bounds_551(text, start, .Narrow)
+        let physical = text[start..end]
+        let raw = physical[level_start(physical)..physical.len()]
+        if !raw.is_empty() {
+            if end == next { parsed.problems.push(problem(line, .MissingTerminator)) }
+            if std.text.char_count(raw) + (next - end) > 255 {
+                parsed.problems.push(problem(line, .Legacy { rule: "line exceeds 255 characters including its terminator" }))
+            }
+            let result = try {
+                let node = parse_line_551(raw, line)?
+                if resume is .None || (resume is .Some(level) && node.level <= level) {
+                    let count = parsed.nodes.len()
+                    if node.level > 0 && (count == 0 || node.level > parsed.nodes[count - 1].level + 1) {
+                        fail problem(line, .SkippedParent)
+                    }
+                    parsed.nodes.push(move node)
+                    resume = .None
+                }
+            }
+            if result is .Err(error) {
+                parsed.problems.push(error.clone())
+                resume = .Some(recovery_level(mut parsed, raw, resume))
+            }
+        }
+        start = next
+        line += 1
+    }
+    move parsed
+}
