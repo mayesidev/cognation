@@ -71,16 +71,21 @@ test "5.5.1 pp. 11–17 XREF and pointer allow 22 characters with initial alphan
     finish_gedcom_report(report, "5.5.1 XREF")
 }
 
-test "5.5.1 pp. 10–13 levels through 99 and alphanum tags through 31 characters" {
+test "5.5.1 pp. 10–13 allow levels through 99" {
     let report = Report {}
     let chain = "0 _ROOT abc\n"
     for i in 1..100 { chain.push("$i 1MIXED_TAG abc\n") }
-    let tag = "_123456789012345678901234567890"
     legacy_accept(mut report, "levels", legacy_document(chain))?
     legacy_reject(mut report, "levels", legacy_document("${chain}100 NAME A\n"), 110, "0 through 99")?
+    finish_gedcom_report(report, "5.5.1 levels")
+}
+
+test "5.5.1 pp. 11–13 allow alphanum tags through 31 characters" {
+    let report = Report {}
+    let tag = "_123456789012345678901234567890"
     legacy_accept(mut report, "tag length", legacy_document("0 $tag 1\n0 $tag 2\n"))?
     legacy_reject(mut report, "tag length", legacy_document("0 ${tag}A 3\n"), 10, "31")?
-    finish_gedcom_report(report, "5.5.1 level and tag")
+    finish_gedcom_report(report, "5.5.1 tag")
 }
 
 test "5.5.1 p. 11 counts characters through the terminator before unescaping" {

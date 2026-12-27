@@ -3,7 +3,8 @@ namespace cognation
 test "5.5.1 pp. 21, 43–44 and 50 header values and controlled spelling" {
     let report = Report {}
     let base = legacy_document("")
-    legacy_accept(mut report, "case insensitive", base.replace("LINEAGE-LINKED", "Lineage-Linked").replace("UTF-8", "utf-8"))?
+    legacy_accept(mut report, "GEDCOM_FORM", base.replace("LINEAGE-LINKED", "Lineage-Linked"))?
+    legacy_accept(mut report, "CHARACTER_SET", base.replace("UTF-8", "utf-8"))?
     legacy_reject(mut report, "p. 50 GEDCOM_FORM", base.replace("LINEAGE-LINKED", "other"), 6, "GEDCOM_FORM")?
     legacy_reject(mut report, "p. 44 CHARACTER_SET", base.replace("UTF-8", "IBMPC"), 7, "CHARACTER_SET")?
     legacy_reject(mut report, "p. 43 APPROVED_SYSTEM_ID", base.replace("Test", "A B"), 2, "APPROVED_SYSTEM_ID")?
@@ -20,10 +21,25 @@ test "5.5.1 pp. 23–28 records and required identifiers" {
         legacy_accept(mut report, tag, legacy_document("0 @1@ $tag$content\n"))?
         legacy_reject(mut report, tag, legacy_document("0 $tag$content\n"), 10, "identifier")?
     }
+    finish_gedcom_report(report, "5.5.1 required record identifiers")
+}
+
+test "5.5.1 pp. 23 and 28 allow at most one submission record" {
+    let report = Report {}
     let submission = "0 @A@ SUBN\n1 SUBM @S@\n0 @B@ SUBN\n1 SUBM @S@\n"
     legacy_reject(mut report, "SUBN", legacy_document(submission), 12, "one SUBN")?
-    legacy_reject(mut report, "unknown record", legacy_document("0 @N@ SNOTE Text\n"), 10, "unknown record")?
-    legacy_reject(mut report, "p. 21 empty", legacy_document("0 @I@ INDI\n"), 10, "value or a child")?
+    finish_gedcom_report(report, "5.5.1 SUBMISSION_RECORD")
+}
+
+test "5.5.1 p. 21 an empty record needs a value or child" {
+    let report = Report {}
+    legacy_reject(mut report, "empty", legacy_document("0 @I@ INDI\n"), 10, "value or a child")?
+    legacy_accept(mut report, "child", legacy_document("0 @I@ INDI\n1 NAME Jo\n"))?
+    finish_gedcom_report(report, "5.5.1 empty structures")
+}
+
+test "5.5.1 p. 23 requires the trailer at the end of the file" {
+    let report = Report {}
     legacy_reject(mut report, "TRLR order", legacy_document("0 TRLR\n"), 10, "last line")?
     legacy_reject(mut report, "TRLR required", legacy_document("").replace("0 TRLR\n", ""), 9, "missing 0 TRLR")?
     finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
@@ -57,6 +73,11 @@ test "5.5.1 pp. 32–35 allow only the declared event assertions and descriptors
         legacy_reject(mut report, tag, legacy_document("$parent N\n"), 11, "only Y")?
         legacy_reject(mut report, tag, legacy_document("$parent\n"), 11, "value or a child")?
     }
+    finish_gedcom_report(report, "5.5.1 event assertions")
+}
+
+test "5.5.1 pp. 32–35 EVEN accepts a descriptor while CENS does not" {
+    let report = Report {}
     for owner in ["INDI", "FAM"] {
         legacy_accept(mut report, "$owner EVEN", legacy_document("0 @1@ $owner\n1 EVEN Lease\n"))?
         legacy_accept(mut report, "$owner EVEN", legacy_document("0 @1@ $owner\n1 EVEN\n2 TYPE Lease\n"))?
@@ -128,6 +149,12 @@ test "5.5.1 pp. 23–24 and Appendix A restrict level zero to the declared recor
     }
     assert distinct.len() == 137
     for tag in records { assert distinct.contains(tag) }
+    legacy_reject(mut report, "unknown record", legacy_document("0 @N@ SNOTE Text\n"), 10, "unknown record")?
+    finish_gedcom_report(report, "5.5.1 RECORD")
+}
+
+test "5.5.1 p. 23 allows only one header" {
+    let report = Report {}
     let second = "0 HEAD\n1 SOUR App\n1 SUBM @S@\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n"
     legacy_reject(mut report, "HEAD", legacy_document(second), 10, "HEAD must appear only once")?
     finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")

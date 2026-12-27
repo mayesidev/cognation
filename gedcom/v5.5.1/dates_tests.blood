@@ -69,17 +69,22 @@ test "5.5.1 p. 21 and p. 46 erratum line 30 allow FROM and TO in either case for
     finish_gedcom_report(report, "5.5.1 DATE_PERIOD")
 }
 
-test "5.5.1 chapter 1 escape and pp. 45–46 calendar escapes select one date and LDS ordinances require Gregorian dates" {
+test "5.5.1 chapter 1 escape and pp. 45–46 calendar escapes select one date" {
     let report = Report {}
     check_legacy_dates(mut report, "DATE_VALUE", ["@#DJULIAN@29 FEB 1900", "@#djulian@ 29 FEB 1900",
         "BET @#DJULIAN@ 1900 AND @#DHEBREW@ 5784", "ABT @#DFRENCH R@ 3", "@#DROMAN@ IV", "@#DUNKNOWN@ 1900"], "")?
     check_legacy_dates(mut report, "DATE_VALUE", ["@#DMAYAN@ 1900", "@#DFRENCH_R@ 3", "@#DJULIAN 1900"], "escape")?
     check_legacy_dates(mut report, "DATE_VALUE", ["@#DROMAN@"], "non-@")?
     check_legacy_dates(mut report, "DATE_VALUE", ["@#DUNKNOWN@ BET 1900", "@#DROMAN@ 1 AND 2"], "calendar date")?
+    finish_gedcom_report(report, "5.5.1 calendar escapes")
+}
+
+test "5.5.1 p. 46 LDS ordinances require Gregorian dates" {
+    let report = Report {}
     check_legacy_dates(mut report, "DATE_LDS_ORD", ["@#DGREGORIAN@ 1900", "ABT @#DGREGORIAN@ 1 JAN 1900"], "")?
     check_legacy_dates(mut report, "DATE_LDS_ORD", ["@#DJULIAN@ 1900", "ABT @#DHEBREW@ 5784",
         "INT @#DROMAN@ IV (spring)", "FROM 1900 TO @#DUNKNOWN@ 1901", "BET @#DFRENCH R@ 3 AND 1900"], "Gregorian")?
-    finish_gedcom_report(report, "5.5.1 calendar escapes")
+    finish_gedcom_report(report, "5.5.1 DATE_LDS_ORD")
 }
 
 test "5.5.1 pp. 45–46 and 65 year forms and Gregorian double years" {
