@@ -7,7 +7,7 @@ test "section 3.3.4 distinguishes malformed GEDC versions from unsupported major
         let text = versioned_document(version, "")
         compare_problem(mut report, "syntax $version", text, outcome(.Document, text)?, 3, .MalformedVersion)
     }
-    for version in ["5.5.1", "6.0", "8.0", "70.0.1"] {
+    for version in ["5.5", "5.5.0", "5.5.2", "6.0", "8.0", "70.0.1"] {
         let text = versioned_document(version, "")
         compare_problem(mut report, "major $version", text, outcome(.Document, text)?, 3, .UnsupportedVersion)
     }

@@ -114,7 +114,7 @@ priv fn problem_message(kind: ProblemKind) -> str {
         .HtmlEntity { entity } => "replace $entity with ${html_replacement(entity)} in exported HTML",
         .EmptyStructure { tag } => "$tag needs a value or a child structure",
         .MalformedVersion => "expected a numeric GEDCOM major.minor version with an optional patch",
-        .UnsupportedVersion => "unsupported GEDCOM major version, expected ${GEDCOM_RELEASE.split(".")[0]}",
+        .UnsupportedVersion => "expected GEDCOM 5.5.1 or 7.x for .ged files, or 7.x for GEDZIP",
         .InvalidPayload { structure, tag } => payload_message(structure, tag),
 
         .LocalFileUrl => "local file URLs are forbidden in GEDZIP, use a relative path",

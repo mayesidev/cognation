@@ -1,0 +1,98 @@
+namespace cognation
+
+test "5.5.1 pp. 23–40 bind primitives to their own contexts" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n"
+    let family = "0 @F@ FAM\n"
+    let source = "0 @R@ SOUR\n1 TITL Book\n"
+    let ord = "3 DATE 1 JAN 2000\n"
+    let cases: Vec<(str, str, str, str, str, str)> = [
+        ("SEX_VALUE", person.clone(), "1 SEX", "u", "X", ""),
+        ("RESTRICTION_NOTICE", person.clone(), "1 RESN", "locked", "limited", ""),
+        ("COUNT_OF_MARRIAGES", person.clone(), "1 NMR", "2", "two", ""),
+        ("COUNT_OF_CHILDREN", family.clone(), "1 NCHI", "0", "-1", ""),
+        ("NAME_PERSONAL", person.clone(), "1 NAME", "Jo /Lee/", "Jo /Lee", ""),
+        ("NAME_ROMANIZED_VARIATION", "${person}1 NAME Jo\n", "2 ROMN", "Jo", "Jo/", "3 TYPE romaji\n"),
+        ("NAME_PIECE_GIVEN", "${person}1 NAME Jo\n", "2 GIVN", "Jo, Joe", "Jo,", ""),
+        ("PERMANENT_RECORD_FILE_NUMBER", person.clone(), "1 RFN", "DB:123", "123", ""),
+        ("AGE_AT_EVENT", "${person}1 BIRT\n", "2 AGE", "INFANT", "1w", ""),
+        ("DATE_VALUE", "${person}1 BIRT\n", "2 DATE", "@#DJULIAN@ 29 FEB 1900", "29 FEB 1900", ""),
+        ("DATE_LDS_ORD", "${person}1 BAPL\n", "2 DATE", "1900", "@#DJULIAN@ 1900", ""),
+        ("CHANGE_DATE", "${person}1 CHAN\n", "2 DATE", "2 MAY 1900", "MAY 1900", ""),
+        ("TIME_VALUE", "${person}1 CHAN\n2 DATE 1 MAY 1900\n", "3 TIME", "15:34", "15:34Z", ""),
+        ("LDS_BAPTISM_DATE_STATUS", "${person}1 BAPL\n", "2 STAT", "CHILD", "DNS", ord.clone()),
+        ("LDS_ENDOWMENT_DATE_STATUS", "${person}1 ENDL\n", "2 STAT", "CHILD", "BIC", ord.clone()),
+        ("LDS_SPOUSE_SEALING_DATE_STATUS", "${family}1 SLGS\n", "2 STAT", "DNS/CAN", "CHILD", ord.clone()),
+        ("LDS_CHILD_SEALING_DATE_STATUS", "${family}1 NCHI 1\n${person}1 SLGC\n2 FAMC @F@\n", "2 STAT", "BIC", "CHILD", ord.clone()),
+        ("PEDIGREE_LINKAGE_TYPE", "${family}1 NCHI 1\n${person}1 FAMC @F@\n", "2 PEDI", "adopted", "other", ""),
+        ("CHILD_LINKAGE_STATUS", "${family}1 NCHI 1\n${person}1 FAMC @F@\n", "2 STAT", "proven", "unknown", ""),
+        ("ADOPTED_BY_WHICH_PARENT", "${family}1 NCHI 1\n${person}1 ADOP\n2 FAMC @F@\n", "3 ADOP", "both", "neither", ""),
+        ("PLACE_LATITUDE", "${person}1 RESI\n2 PLAC Rome\n3 MAP\n4 LONG E1.00\n", "4 LATI", "N1.23", "N91.00", ""),
+        ("PLACE_LONGITUDE", "${person}1 RESI\n2 PLAC Rome\n3 MAP\n4 LATI N1.00\n", "4 LONG", "W180.0", "W180.1", ""),
+        ("MULTIMEDIA_FORMAT", "0 @M@ OBJE\n1 FILE a.jpg\n", "2 FORM", "jpg", "image/jpeg", ""),
+        ("SOURCE_MEDIA_TYPE", "${person}1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n", "4 MEDI", "photo", "jpg", ""),
+        ("CERTAINTY_ASSESSMENT", "${person}1 SOUR Book\n", "2 QUAY", "2", "4", ""),
+        ("ENTRY_RECORDING_DATE", "$source${person}1 SOUR @R@\n2 DATA\n", "3 DATE", "ABT 1900", "ABT abc", ""),
+        ("ROLE_IN_EVENT", "$source${person}1 SOUR @R@\n2 EVEN BIRT\n", "3 ROLE", "(Witness)", "Witness", ""),
+        ("EVENTS_RECORDED", "${source}1 DATA\n", "2 EVEN", "BIRT, DEAT", "BIRT,,DEAT", ""),
+        ("DATE_PERIOD", "${source}1 DATA\n2 EVEN MARR\n", "3 DATE", "FROM 1900", "1900", ""),
+        ("LANGUAGE_PREFERENCE", "", "1 LANG", "English", "en-US", ""),
+        ("ORDINANCE_PROCESS_FLAG", "0 @A@ SUBN\n", "1 ORDI", "yes", "Y", ""),
+        ("GENERATIONS_OF_ANCESTORS", "0 @A@ SUBN\n", "1 ANCE", "3", "-3", "")
+    ]
+    for (rule, prefix, tag, good, bad, rest) in cases {
+        legacy_accept(mut report, rule, legacy_document("$prefix$tag $good\n$rest"))?
+        legacy_reject(mut report, rule, legacy_document("$prefix$tag $bad\n$rest"), 10 + prefix.lines().len(), rule)?
+    }
+    finish_gedcom_report(report, "5.5.1 primitive placement")
+}
+
+test "5.5.1 pp. 11, 16, 25–26 reference resolution, target types and pedigree links" {
+    let report = Report {}
+    let person = "0 @i-1@ INDI\n1 NAME Jo\n"
+    let family = "0 @F@ FAM\n1 CHIL @i-1@\n"
+    let linked = "${person}1 FAMC @F@\n"
+    for records in ["$linked$family", "$family$linked"] {
+        legacy_accept(mut report, "CHIL/FAMC", legacy_document(records))?
+    }
+    legacy_reject(mut report, "pedigree link", legacy_document("$person$family"), 13, "FAMC")?
+    legacy_reject(mut report, "event link", legacy_document("${person}1 BIRT\n2 FAMC @F@\n$family"), 15, "FAMC")?
+    legacy_reject(mut report, "uniqueness", legacy_document("$person$person"), 12, "first defined on line 10")?
+    legacy_reject(mut report, "wrong type", legacy_document("${person}1 FAMS @S@\n"), 12, "expected FAM")?
+    legacy_reject(mut report, "pointer required", legacy_document("${person}1 FAMS F\n"), 12, "pointer to FAM")?
+    legacy_reject(mut report, "unresolved", legacy_document("${person}1 FAMS @VOID@\n"), 12, "unresolved pointer")?
+    legacy_reject(mut report, "pointer forbidden", legacy_document("${person}1 SEX @S@\n"), 12, "cannot contain a pointer")?
+    legacy_reject(mut report, "extension pointer", legacy_document("${person}1 _REF @A@\n"), 12, "unresolved pointer")?
+    legacy_reject(mut report, "p. 43 RIN", legacy_document("${person}1 RIN a\n0 @F@ FAM\n1 RIN a\n"), 14, "RIN")?
+    finish_gedcom_report(report, "5.5.1 pointers")
+}
+
+test "5.5.1 pp. 25–27 and 37–40 distinguish linked records from inline citations, notes and objects" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n"
+    let source = "0 @B@ SOUR\n1 TITL Book\n"
+    let note = "0 @N@ NOTE Text\n"
+    let media = "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n3 TYPE photo\n2 TITL Print\n"
+    let cases: Vec<(str, str, str)> = [
+        ("$source${person}1 SOUR @B@\n", "2 PAGE 2\n", "2 TEXT Text\n"),
+        ("${person}1 SOUR Book\n", "2 TEXT Text\n", "2 PAGE 2\n"),
+        ("${person}1 NOTE Text\n", "2 CONC more\n2 CONT Next\n", "2 SOUR Book\n"),
+        ("$note${person}1 NOTE @N@\n", "", "2 CONT More\n"),
+        ("$media${person}1 OBJE @M@\n", "", "2 TITL Image\n"),
+        ("${person}1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n", "4 MEDI photo\n", "4 TYPE photo\n"),
+        ("0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n", "3 TYPE photo\n", "3 MEDI photo\n")
+    ]
+    for (prefix, allowed, forbidden) in cases {
+        let rule = prefix.lines()[prefix.lines().len() - 1].clone()
+        legacy_accept(mut report, rule, legacy_document("$prefix$allowed"))?
+        legacy_reject(mut report, rule, legacy_document("$prefix$forbidden"), 10 + prefix.lines().len(), "not allowed")?
+    }
+    for parent in ["0 @M@ OBJE\n", "${person}1 OBJE\n"] {
+        let file = if parent.starts_with("0 @M@") {
+            "1 FILE a.jpg\n2 FORM jpg\n"
+        } else { "2 FILE a.jpg\n3 FORM jpg\n" }
+        legacy_reject(mut report, "FILE minimum", legacy_document(parent), 9 + parent.lines().len(), "requires FILE")?
+        legacy_accept(mut report, "FILE maximum", legacy_document("$parent$file$file"))?
+    }
+    finish_gedcom_report(report, "5.5.1 inline and linked contexts")
+}
