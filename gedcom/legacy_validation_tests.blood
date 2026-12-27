@@ -108,17 +108,6 @@ test "5.5.1 pp. 32–35 allow only the declared event assertions and descriptors
     finish_gedcom_report(report, "5.5.1 events and p. 35 erratum")
 }
 
-test "5.5.1 pp. 11, 23, 56–57 and 74 isolate extensions and enforce unique tag prefixes" {
-    let report = Report {}
-    let first = "0 @I@ INDI\n1 _12345678901234A x\n"
-    legacy_accept(mut report, "same tag", legacy_document("${first}1 _12345678901234A y\n"))?
-    legacy_reject(mut report, "collision", legacy_document("${first}1 _12345678901234B y\n"), 12, "first 15")?
-    legacy_accept(mut report, "extension data", legacy_document("${first}2 TYPE custom\n1 SEX F\n"))?
-    legacy_reject(mut report, "unknown", legacy_document("${first}1 CUSTOM x\n"), 12, "CUSTOM is not allowed")?
-    legacy_reject(mut report, "back to standard", legacy_document("${first}2 TYPE custom\n1 SEX X\n"), 13, "SEX_VALUE")?
-    finish_gedcom_report(report, "5.5.1 extensions")
-}
-
 test "5.5.1 pp. 38–39 and 58 PLAC.FORM overrides the header only for this place" {
     let report = Report {}
     let base = legacy_document("0 @I@ INDI\n1 RESI\n2 PLAC A\n")

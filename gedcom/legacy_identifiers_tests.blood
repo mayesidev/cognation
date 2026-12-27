@@ -1,0 +1,39 @@
+namespace cognation
+
+test "5.5.1 pp. 11, 16, 25–26 reference resolution, target types and pedigree links" {
+    let report = Report {}
+    let person = "0 @i-1@ INDI\n1 NAME Jo\n"
+    let family = "0 @F@ FAM\n1 CHIL @i-1@\n"
+    let linked = "${person}1 FAMC @F@\n"
+    for records in ["$linked$family", "$family$linked"] {
+        legacy_accept(mut report, "CHIL/FAMC", legacy_document(records))?
+    }
+    legacy_reject(mut report, "pedigree link", legacy_document("$person$family"), 13, "FAMC")?
+    legacy_reject(mut report, "event link", legacy_document("${person}1 BIRT\n2 FAMC @F@\n$family"), 15, "FAMC")?
+    legacy_reject(mut report, "uniqueness", legacy_document("$person$person"), 12, "first defined on line 10")?
+    legacy_reject(mut report, "wrong type", legacy_document("${person}1 FAMS @S@\n"), 12, "expected FAM")?
+    legacy_reject(mut report, "pointer required", legacy_document("${person}1 FAMS F\n"), 12, "pointer to FAM")?
+    legacy_reject(mut report, "unresolved", legacy_document("${person}1 FAMS @VOID@\n"), 12, "unresolved pointer")?
+    legacy_reject(mut report, "pointer forbidden", legacy_document("${person}1 SEX @S@\n"), 12, "cannot contain a pointer")?
+    legacy_reject(mut report, "extension pointer", legacy_document("${person}1 _REF @A@\n"), 12, "unresolved pointer")?
+    finish_gedcom_report(report, "5.5.1 pointers")
+}
+
+test "5.5.1 p. 43 record identification numbers are unique within a transmission" {
+    let report = Report {}
+    let person = "0 @i-1@ INDI\n1 NAME Jo\n"
+    legacy_accept(mut report, "RIN", legacy_document("${person}1 RIN a\n0 @F@ FAM\n1 RIN b\n"))?
+    legacy_reject(mut report, "p. 43 RIN", legacy_document("${person}1 RIN a\n0 @F@ FAM\n1 RIN a\n"), 14, "RIN")?
+    finish_gedcom_report(report, "5.5.1 RIN")
+}
+
+test "5.5.1 pp. 11, 23, 56–57 and 74 isolate extensions and enforce unique tag prefixes" {
+    let report = Report {}
+    let first = "0 @I@ INDI\n1 _12345678901234A x\n"
+    legacy_accept(mut report, "same tag", legacy_document("${first}1 _12345678901234A y\n"))?
+    legacy_reject(mut report, "collision", legacy_document("${first}1 _12345678901234B y\n"), 12, "first 15")?
+    legacy_accept(mut report, "extension data", legacy_document("${first}2 TYPE custom\n1 SEX F\n"))?
+    legacy_reject(mut report, "unknown", legacy_document("${first}1 CUSTOM x\n"), 12, "CUSTOM is not allowed")?
+    legacy_reject(mut report, "back to standard", legacy_document("${first}2 TYPE custom\n1 SEX X\n"), 13, "SEX_VALUE")?
+    finish_gedcom_report(report, "5.5.1 extensions")
+}
