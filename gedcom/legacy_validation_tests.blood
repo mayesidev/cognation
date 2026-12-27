@@ -138,3 +138,48 @@ test "5.5.1 p. 62 SOURCE_MEDIA_TYPE takes film even though the p. 76 sample uses
     legacy_reject(mut report, "film", file.replace("MEDI film", "MEDI Microfilm"), 15, "SOURCE_MEDIA_TYPE")?
     finish_gedcom_report(report, "5.5.1 repository citation")
 }
+
+test "5.5.1 pp. 23–24 and 29 Ancestral File requires the designated submitter's address" {
+    let report = Report {}
+    let base = legacy_document("0 @B@ SUBM\n1 NAME Other\n1 ADDR City\n")
+    legacy_accept(mut report, "ordinary submission", base)?
+    let file = base.replace("1 CHAR", "1 DEST ANSTFILE\n1 CHAR")
+    legacy_reject(mut report, "missing address", file, 9, "ANSTFILE submitter requires ADDR")?
+    legacy_accept(mut report, "designated submitter", file.replace("SUBM @S@", "SUBM @B@"))?
+    legacy_accept(mut report, "with address", file.replace("NAME Jo", "NAME Jo\n1 ADDR City"))?
+    finish_gedcom_report(report, "5.5.1 submitter address")
+}
+
+test "5.5.1 pp. 10 and 37 carry a split space onto the following CONC" {
+    let report = Report {}
+    for prefix in ["0 @N@ NOTE A", "0 @N@ NOTE Text\n1 CONT A", "0 @N@ NOTE Te\n1 CONC xt"] {
+        legacy_accept(mut report, "leading space", legacy_document("$prefix\n1 CONC  word\n"))?
+        legacy_reject(mut report, "trailing space", legacy_document("$prefix \n1 CONC word\n"),
+            9 + prefix.lines().len(), "trailing space")?
+    }
+    finish_gedcom_report(report, "5.5.1 CONC")
+}
+
+test "5.5.1 p. 23 misplaced identifiers do not hide the header version" {
+    let report = Report {}
+    let fields: Vec<(str, u64)> = [("HEAD", 1), ("GEDC", 4), ("VERS", 5), ("CHAR", 7)]
+    for (tag, line) in fields {
+        let text = legacy_document("").replace(" $tag", " @A B@ $tag")
+        legacy_reject(mut report, tag, text, line, "$tag cannot have an identifier")?
+    }
+    finish_gedcom_report(report, "5.5.1 HEAD")
+}
+
+test "5.5.1 pp. 41–45, 49, 61 and 74 keep storage guidance and missing evidence separate from errors" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n"
+    let input = legacy_document("${person}1 EVEN Lease\n2 DATE @#DROMAN@ IV\n1 _CUSTOM X\n1 SOUR Book\n1 NCHI 1234\n")
+    legacy_accept(mut report, "optional details", input)?
+    expect_notices(mut report, "legacy evidence", input, [
+        (2, .LegacyRegistration, true), (11, .EventClassification, false), (12, .LegacyCalendar, true),
+        (13, .ExtensionMeaning, true), (14, .LegacySource, true), (15, .LegacyFieldSize, false)
+    ])?
+    expect_notices(mut report, "classified", legacy_document("${person}1 EVEN Lease\n2 TYPE Contract\n"),
+        [(2, .LegacyRegistration, true)])?
+    finish_gedcom_report(report, "5.5.1 details")
+}

@@ -13,6 +13,7 @@ priv fn assess_551(text: str, details: bool, move encoding: Vec<Problem>) -> Ass
     check_places(nodes, structures, mut problems)
     check_reciprocal_family_links(nodes, structures, records, mut problems)
     check_legacy_identifiers(nodes, structures, mut problems)?
+    check_legacy_submitter(nodes, structures, mut problems)
     if !problems.is_empty() { fail violations_in_order(move problems) }
     notices.sort_by_key() { entry => entry.line }
     Assessment { version: "5.5.1", notices: move notices }
@@ -57,6 +58,13 @@ priv fn legacy_structures(nodes: Vec<Structure>, records: Records, details: bool
         let before = problems.len()
         if rule is .Some(spec) {
             resolved.kind = spec.context.clone()
+            if node.tag == "CONC" && i > 0 && nodes[i - 1].line + 1 == node.line &&
+                (i - 1 == parent || nodes[i - 1].tag == "CONC" || nodes[i - 1].tag == "CONT") &&
+                nodes[i - 1].value.ends_with(" ") {
+                problems.push(problem(nodes[i - 1].line, .Legacy {
+                    rule: "carry the trailing space to the start of the next CONC value"
+                }))
+            }
             check_legacy_value(node, spec, records, nodes, details, mut resolved, mut notices, mut problems)
         } else if node.pointer {
             match try resolve_pointer(node, "", records, nodes) {
@@ -160,4 +168,23 @@ priv fn finish_legacy_frames(mut stack: Vec<LegacyFrame>, nodes: Vec<Structure>,
 
 priv fn legacy_missing(node: Structure, tag: str) -> Problem {
     problem(node.line, .MissingChild { parent: node.tag.clone(), tag: node.tag.clone(), child: tag.clone() })
+}
+
+// The p. 29 address requirement applies to the submitter named in HEAD.
+// A second submitter or an unresolved pointer supplies no evidence about it.
+priv fn check_legacy_submitter(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>) {
+    if structures.is_empty() || structures[0].kind != "HEAD" { return }
+    let ancestral = false
+    let submitter: Option<u64> = .None
+    for child in structures[0].children {
+        if nodes[child].tag == "DEST" { ancestral = std.text.ascii_upper_str(nodes[child].value) == "ANSTFILE" }
+        if nodes[child].tag == "SUBM" { submitter = structures[child].target }
+    }
+    let .Some(index) = submitter else { return }
+    if !ancestral || nodes[index].incomplete { return }
+    // A contact without ADDR was already reported by the address group.
+    for child in structures[index].children {
+        if contains_token("ADDR PHON EMAIL FAX WWW", nodes[child].tag) { return }
+    }
+    problems.push(problem(nodes[index].line, .Legacy { rule: "the ANSTFILE submitter requires ADDR" }))
 }
