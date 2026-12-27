@@ -1,0 +1,93 @@
+namespace cognation
+
+test "5.5.1 chapter 1 preserves physical lines and distinct CONT and CONC values" {
+    let parsed = parse_551("\u{FEFF}0 @a 1@ NOTE Éva\n\r\t1 CONC  a@@b\r\n\r  \n1 CONT\r1 CONT @@id@@\n")
+    assert parsed.problems.is_empty()
+    let nodes = parsed.nodes
+    assert nodes.len() == 4
+    assert nodes[0].xref == "@a 1@" && nodes[0].value == "Éva"
+    assert nodes[1].tag == "CONC" && nodes[1].value == " a@b" && nodes[1].line == 2
+    assert nodes[2].tag == "CONT" && nodes[2].value == "" && nodes[2].line == 5
+    assert nodes[3].value == "@id@" && !nodes[3].pointer && nodes[3].line == 6
+}
+
+test "5.5.1 pp. 12–14 non_at may follow an escape directly and @@ is literal throughout text" {
+    let parsed = parse_551("0 DATE BET @#DJULIAN@1600 AND @#DFRENCH R@ 2 VEND 1\n0 NOTE a@@@@b @@I-1@@\n0 NOTE @I-1@\n")
+    assert parsed.problems.is_empty()
+    assert parsed.nodes[0].value == "BET @#DJULIAN@1600 AND @#DFRENCH R@ 2 VEND 1"
+    assert !parsed.nodes[0].pointer
+    assert parsed.nodes[1].value == "a@@b @I-1@" && !parsed.nodes[1].pointer
+    assert parsed.nodes[2].value == "@I-1@" && parsed.nodes[2].pointer
+}
+
+priv fn check_551_line(mut report: Report, rule: str, raw: str, expected: Vec<ProblemKind>) {
+    let parsed = parse_551("$raw\n")
+    compare_problem_kinds(mut report, rule, std.json.encode(raw), parsed.problems, expected)
+}
+
+test "5.5.1 pp. 10–17 and 21 malformed lines report the violated production" {
+    let report = Report {}
+    let cases: Vec<(str, ProblemKind)> = [
+        ("0\tHEAD", .TabAfterLevel), ("0  HEAD", .InvalidTag), ("0 @I@  INDI", .InvalidTag),
+        ("0", .MissingTag), ("0 @I@", .MissingTag), ("00 HEAD", .InvalidLevel),
+        ("100 NOTE", .Legacy { rule: "expected a level from 0 through 99" }),
+        ("0 NOTE ", .MissingValue { tag: "NOTE" }), ("0 _A-B", .InvalidTag), ("0 _a", .InvalidTag),
+        ("0 NOTE a\ttext", .ForbiddenCharacter), ("0 NOTE a\u{007F}", .ForbiddenCharacter),
+        ("0 NOTE a@b", .Legacy { rule: "write a literal @ as @@" }),
+        ("0 DATE @#DJULIAN 1900", .Legacy { rule: "unterminated @# escape" }),
+        ("0 DATE @#DJULIAN@", .Legacy { rule: "expected @#escape_text@ followed by a non-@ character" }),
+        ("0 DATE @#@ 1", .Legacy { rule: "expected @#escape_text@ followed by a non-@ character" }),
+        ("1 NOTE a", .SkippedParent), ("0 INDI\n2 NAME A", .SkippedParent)
+    ]
+    for (raw, expected) in cases {
+        check_551_line(mut report, "line grammar", raw, [expected.clone()])
+    }
+    finish_gedcom_report(report, "5.5.1 pp. 10–17 physical lines")
+}
+
+test "5.5.1 pp. 11–17 XREF and pointer allow 22 characters with initial alphanum" {
+    let report = Report {}
+    for id in ["@_@", "@a.b-1@", "@1 2@", "@I132!1@", "@a123456789123456789é@"] {
+        check_551_line(mut report, "valid XREF", "0 $id INDI\n1 FAMS $id", [])
+    }
+    for id in ["@a123456789123456789é1@", "@#x@", "@-@", "@a:b@", "@a@b@", "@a", "@@"] {
+        check_551_line(mut report, "invalid XREF", "0 $id INDI", [
+            .Legacy { rule: "invalid cross-reference identifier (maximum 22 characters including @ signs)" }
+        ])
+    }
+    for id in ["@a123456789123456789é1@", "@-@", "@a:b@", "@a@b@", "@a"] {
+        check_551_line(mut report, "invalid pointer", "0 FAMS $id", [.InvalidPointer { tag: "FAMS" }])
+    }
+    finish_gedcom_report(report, "5.5.1 XREF")
+}
+
+test "5.5.1 pp. 10–13 levels through 99 and alphanum tags through 31 characters" {
+    let chain = ""
+    for i in 0..100 { chain.push("$i 1MIXED_TAG abc\n") }
+    let tag = "_123456789012345678901234567890"
+    let parsed = parse_551("${chain}0 $tag 1\n0 $tag 2\n0 ${tag}a 3\n")
+    assert parsed.nodes.len() == 102
+    assert parsed.nodes[99].level == 99
+    assert parsed.problems.len() == 1
+    assert parsed.problems[0].kind is .InvalidTag && parsed.problems[0].line == 103
+}
+
+test "5.5.1 p. 11 counts characters through the terminator before unescaping" {
+    let value = "@@"
+    for i in 0..244 { value.push("é") }
+    let parsed = parse_551("0 NOTE $value\r\n0 NOTE ${value}a\n0 NOTE ${value}a\n\r")
+    assert parsed.problems.len() == 1
+    assert parsed.problems[0].line == 3
+    assert parsed.problems[0].message.contains("255 characters")
+}
+
+test "5.5.1 p. 15 recovery keeps siblings and the unterminated record, excluding orphaned descendants" {
+    let parsed = parse_551("0 INDI\n1 BIRT\n1 BAD-\n2 DATE 1900\n1 SEX X\n0 TRLR")
+    assert parsed.problems.len() == 2
+    assert parsed.problems[0].line == 3 && parsed.problems[0].kind is .InvalidTag
+    assert parsed.problems[1].line == 6 && parsed.problems[1].kind is .MissingTerminator
+    assert parsed.nodes.len() == 4
+    assert parsed.nodes[0].incomplete && !parsed.nodes[1].incomplete
+    assert parsed.nodes[2].line == 5 && parsed.nodes[3].tag == "TRLR"
+    assert !parsed.lost_record
+}
