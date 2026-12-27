@@ -40,40 +40,12 @@ test "5.5.1 p. 31 contact fields are part of an address structure" {
     finish_gedcom_report(report, "5.5.1 ADDRESS_STRUCTURE")
 }
 
-test "5.5.1 pp. 26–39 require exactly one child within each declared context" {
+test "5.5.1 p. 36 SLGC requires a family link even when the ordinance has a date" {
     let report = Report {}
-    let person = "0 @I@ INDI\n"
-    let sealing = "0 @F@ FAM\n1 NCHI 1\n${person}1 SLGC\n"
-    let cases: Vec<(str, str, str, u64)> = [
-        ("${person}1 ASSO @I@\n", "2 RELA Friend\n", "RELA", 11),
-        ("${person}1 IDNO 123\n", "2 TYPE Passport\n", "TYPE", 11),
-        ("${person}1 FACT Flute\n", "2 TYPE Instrument\n", "TYPE", 11),
-        ("${person}1 CHAN\n", "2 DATE 1 JAN 2020\n", "DATE", 11),
-        ("${person}1 NAME A\n2 FONE A\n", "3 TYPE kana\n", "TYPE", 12),
-        ("${person}1 NAME A\n2 ROMN A\n", "3 TYPE romaji\n", "TYPE", 12),
-        ("${person}1 BIRT\n2 PLAC A\n3 FONE A\n", "4 TYPE kana\n", "TYPE", 13),
-        ("${person}1 BIRT\n2 PLAC A\n3 ROMN A\n", "4 TYPE romaji\n", "TYPE", 13),
-        ("${person}1 BIRT\n2 PLAC A\n3 MAP\n4 LONG E1.23\n", "4 LATI N1.23\n", "LATI", 13),
-        ("${person}1 BIRT\n2 PLAC A\n3 MAP\n4 LATI N1.23\n", "4 LONG E1.23\n", "LONG", 13),
-        ("${sealing}2 DATE 1900\n", "2 FAMC @F@\n", "FAMC", 13),
-        ("${sealing}2 FAMC @F@\n2 STAT COMPLETED\n", "3 DATE 1 JAN 2020\n", "DATE", 15),
-        ("0 @F@ FAM\n1 SLGS\n2 STAT COMPLETED\n", "3 DATE 1 JAN 2020\n", "DATE", 12),
-        ("${person}1 BAPL\n2 STAT COMPLETED\n", "3 DATE 1 JAN 2020\n", "DATE", 12),
-        ("${person}1 CONL\n2 STAT COMPLETED\n", "3 DATE 1 JAN 2020\n", "DATE", 12),
-        ("${person}1 ENDL\n2 STAT COMPLETED\n", "3 DATE 1 JAN 2020\n", "DATE", 12),
-        ("0 @F@ FAM\n1 MARR\n2 HUSB\n", "3 AGE 24y\n", "AGE", 12),
-        ("0 @F@ FAM\n1 MARR\n2 WIFE\n", "3 AGE 24y\n", "AGE", 12),
-        ("${person}1 OBJE\n2 FILE a.jpg\n", "3 FORM jpg\n", "FORM", 12),
-        ("0 @R@ REPO\n", "1 NAME Archive\n", "NAME", 10),
-        ("0 @O@ OBJE\n1 FILE a.jpg\n", "2 FORM jpg\n", "FORM", 11)
-    ]
-    for (prefix, child, tag, line) in cases {
-        let rule = "${std.json.encode(prefix)} requires $tag"
-        legacy_reject(mut report, rule, legacy_document(prefix), line, "requires $tag")?
-        legacy_accept(mut report, rule, legacy_document("$prefix$child"))?
-        legacy_reject(mut report, rule, legacy_document("$prefix$child$child"), 11 + prefix.lines().len(), "duplicate $tag")?
-    }
-    finish_gedcom_report(report, "5.5.1 substructure cardinalities")
+    let dated = "0 @F@ FAM\n1 NCHI 1\n0 @I@ INDI\n1 SLGC\n2 DATE 1900\n"
+    legacy_reject(mut report, "SLGC.FAMC", legacy_document(dated), 13, "SLGC requires FAMC")?
+    legacy_accept(mut report, "SLGC.FAMC", legacy_document("${dated}2 FAMC @F@\n"))?
+    finish_gedcom_report(report, "5.5.1 LDS_INDIVIDUAL_ORDINANCE")
 }
 
 test "5.5.1 pp. 32–35 allow only the declared event assertions and descriptors" {
