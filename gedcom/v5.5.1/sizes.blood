@@ -1,7 +1,5 @@
 namespace cognation
 
-// GEDCOM 5.5.1, pp. 41–65, with the published errata. Size is guidance
-// for fixed-length storage (p. 41), independent of line and syntax limits.
 priv fn legacy_field_size(primitive: str) -> (u64, u64) {
     match primitive {
         "CERTAINTY_ASSESSMENT" | "DIGIT" => (1, 1),
@@ -73,7 +71,6 @@ priv fn legacy_value_size_notice(primitive: str, value: str) -> str {
     if maximum == 0 { return "" }
     let length = std.text.char_count(value)
     if length >= minimum && length <= maximum { return "" }
-    // The declaration on p. 51 explicitly permits BIC and DNS despite Size=5:10.
     if primitive == "LDS_CHILD_SEALING_DATE_STATUS" && contains_token("BIC DNS", std.text.ascii_upper_str(value)) {
         return ""
     }

@@ -1,6 +1,5 @@
 namespace cognation
 
-// GEDCOM 5.5.1, pp. 42–62. Controlled values are case-insensitive (p. 21).
 priv fn legacy_choices(primitive: str) -> str {
     match primitive {
         "ADOPTED_BY_WHICH_PARENT" => "HUSB WIFE BOTH",
@@ -22,7 +21,6 @@ priv fn legacy_choices(primitive: str) -> str {
     }
 }
 
-// Both Mandrin and Mandarin are listed by the p. 51 erratum.
 priv fn legacy_language(value: str) -> bool {
     let name = std.text.ascii_upper_str(value)
     match name {
@@ -78,7 +76,6 @@ priv fn legacy_value_error(primitive: str, value: str) -> str {
         "GENERATIONS_OF_DESCENDANTS" => {
             if !digits(value) { return "expected a nonnegative whole number using digits 0 to 9" }
         },
-        // Page 48 explicitly allows user-supplied event and attribute types.
         "EVENT_TYPE_CITED_FROM" => {
             if value.contains(",") || value.trim().is_empty() { return "expected a single event or attribute type" }
         },

@@ -1,6 +1,5 @@
 namespace cognation
 
-// Chapter 1, pp. 11–17. Spaces can occur inside both a pointer and an xref_ID.
 priv fn alphanum_551(b: u8) -> bool {
     std.text.is_ascii_alnum(b) || b == '_'
 }
@@ -22,8 +21,7 @@ priv fn identifier_551(raw: str, mut start: u64, line: u64) -> str fails { Probl
     move id
 }
 
-// Retain escapes for the payload grammar (including dates with multiple calendars).
-priv fn text_551(value: str, line: u64) -> str fails { Problem } {
+priv fn unescape_literal_at_signs_551(value: str, line: u64) -> str fails { Problem } {
     let i: u64 = 0
     let escape: Option<u64> = .None
     let decoded = ""
@@ -61,7 +59,7 @@ priv fn value_551(raw: str, end: u64, tag: str, line: u64) -> (str, bool) fails 
         if !reference_551(value) { fail problem(line, .InvalidPointer { tag: tag.clone() }) }
         return (raw[end + 1..raw.len()].clone(), true)
     }
-    (text_551(value, line)?, false)
+    (unescape_literal_at_signs_551(value, line)?, false)
 }
 
 priv fn parse_line_551(raw: str, line: u64) -> Structure fails { Problem } {
@@ -79,7 +77,6 @@ priv fn parse_line_551(raw: str, line: u64) -> Structure fails { Problem } {
     if start >= raw.len() { fail problem(line, .MissingTag) }
     let end = raw.find_from(" ", start) ?? raw.len()
     let tag = raw[start..end]
-    // The lineage-linked form restricts chapter 1's alphanum tags to uppercase (p. 21).
     if tag.is_empty() { fail problem(line, .InvalidTag) }
     if tag.len() > 31 || !tag_chars(tag) {
         fail problem(line, .Legacy { rule: "invalid tag, use up to 31 uppercase letters, digits or underscores" })

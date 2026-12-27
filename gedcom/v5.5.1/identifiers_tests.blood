@@ -27,7 +27,7 @@ test "5.5.1 p. 43 record identification numbers are unique within a transmission
     finish_gedcom_report(report, "5.5.1 RIN")
 }
 
-test "5.5.1 pp. 11, 23, 56–57 and 74 isolate extensions and enforce unique tag prefixes" {
+test "5.5.1 pp. 11, 17, 23, 56–57 and 74 isolate extensions and enforce unique tag prefixes" {
     let report = Report {}
     let first = "0 @I@ INDI\n1 _12345678901234A x\n"
     legacy_accept(mut report, "same tag", legacy_document("${first}1 _12345678901234A y\n"))?

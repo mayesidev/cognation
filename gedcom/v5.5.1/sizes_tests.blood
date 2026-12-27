@@ -7,10 +7,8 @@ priv fn check_legacy_size(mut report: Report, primitive: str, size: u64, expecte
     compare_rule(mut report, "$primitive ($size characters)", want, actual)
 }
 
-test "GEDCOM 5.5.1 pp. 41–65 field sizes count characters at both boundaries" {
+test "GEDCOM 5.5.1 pp. 41–65 with errata count characters at both field size boundaries" {
     let report = Report {}
-    // Extracted from the Size declarations in publication order, with corrections
-    // from https://gedcom.io/gedcom551-errata/. XREF and NULL are handled by the caller.
     for declaration in [
         "ADDRESS_CITY:1:60", "ADDRESS_COUNTRY:1:60", "ADDRESS_EMAIL:5:120", "ADDRESS_FAX:5:60",
         "ADDRESS_LINE:1:60", "ADDRESS_LINE1:1:60", "ADDRESS_LINE2:1:60", "ADDRESS_LINE3:1:60",

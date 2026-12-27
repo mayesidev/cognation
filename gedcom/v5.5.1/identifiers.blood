@@ -1,7 +1,5 @@
 namespace cognation
 
-// Pages 11 and 17 require names to be distinct in the first 15 characters.
-// RIN is a unique identifier from the sending system (p. 43).
 priv fn check_legacy_identifiers(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>)
     needs { std.sys.Random } fails { std.sys.IoError } {
     let prefixes = std.SecureMap.new<str, u64>()?

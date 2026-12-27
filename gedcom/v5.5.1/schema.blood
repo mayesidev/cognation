@@ -1,8 +1,5 @@
 namespace cognation
 
-// GEDCOM 5.5.1, chapter 2, pp. 23–40, including the published errata.
-// A context selects the grammar for the next level. A leaf has none.
-// @ names a target record. NOTE, OBJE and SOUR also have inline forms.
 @derive(Copy)
 priv enum LegacyCount { Required, Optional, Many, OneOrMore, UpToThree }
 
@@ -21,7 +18,7 @@ priv fn branch(move tag: str, count: LegacyCount, move primitive: str, move cont
     LegacyRule { tag, count, primitive, context }
 }
 
-priv fn legacy_children(context: str) -> Vec<LegacyRule> {
+priv fn legacy_child_rules(context: str) -> Vec<LegacyRule> {
     let rules: Vec<LegacyRule> = match context {
         "HEAD" => [
             branch("SOUR", .Required, "APPROVED_SYSTEM_ID", "HEAD-SOUR"),
@@ -230,7 +227,6 @@ priv fn legacy_substructures(context: str, mut rules: Vec<LegacyRule>) {
             rules.push(field("CONT", .Many, "PHYSICAL_DESCRIPTION"))
             rules.push(field("CONC", .Many, "PHYSICAL_DESCRIPTION"))
         }
-        // Page 34 requires TYPE for IDNO and FACT.
         let count: LegacyCount = if context == "classified" { .Required } else { .Optional }
         rules.push(field("TYPE", count, "EVENT_OR_FACT_CLASSIFICATION"))
         rules.push(field("DATE", .Optional, "DATE_VALUE"))

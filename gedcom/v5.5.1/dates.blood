@@ -1,7 +1,5 @@
 namespace cognation
 
-// 5.5.1 pp. 21, 41. Controlled values are case-insensitive. The Size
-// annotations describe fixed-field storage, not the grammar of a value.
 priv fn legacy_date_error(primitive: str, value: str) -> str {
     if primitive == "TIME_VALUE" {
         if !value.ends_with("Z") && valid_time(value) { return "" }
@@ -80,13 +78,11 @@ priv fn legacy_date_part_error(text: str, ordinance: bool) -> str {
         _ => return "expected a GEDCOM 5.5.1 calendar escape"
     }
     if ordinance && calendar != "GREGORIAN" { return "ordinance dates require the Gregorian calendar" }
-    // Chapter 1, escape. Readers discard one space after the closing @ if present.
     let start = end + 1
     if start < text.len() && text.byte(start) == ' ' { start += 1 }
     let date = text[start..text.len()].clone()
     if calendar != "FUTURE" { return legacy_calendar_error(date, calendar, false) }
 
-    // p. 45 reserves both escapes without defining DATE_FUTURE month or year syntax.
     for word in date.split(" ") {
         if word.is_empty() || word.contains("@#") || contains_token("FROM TO BEF AFT BET AND ABT EST CAL INT", word) {
             return "expected a calendar date without reserved date keywords"
@@ -132,7 +128,6 @@ priv fn legacy_calendar_error(text: str, calendar: str, exact: bool) -> str {
     let day = std.num.parse_u64(parts[0]) ?? 0
     let limit = day_limit(calendar, month, year, false)
     if double && month == "FEB" {
-        // A February day can belong to either year of an old-style date.
         limit = std.num.max(limit, day_limit(calendar, month, "${first + 1}", false))
     }
     if parts[0].len() > 2 || !digits(parts[0]) || day == 0 || day > limit {
