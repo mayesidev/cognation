@@ -26,6 +26,8 @@ test "5.5.1 pp. 23–28 records and required identifiers" {
 
 test "5.5.1 pp. 23 and 28 allow at most one submission record" {
     let report = Report {}
+    legacy_accept(mut report, "zero submissions", legacy_document(""))?
+    legacy_accept(mut report, "one submission", legacy_document("0 @A@ SUBN\n1 SUBM @S@\n"))?
     let submission = "0 @A@ SUBN\n1 SUBM @S@\n0 @B@ SUBN\n1 SUBM @S@\n"
     legacy_reject(mut report, "SUBN", legacy_document(submission), 12, "one SUBN")?
     finish_gedcom_report(report, "5.5.1 SUBMISSION_RECORD")
@@ -147,8 +149,8 @@ test "5.5.1 pp. 23–24 and Appendix A restrict level zero to the declared recor
         if records.contains(tag) { continue }
         legacy_reject(mut report, tag, legacy_document("0 @A@ $tag\n"), 10, "unknown record type $tag")?
     }
-    assert distinct.len() == 137
-    for tag in records { assert distinct.contains(tag) }
+    compare_rule(mut report, "Appendix A", "137", "${distinct.len()}")
+    for tag in records { compare_rule(mut report, "Appendix A $tag", "true", "${distinct.contains(tag)}") }
     legacy_reject(mut report, "unknown record", legacy_document("0 @N@ SNOTE Text\n"), 10, "unknown record")?
     finish_gedcom_report(report, "5.5.1 RECORD")
 }
@@ -174,4 +176,19 @@ test "5.5.1 p. 20 each occurrence of a parent has independent limits" {
     legacy_accept(mut report, "file format", legacy_document("${media}2 FORM wav\n"))?
     legacy_reject(mut report, "second file format", legacy_document(media), 13, "FILE requires FORM")?
     finish_gedcom_report(report, "5.5.1 Minimum and maximum occurrences")
+}
+
+test "5.5.1 pp. 23–24 a submission does not satisfy the minimum RECORD count" {
+    let report = Report {}
+    for submission in ["", "0 @A@ SUBN\n1 ANCE 1\n"] {
+        let document = legacy_document(submission)
+        let missing = document.replace("0 @S@ SUBM\n1 NAME Jo\n", "")
+        compare_problem_kinds(mut report, "no data record", std.json.encode(missing), case_errors_551(missing)?, [
+            .Legacy { rule: "HEAD and TRLR must enclose at least one data record" },
+            .UnresolvedPointer { id: "@S@" }
+        ])
+        legacy_accept(mut report, "one data record", document)?
+        legacy_accept(mut report, "two data records", legacy_document("${submission}0 @I@ INDI\n1 NAME Jo\n"))?
+    }
+    finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
 }
