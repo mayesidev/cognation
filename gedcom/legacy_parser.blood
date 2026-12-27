@@ -80,7 +80,10 @@ priv fn parse_line_551(raw: str, line: u64) -> Structure fails { Problem } {
     let end = raw.find_from(" ", start) ?? raw.len()
     let tag = raw[start..end]
     // The lineage-linked form restricts chapter 1's alphanum tags to uppercase (p. 21).
-    if tag.len() > 31 || !tag_chars(tag) { fail problem(line, .InvalidTag) }
+    if tag.is_empty() { fail problem(line, .InvalidTag) }
+    if tag.len() > 31 || !tag_chars(tag) {
+        fail problem(line, .Legacy { rule: "invalid tag, use up to 31 uppercase letters, digits or underscores" })
+    }
     let (value, pointer) = value_551(raw, end, tag, line)?
     Structure { line, level, xref: move xref, tag: raw[start..end].clone(), value: move value, pointer }
 }

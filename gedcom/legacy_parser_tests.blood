@@ -31,7 +31,7 @@ test "5.5.1 pp. 10–17 and 21 malformed lines report the violated production" {
         ("0\tHEAD", .TabAfterLevel), ("0  HEAD", .InvalidTag), ("0 @I@  INDI", .InvalidTag),
         ("0", .MissingTag), ("0 @I@", .MissingTag), ("00 HEAD", .InvalidLevel),
         ("100 NOTE", .Legacy { rule: "expected a level from 0 through 99" }),
-        ("0 NOTE ", .MissingValue { tag: "NOTE" }), ("0 _A-B", .InvalidTag), ("0 _a", .InvalidTag),
+        ("0 NOTE ", .MissingValue { tag: "NOTE" }),
         ("0 NOTE a\ttext", .ForbiddenCharacter), ("0 NOTE a\u{007F}", .ForbiddenCharacter),
         ("0 NOTE a@b", .Legacy { rule: "write a literal @ as @@" }),
         ("0 DATE @#DJULIAN 1900", .Legacy { rule: "unterminated @# escape" }),
@@ -41,6 +41,11 @@ test "5.5.1 pp. 10–17 and 21 malformed lines report the violated production" {
     ]
     for (raw, expected) in cases {
         check_551_line(mut report, "line grammar", raw, [expected.clone()])
+    }
+    for raw in ["0 _A-B", "0 _a"] {
+        check_551_line(mut report, "tag alphabet", raw, [
+            .Legacy { rule: "invalid tag, use up to 31 uppercase letters, digits or underscores" }
+        ])
     }
     finish_gedcom_report(report, "5.5.1 pp. 10–17 physical lines")
 }
@@ -65,11 +70,11 @@ test "5.5.1 pp. 10–13 levels through 99 and alphanum tags through 31 character
     let chain = ""
     for i in 0..100 { chain.push("$i 1MIXED_TAG abc\n") }
     let tag = "_123456789012345678901234567890"
-    let parsed = parse_551("${chain}0 $tag 1\n0 $tag 2\n0 ${tag}a 3\n")
+    let parsed = parse_551("${chain}0 $tag 1\n0 $tag 2\n0 ${tag}A 3\n")
     assert parsed.nodes.len() == 102
     assert parsed.nodes[99].level == 99
     assert parsed.problems.len() == 1
-    assert parsed.problems[0].kind is .InvalidTag && parsed.problems[0].line == 103
+    assert parsed.problems[0].message.contains("31") && parsed.problems[0].line == 103
 }
 
 test "5.5.1 p. 11 counts characters through the terminator before unescaping" {
@@ -84,7 +89,7 @@ test "5.5.1 p. 11 counts characters through the terminator before unescaping" {
 test "5.5.1 p. 15 recovery keeps siblings and the unterminated record, excluding orphaned descendants" {
     let parsed = parse_551("0 INDI\n1 BIRT\n1 BAD-\n2 DATE 1900\n1 SEX X\n0 TRLR")
     assert parsed.problems.len() == 2
-    assert parsed.problems[0].line == 3 && parsed.problems[0].kind is .InvalidTag
+    assert parsed.problems[0].line == 3 && parsed.problems[0].message.contains("invalid tag")
     assert parsed.problems[1].line == 6 && parsed.problems[1].kind is .MissingTerminator
     assert parsed.nodes.len() == 4
     assert parsed.nodes[0].incomplete && !parsed.nodes[1].incomplete
