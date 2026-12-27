@@ -1,0 +1,33 @@
+namespace cognation
+
+priv fn check_legacy_dates(mut report: Report, primitive: str, values: Vec<str>, reason: str) {
+    let rule = if reason.is_empty() { "$primitive accepts" } else { "$primitive requires $reason" }
+    let _ = report.rules.insert(rule.clone())
+    for value in values {
+        let error = legacy_date_error(primitive, value)
+        if reason.is_empty() && error.is_empty() { continue }
+        if !reason.is_empty() && error.contains(reason) { continue }
+        let actual = if error.is_empty() { "accepted" } else { move error }
+        report.failures.push_entry(rule.clone(), "${std.json.encode(value)}: $actual")
+    }
+}
+
+test "5.5.1 p. 42 AGE_AT_EVENT labels, comparisons and descriptive ages" {
+    let report = Report {}
+    // Errata p. 42 line 18 removes the extra closing bracket. Both lists
+    // of alternatives apply, including the sign before a descriptive age.
+    check_legacy_dates(mut report, "AGE_AT_EVENT", ["4y 8m 10d", "100y", "12m", "365d", "1y 2m", "1y 2d",
+        "1m 2d", "< 4y 8m 10d", "CHILD", "INFANT", "STILLBORN", "<1y", "> 1m", "< Child", ">0D", "1Y 3M 2d"], "")
+    check_legacy_dates(mut report, "AGE_AT_EVENT", ["1w", "1", "Y", "Y1", "2m 3y", "1y 2y", "1y  1m",
+        "1y2m", "1.5y", "-1d", "infant 2m", "childhood", "<", "> ", ">>1y", "1é", "年Y"], "age")
+    finish_gedcom_report(report, "5.5.1 p. 42 age")
+}
+
+test "5.5.1 pp. 41 and 63 TIME_VALUE requires hours and minutes and allows fractional seconds" {
+    let report = Report {}
+    check_legacy_dates(mut report, "TIME_VALUE", ["00:00", "23:59", "01:02:03", "23:59:59.9",
+        "12:34:56.012345"], "")
+    check_legacy_dates(mut report, "TIME_VALUE", ["24:00", "001:00", "12", "12:6", "12:60", "12:34:60",
+        "12:34:5", "12:34.5", "12:34:56.", "12:34:56.1.2", "12:34Z", "12:34:56.7Z", "01:00-02:00"], "24-hour")
+    finish_gedcom_report(report, "5.5.1 p. 63 time")
+}
