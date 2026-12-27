@@ -111,9 +111,20 @@ priv fn check_children_551(mut report: Report, context: str, document: str, exam
             if count == "1:1" || count == "1:M" {
                 let absent = base.replace("$entry\n", "")
                 if tag == "GEDC" || (tag == "VERS" && parent == "GEDC") {
-                    let errors = violations("$absent$suffix")?
-                    compare_problem(mut report, rule, "$absent$suffix", errors.get_cloned(0), lines.len(),
-                        .MissingChild { parent: parent.clone(), tag: parent.clone(), child: tag.clone() })
+                    let text = "$absent$suffix"
+                    let errors = provide { std.sys.Random.Fixed } {
+                        try {
+                            let _ = assess_551(text, false, [])?
+                            []
+                        } catch {
+                            Violations { problems } => move problems,
+                            _ => ?
+                        }
+                    }
+                    compare_problem_kinds(mut report, rule, std.json.encode(text), errors, [
+                        .MissingChild { parent: parent.clone(), tag: parent.clone(), child: tag.clone() }
+                    ])
+                    if errors.len() == 1 { compare_rule(mut report, rule, "${lines.len()}", "${errors[0].line}") }
                 } else {
                     legacy_reject(mut report, rule, "$absent$suffix", lines.len(), "$parent requires $tag")?
                 }
