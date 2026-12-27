@@ -1,11 +1,5 @@
 namespace cognation
 
-// 5.5.1 pp. 23, 28. Each example starts its first additional record on line 10.
-priv fn legacy_document(records: str) -> str {
-    let header = "0 HEAD\n1 SOUR Test\n1 SUBM @S@\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n"
-    "${header}0 @S@ SUBM\n1 NAME Jo\n${records}0 TRLR\n"
-}
-
 priv fn legacy_accept(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {
     let errors = violations(text)?
     let actual = if errors.is_empty() { "accept" } else {
@@ -22,17 +16,6 @@ priv fn legacy_reject(mut report: Report, rule: str, text: str, line: u64, reaso
     for error in errors { actual.push("line ${error.line}: ${error.message}") }
     report.failures.push_entry(rule.clone(),
         "expected line $line, $reason, got ${std.json.encode(actual)}\n${std.json.encode(text)}")
-}
-
-priv fn unicode_551_fixture(text: str, little: bool, bom: bool) -> std.bytes.Bytes {
-    let bytes = std.bytes.Bytes.new()
-    if bom {
-        if little { bytes.push_u16_le(0xFEFF) } else { bytes.push_u16_be(0xFEFF) }
-    }
-    for word in std.utf16.utf8_to_utf16(text) {
-        if little { bytes.push_u16_le(word) } else { bytes.push_u16_be(word) }
-    }
-    move bytes
 }
 
 priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, valid: bool) {
