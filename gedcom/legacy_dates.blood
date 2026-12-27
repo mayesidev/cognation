@@ -1,0 +1,23 @@
+namespace cognation
+
+// 5.5.1 pp. 21, 41. Controlled values are case-insensitive. The Size
+// annotations describe fixed-field storage, not the grammar of a value.
+priv fn legacy_date_error(primitive: str, value: str) -> str {
+    if primitive == "TIME_VALUE" {
+        if !value.ends_with("Z") && valid_time(value) { return "" }
+        return "expected a 24-hour time hh:mm with optional seconds and decimal fraction, as in 23:59:59.5"
+    }
+    if primitive == "AGE_AT_EVENT" { return legacy_age_error(std.text.ascii_lower_str(value)) }
+    "unrecognized date primitive"
+}
+
+priv fn legacy_age_error(text: str) -> str {
+    let start: u64 = 0
+    if text.starts_with("<") || text.starts_with(">") {
+        start = if text.len() > 1 && text.byte(1) == ' ' { 2 } else { 1 }
+    }
+    let age = text[start..text.len()].clone()
+    if contains_token("child infant stillborn", age) { return "" }
+    if !age.is_empty() && std.text.is_ascii_digit(age.byte(0)) && !age.contains("w") && valid_age(age) { return "" }
+    "expected CHILD, INFANT, STILLBORN or an age in years, months and days in order, as in 4y 8m 10d"
+}
