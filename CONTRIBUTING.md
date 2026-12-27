@@ -13,6 +13,10 @@ Use Blood’s built-in guides for the version you have installed.
 Group code by responsibility. Keep tests in separate files beside the
 code they exercise.
 
+Keep version-specific rules, tests and fixtures in the [GEDCOM 5.5.1](gedcom/v5.5.1/)
+or [GEDCOM 7](gedcom/v7/) directory. Put code shared by both versions
+directly in [gedcom/](gedcom/).
+
 Keep test helpers with the component they depend on. Share them only
 when they work independently of that component. Production builds should
 succeed without any test code.
@@ -48,7 +52,7 @@ through the entry point responsible for enforcing it. A helper can
 apply a rule correctly even when the validator never calls it.
 
 For GEDCOM 7, use the [published specification](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
-and the [reviewed release](gedcom/release.blood). For GEDCOM 5.5.1, use
+and the [reviewed release](gedcom/v7/release.blood). For GEDCOM 5.5.1, use
 the [standard with inline errata](https://gedcom.io/specifications/ged551-with-inline-errata.html).
 Cite the section, printed page or grammar rule in the test name, a
 comment or the failure report so another contributor can verify the

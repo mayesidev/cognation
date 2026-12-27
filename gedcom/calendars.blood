@@ -1,9 +1,5 @@
 namespace cognation
 
-priv fn standard_calendar(tag: str) -> bool {
-    contains_token("GREGORIAN JULIAN HEBREW FRENCH_R", tag)
-}
-
 priv fn month_number(calendar: str, tag: str) -> u64 {
     let months = match calendar {
         "GREGORIAN" | "JULIAN" => "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC",

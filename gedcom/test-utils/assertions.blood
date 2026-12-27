@@ -1,53 +1,5 @@
 namespace cognation
 
-priv fn actual_payload_declaration(kind: str) -> str {
-    let name = payload_type(kind)
-    match name {
-        "None" => "",
-        "Text" => "http://www.w3.org/2001/XMLSchema#string",
-        "Y" => "Y|<NULL>",
-        "Language" | "nonNegativeInteger" | "anyURI" => "http://www.w3.org/2001/XMLSchema#$name",
-        "MediaType" => "http://www.w3.org/ns/dcat#mediaType",
-        _ if name.starts_with("@") => "@<record-${name[1..name.len()]}>@",
-        _ => "type-$name"
-    }
-}
-
-@derive(Copy)
-priv enum Scope { Document, Records }
-
-priv fn outcome(scope: Scope, text: str) -> Option<Problem> fails { std.sys.IoError } {
-    provide { NoImages } { image_outcome(scope, text)? }
-}
-
-priv fn image_outcome(scope: Scope, text: str) -> Option<Problem> needs { Images } fails { std.sys.IoError } {
-    provide { std.sys.Random.Fixed } {
-        try {
-            match scope {
-                .Document => { let _ = validate(text)? },
-                .Records => { let _ = check_records(parse(text), false, .None)? }
-            }
-        } catch {
-            Violations { problems } => return .Some(problems[0].clone()),
-            _ => ?
-        }
-    }
-    .None
-}
-
-priv fn expect_valid_records(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {
-    let actual = match outcome(.Records, text)? {
-        .None => "accept",
-        .Some(error) => "line ${error.line}: ${error.message}\n${std.json.encode(text)}"
-    }
-    compare_rule(mut report, rule, "accept", actual)
-}
-
-priv fn expect_record_error(mut report: Report, rule: str, text: str, line: u64, expected: ProblemKind)
-    fails { std.sys.IoError } {
-    compare_problem(mut report, rule, text, outcome(.Records, text)?, line, expected)
-}
-
 priv fn compare_problem_kinds(mut report: Report, rule: str, label: str, errors: Vec<Problem>, expected: Vec<ProblemKind>) {
     let kinds: Vec<ProblemKind> = []
     for error in errors { kinds.push(error.kind.clone()) }
@@ -69,11 +21,6 @@ priv fn compare_problem(mut report: Report, rule: str, text: str, result: Option
         .Some(error) => "line ${error.line}: ${error.message}\n${std.json.encode(text)}"
     }
     compare_rule(mut report, rule, want, actual)
-}
-
-priv fn expect_syntax_error(mut report: Report, rule: str, input: str, line: u64, expected: ProblemKind) {
-    let result = parse(input)
-    compare_problem(mut report, rule, input, result.problems.get_cloned(0), line, expected)
 }
 
 priv fn finish_gedcom_report(report: Report, section: str) needs { std.r#test.Asserts } {

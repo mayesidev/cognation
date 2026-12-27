@@ -1,0 +1,36 @@
+namespace cognation
+
+priv fn parse_level(prefix: str, line: u64) -> u64 fails { Problem } {
+    if !digits(prefix) || (prefix.len() > 1 && prefix.starts_with("0")) {
+        fail problem(line, .InvalidLevel)
+    }
+    std.num.parse_u64(prefix) catch {
+        std.Malformed { .. } | std.Overflow { .. } => fail problem(line, .LevelOverflow)
+    }
+}
+
+priv fn level_start(s: str) -> u64 {
+    std.text.find_byte_from(s, 0) { b => b != ' ' && b != '\t' } ?? s.len()
+}
+
+priv fn level_delimiter(s: str, start: u64) -> u64 {
+    std.text.find_byte_from(s, start) { b => b == ' ' || b == '\t' } ?? s.len()
+}
+
+priv fn recovery_level(mut parsed: Parsed, raw: str, resume: Option<u64>) -> u64 {
+    let start = level_start(raw)
+    let end = level_delimiter(raw, start)
+    let level = std.num.parse_u64(raw[start..end]) ?? 0
+    // Descendants of a discarded node have no parent in the retained tree.
+    if resume is .Some(boundary) && level >= boundary { return boundary }
+    if level == 0 { parsed.lost_record = true }
+    let i = parsed.nodes.len()
+    while i > 0 && level > 0 {
+        i -= 1
+        if parsed.nodes[i].level < level {
+            parsed.nodes[i].incomplete = true
+            break
+        }
+    }
+    level
+}

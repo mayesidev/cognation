@@ -1,0 +1,17 @@
+namespace cognation
+
+priv fn valid_tag(tag: str) -> bool {
+    tag_chars(tag) && tag != "_" && tag.byte(0) >= 'A'
+}
+
+priv fn is_extension(s: str) -> bool {
+    s.starts_with("_") && s.len() > 1 && tag_chars(s)
+}
+
+priv fn valid_reference(s: str) -> bool {
+    s.len() >= 3 && s.starts_with("@") && s.ends_with("@") && tag_chars(s[1..s.len() - 1])
+}
+
+priv fn banned_character(c: u32) -> bool {
+    (c < 32 && c != 9 && c != 10 && c != 13) || (c >= 127 && c <= 159) || c == 65534 || c == 65535
+}
