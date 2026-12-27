@@ -57,10 +57,11 @@ priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, vali
     }
 }
 
-priv fn observed_notices_551(mut report: Report, rule: str, text: str) -> Vec<Notice> fails { std.sys.IoError } {
+priv fn observed_notices_551(mut report: Report, rule: str, text: str, details: bool) -> Vec<Notice>
+    fails { std.sys.IoError } {
     provide { std.sys.Random.Fixed, NoImages } {
         try {
-            let assessment = inspect(text)?
+            let assessment = if details { inspect(text)? } else { validate(text)? }
             move assessment.notices
         } catch {
             Violations { problems } => {
@@ -69,7 +70,7 @@ priv fn observed_notices_551(mut report: Report, rule: str, text: str) -> Vec<No
                     compare_rule(mut report, rule, "valid", "line ${errors[0].line}: ${errors[0].message}")
                     return []
                 }
-                let (isolated, _) = check_transmission_551(text, true, [])?
+                let (isolated, _) = check_transmission_551(text, details, [])?
                 move isolated
             },
             _ => ?
@@ -79,7 +80,7 @@ priv fn observed_notices_551(mut report: Report, rule: str, text: str) -> Vec<No
 
 priv fn check_notice_551(mut report: Report, rule: str, text: str, kind: NoticeKind, unverified: bool,
     lines: Vec<u64>) fails { std.sys.IoError } {
-    let notices = observed_notices_551(mut report, rule, text)?
+    let notices = observed_notices_551(mut report, rule, text, true)?
     let actual: Vec<u64> = []
     for item in notices {
         if item.kind != kind { continue }

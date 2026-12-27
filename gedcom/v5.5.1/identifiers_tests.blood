@@ -10,13 +10,15 @@ test "5.5.1 pp. 16–17 each cross-reference identifier is unique within the tra
 
 test "5.5.1 pp. 16 and 25 pointers must resolve in either record order" {
     let report = Report {}
-    let family = "0 @F@ FAM\n1 NCHI 1\n"
-    for tag in ["FAMS", "_REF"] {
-        let person = "0 @I@ INDI\n1 $tag @F@\n"
-        for records in ["$person$family", "$family$person"] {
-            legacy_accept(mut report, tag, legacy_document(records))?
+    for id in ["@F@", "@VOID@"] {
+        let family = "0 $id FAM\n1 NCHI 1\n"
+        for tag in ["FAMS", "_REF"] {
+            let person = "0 @I@ INDI\n1 $tag $id\n"
+            for records in ["$person$family", "$family$person"] {
+                legacy_accept(mut report, "$tag $id", legacy_document(records))?
+            }
+            legacy_reject(mut report, "$tag $id", legacy_document(person), 11, "unresolved pointer $id")?
         }
-        legacy_reject(mut report, tag, legacy_document(person), 11, "unresolved pointer @F@")?
     }
     finish_gedcom_report(report, "5.5.1 pointer")
 }
