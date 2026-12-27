@@ -51,7 +51,7 @@ priv fn legacy_child_rules(context: str) -> Vec<LegacyRule> {
             branch("EVEN", .Many, "EVENT_DESCRIPTOR", "family-event")
         ],
         "record-INDI" => legacy_individual(),
-        "record-OBJE" => [branch("FILE", .OneOrMore, "MULTIMEDIA_FILE_REFERENCE", "record-file")],
+        "record-OBJE" => [branch("FILE", .OneOrMore, "MULTIMEDIA_FILE_REFERENCE", "OBJE-FILE")],
         "record-NOTE" | "continued" => [
             field("CONC", .Many, "TEXT"), field("CONT", .Many, "TEXT")
         ],
@@ -102,12 +102,12 @@ priv fn legacy_child_rules(context: str) -> Vec<LegacyRule> {
             branch("FILE", .OneOrMore, "MULTIMEDIA_FILE_REFERENCE", "inline-file"),
             field("TITL", .Optional, "DESCRIPTIVE_TITLE")
         ],
-        "record-file" => [
-            branch("FORM", .Required, "MULTIMEDIA_FORMAT", "record-format"),
+        "OBJE-FILE" => [
+            branch("FORM", .Required, "MULTIMEDIA_FORMAT", "OBJE-FILE-FORM"),
             field("TITL", .Optional, "DESCRIPTIVE_TITLE")
         ],
         "inline-file" => [branch("FORM", .Required, "MULTIMEDIA_FORMAT", "inline-format")],
-        "record-format" => [field("TYPE", .Optional, "SOURCE_MEDIA_TYPE")],
+        "OBJE-FILE-FORM" => [field("TYPE", .Optional, "SOURCE_MEDIA_TYPE")],
         "inline-format" | "CALN" => [field("MEDI", .Optional, "SOURCE_MEDIA_TYPE")],
         "name" => [
             field("TYPE", .Optional, "NAME_TYPE"),

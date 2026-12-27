@@ -215,6 +215,30 @@ test "5.5.1 pp. 36–37 individual and spouse ordinance children and status date
     finish_gedcom_report(report, "5.5.1 LDS_INDIVIDUAL_ORDINANCE and LDS_SPOUSE_SEALING")
 }
 
+test "5.5.1 pp. 26–27 and 37 distinguish linked and inline notes and multimedia" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n"
+    let media = "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n"
+    check_children_551(mut report, "OBJE.FILE", legacy_document("0 @M@ OBJE\n1 FILE a.jpg\n{children}"),
+        Examples551 { required: ["2 FORM jpg"], optional: ["2 TITL Photo"] })?
+    check_children_551(mut report, "OBJE.FILE.FORM", legacy_document("$media{children}"),
+        Examples551 { optional: ["3 TYPE photo"] })?
+    check_children_551(mut report, "linked OBJE", legacy_document("${person}1 OBJE @M@\n{children}$media"),
+        Examples551 {})?
+    let inline = "${person}1 OBJE\n"
+    check_children_551(mut report, "inline OBJE", legacy_document("$inline{children}"),
+        Examples551 { one_or_more: ["2 FILE a.jpg\n3 FORM jpg"], optional: ["2 TITL Photo"] })?
+    check_children_551(mut report, "inline OBJE.FILE", legacy_document("${inline}2 FILE a.jpg\n{children}"),
+        Examples551 { required: ["3 FORM jpg"] })?
+    check_children_551(mut report, "inline OBJE.FILE.FORM", legacy_document("${inline}2 FILE a.jpg\n3 FORM jpg\n{children}"),
+        Examples551 { optional: ["4 MEDI photo"] })?
+    check_children_551(mut report, "linked NOTE", legacy_document("${person}1 NOTE @N@\n{children}0 @N@ NOTE Text\n"),
+        Examples551 {})?
+    check_children_551(mut report, "inline NOTE", legacy_document("${person}1 NOTE Text\n{children}"),
+        Examples551 { repeatable: ["2 CONC text", "2 CONT More"] })?
+    finish_gedcom_report(report, "5.5.1 MULTIMEDIA_LINK and NOTE_STRUCTURE")
+}
+
 test "5.5.1 pp. 37–39 personal name pieces, variations and place coordinates" {
     let report = Report {}
     let name = "0 @I@ INDI\n1 NAME Jo\n"
