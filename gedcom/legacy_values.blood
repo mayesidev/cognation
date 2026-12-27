@@ -1,0 +1,81 @@
+namespace cognation
+
+// GEDCOM 5.5.1, pp. 42–62. Controlled values are case-insensitive (p. 21).
+priv fn legacy_choices(primitive: str) -> str {
+    match primitive {
+        "ADOPTED_BY_WHICH_PARENT" => "HUSB WIFE BOTH",
+        "ATTRIBUTE_TYPE" => "CAST EDUC NATI OCCU PROP RELI RESI TITL FACT",
+        "CERTAINTY_ASSESSMENT" => "0 1 2 3",
+        "CHARACTER_SET" => "ANSEL UTF-8 UNICODE ASCII",
+        "CHILD_LINKAGE_STATUS" => "CHALLENGED DISPROVEN PROVEN",
+        "EVENT_TYPE_FAMILY" => "ANUL CENS DIV DIVF ENGA MARR MARB MARC MARL MARS EVEN",
+        "EVENT_TYPE_INDIVIDUAL" =>
+            "ADOP BIRT BAPM BARM BASM BLES BURI CENS CHR CHRA CONF CREM DEAT EMIG FCOM GRAD IMMI NATU ORDN RETI PROB WILL EVEN",
+        "GEDCOM_FORM" => "LINEAGE-LINKED",
+        "LDS_BAPTISM_DATE_STATUS" | "LDS_ENDOWMENT_DATE_STATUS" =>
+            "CHILD COMPLETED EXCLUDED PRE-1970 STILLBORN SUBMITTED UNCLEARED",
+        "LDS_CHILD_SEALING_DATE_STATUS" => "BIC COMPLETED EXCLUDED DNS PRE-1970 STILLBORN SUBMITTED UNCLEARED",
+        "LDS_SPOUSE_SEALING_DATE_STATUS" => "CANCELED COMPLETED DNS EXCLUDED DNS/CAN PRE-1970 SUBMITTED UNCLEARED",
+        "MULTIMEDIA_FORMAT" => "BMP GIF JPG OLE PCX TIF WAV",
+        "ORDINANCE_PROCESS_FLAG" => "YES NO",
+        "PEDIGREE_LINKAGE_TYPE" => "ADOPTED BIRTH FOSTER SEALING",
+        "RESTRICTION_NOTICE" => "CONFIDENTIAL LOCKED PRIVACY",
+        "SEX_VALUE" => "M F U",
+        "SOURCE_MEDIA_TYPE" => "AUDIO BOOK CARD ELECTRONIC FICHE FILM MAGAZINE MANUSCRIPT MAP NEWSPAPER PHOTO TOMBSTONE VIDEO",
+        _ => ""
+    }
+}
+
+// Both Mandrin and Mandarin are listed by the p. 51 erratum.
+priv fn legacy_language(value: str) -> bool {
+    let name = std.text.ascii_upper_str(value)
+    match name {
+        "AFRIKAANS" | "ALBANIAN" | "ANGLO-SAXON" | "CATALAN" | "CATALAN_SPN" | "CZECH" | "DANISH" |
+        "DUTCH" | "ENGLISH" | "ESPERANTO" | "ESTONIAN" | "FAROESE" | "FINNISH" | "FRENCH" |
+        "GERMAN" | "HAWAIIAN" | "HUNGARIAN" | "ICELANDIC" | "INDONESIAN" | "ITALIAN" | "LATVIAN" |
+        "LITHUANIAN" | "NAVAHO" | "NORWEGIAN" | "POLISH" | "PORTUGUESE" | "ROMANIAN" | "SERBO_CROA" |
+        "SLOVAK" | "SLOVENE" | "SPANISH" | "SWEDISH" | "TURKISH" | "WENDIC" => true,
+        "AMHARIC" | "ARABIC" | "ARMENIAN" | "ASSAMESE" | "BELORUSIAN" | "BENGALI" | "BRAJ" |
+        "BULGARIAN" | "BURMESE" | "CANTONESE" | "CHURCH-SLAVIC" | "DOGRI" | "GEORGIAN" | "GREEK" |
+        "GUJARATI" | "HEBREW" | "HINDI" | "JAPANESE" | "KANNADA" | "KHMER" | "KONKANI" | "KOREAN" |
+        "LAHNDA" | "LAO" | "MACEDONIAN" | "MAITHILI" | "MALAYALAM" | "MANDRIN" | "MANDARIN" |
+        "MANIPURI" | "MARATHI" | "MEWARI" | "NEPALI" | "ORIYA" | "PAHARI" | "PALI" | "PANJABI" |
+        "PERSIAN" | "PRAKRIT" | "PUSTO" | "RAJASTHANI" | "RUSSIAN" | "SANSKRIT" | "SERB" |
+        "TAGALOG" | "TAMIL" | "TELUGU" | "THAI" | "TIBETAN" | "UKRAINIAN" | "URDU" |
+        "VIETNAMESE" | "YIDDISH" => true,
+        _ => false
+    }
+}
+
+priv fn legacy_role(value: str) -> bool {
+    if contains_token("CHIL HUSB WIFE MOTH FATH SPOU", std.text.ascii_upper_str(value)) { return true }
+    if !value.starts_with("(") || !value.ends_with(")") { return false }
+    let descriptor = value[1..value.len() - 1].clone()
+    let depth: u64 = 0
+    for c in descriptor.chars() {
+        if c == '(' { depth += 1 }
+        if c == ')' {
+            if depth == 0 { return false }
+            depth -= 1
+        }
+    }
+    depth == 0 && !descriptor.trim().is_empty()
+}
+
+priv fn legacy_value_error(primitive: str, value: str) -> str {
+    let choices = legacy_choices(primitive)
+    if !choices.is_empty() {
+        if contains_token(choices, std.text.ascii_upper_str(value)) { return "" }
+        return "expected ${choices.replace(" ", ", ")}"
+    }
+    match primitive {
+        "LANGUAGE_ID" | "LANGUAGE_OF_TEXT" | "LANGUAGE_PREFERENCE" => {
+            if !legacy_language(value) { return "expected a GEDCOM 5.5.1 language name from pages 50–51" }
+        },
+        "ROLE_IN_EVENT" => {
+            if !legacy_role(value) { return "expected CHIL, HUSB, WIFE, MOTH, FATH, SPOU or a role in parentheses" }
+        },
+        _ => ()
+    }
+    ""
+}

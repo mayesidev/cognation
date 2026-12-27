@@ -1,0 +1,99 @@
+namespace cognation
+
+priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, valid: bool) {
+    let error = legacy_value_error(primitive, value)
+    let expected = if valid { "valid" } else { "invalid" }
+    let actual = if error.is_empty() { "valid" } else if valid { error.clone() } else { "invalid" }
+    compare_rule(mut report, "$primitive `$value`", expected, actual)
+}
+
+priv fn check_legacy_choices(mut report: Report, primitive: str, choices: str) {
+    for choice in choices.split(" ") {
+        expect_legacy_value(mut report, primitive, choice, true)
+        expect_legacy_value(mut report, primitive, std.text.ascii_upper_str(choice), true)
+        expect_legacy_value(mut report, primitive, std.text.ascii_lower_str(choice), true)
+        expect_legacy_value(mut report, primitive, "${choice}X", false)
+    }
+    if choices.contains(" ") { expect_legacy_value(mut report, primitive, choices.replace(" ", ","), false) }
+    expect_legacy_value(mut report, primitive, "_OTHER", false)
+}
+
+test "GEDCOM 5.5.1 pp. 42–62 controlled choices ignore case per p. 21" {
+    let report = Report {}
+    // Extracted from each bracketed declaration in publication order, plus the p. 61 sex codes.
+    check_legacy_choices(mut report, "ADOPTED_BY_WHICH_PARENT", "HUSB WIFE BOTH")
+    check_legacy_choices(mut report, "ATTRIBUTE_TYPE", "CAST EDUC NATI OCCU PROP RELI RESI TITL FACT")
+    check_legacy_choices(mut report, "CERTAINTY_ASSESSMENT", "0 1 2 3")
+    check_legacy_choices(mut report, "CHARACTER_SET", "ANSEL UTF-8 UNICODE ASCII")
+    check_legacy_choices(mut report, "CHILD_LINKAGE_STATUS", "challenged disproven proven")
+    check_legacy_choices(mut report, "EVENT_TYPE_FAMILY", "ANUL CENS DIV DIVF ENGA MARR MARB MARC MARL MARS EVEN")
+    check_legacy_choices(mut report, "EVENT_TYPE_INDIVIDUAL",
+        "ADOP BIRT BAPM BARM BASM BLES BURI CENS CHR CHRA CONF CREM DEAT EMIG FCOM GRAD IMMI NATU ORDN RETI PROB WILL EVEN")
+    check_legacy_choices(mut report, "GEDCOM_FORM", "LINEAGE-LINKED")
+    // The p. 51 erratum inserts Mandarin before Manipuri.
+    for language in ["LANGUAGE_ID", "LANGUAGE_OF_TEXT", "LANGUAGE_PREFERENCE"] {
+        check_legacy_choices(mut report, language,
+            "Afrikaans Albanian Anglo-Saxon Catalan Catalan_Spn Czech Danish Dutch English Esperanto")
+        check_legacy_choices(mut report, language,
+            "Estonian Faroese Finnish French German Hawaiian Hungarian Icelandic Indonesian Italian")
+        check_legacy_choices(mut report, language,
+            "Latvian Lithuanian Navaho Norwegian Polish Portuguese Romanian Serbo_Croa Slovak Slovene")
+        check_legacy_choices(mut report, language,
+            "Spanish Swedish Turkish Wendic Amharic Arabic Armenian Assamese Belorusian Bengali Braj")
+        check_legacy_choices(mut report, language,
+            "Bulgarian Burmese Cantonese Church-Slavic Dogri Georgian Greek Gujarati Hebrew Hindi")
+        check_legacy_choices(mut report, language,
+            "Japanese Kannada Khmer Konkani Korean Lahnda Lao Macedonian Maithili Malayalam Mandrin")
+        check_legacy_choices(mut report, language,
+            "Mandarin Manipuri Marathi Mewari Nepali Oriya Pahari Pali Panjabi Persian Prakrit Pusto")
+        check_legacy_choices(mut report, language,
+            "Rajasthani Russian Sanskrit Serb Tagalog Tamil Telugu Thai Tibetan Ukrainian Urdu")
+        check_legacy_choices(mut report, language,
+            "Vietnamese Yiddish")
+        expect_legacy_value(mut report, language, "en-US", false)
+    }
+    check_legacy_choices(mut report, "LDS_BAPTISM_DATE_STATUS",
+        "CHILD COMPLETED EXCLUDED PRE-1970 STILLBORN SUBMITTED UNCLEARED")
+    check_legacy_choices(mut report, "LDS_CHILD_SEALING_DATE_STATUS",
+        "BIC COMPLETED EXCLUDED DNS PRE-1970 STILLBORN SUBMITTED UNCLEARED")
+    check_legacy_choices(mut report, "LDS_ENDOWMENT_DATE_STATUS",
+        "CHILD COMPLETED EXCLUDED PRE-1970 STILLBORN SUBMITTED UNCLEARED")
+    check_legacy_choices(mut report, "LDS_SPOUSE_SEALING_DATE_STATUS",
+        "CANCELED COMPLETED DNS EXCLUDED DNS/CAN PRE-1970 SUBMITTED UNCLEARED")
+    check_legacy_choices(mut report, "MULTIMEDIA_FORMAT", "bmp gif jpg ole pcx tif wav")
+    check_legacy_choices(mut report, "ORDINANCE_PROCESS_FLAG", "yes no")
+    check_legacy_choices(mut report, "PEDIGREE_LINKAGE_TYPE", "adopted birth foster sealing")
+    check_legacy_choices(mut report, "RESTRICTION_NOTICE", "confidential locked privacy")
+    check_legacy_choices(mut report, "ROLE_IN_EVENT", "CHIL HUSB WIFE MOTH FATH SPOU")
+    check_legacy_choices(mut report, "SEX_VALUE", "M F U")
+    check_legacy_choices(mut report, "SOURCE_MEDIA_TYPE",
+        "audio book card electronic fiche film magazine manuscript map newspaper photo tombstone video")
+    expect_legacy_value(mut report, "CHARACTER_SET", "IBMPC", false)
+    expect_legacy_value(mut report, "CERTAINTY_ASSESSMENT", "4", false)
+    expect_legacy_value(mut report, "SEX_VALUE", "X", false)
+    expect_legacy_value(mut report, "MULTIMEDIA_FORMAT", "jpeg", false)
+    expect_legacy_value(mut report, "SOURCE_MEDIA_TYPE", "jpg", false)
+    expect_legacy_value(mut report, "RESTRICTION_NOTICE", "locked privacy", false)
+    finish_report(report, "GEDCOM 5.5.1 controlled choices")
+}
+
+test "GEDCOM 5.5.1 pp. 51–52 ordinance statuses are specific to each ordinance" {
+    let report = Report {}
+    expect_legacy_value(mut report, "LDS_BAPTISM_DATE_STATUS", "BIC", false)
+    expect_legacy_value(mut report, "LDS_CHILD_SEALING_DATE_STATUS", "CHILD", false)
+    // The p. 52 erratum removes the stray INFANT definition.
+    expect_legacy_value(mut report, "LDS_ENDOWMENT_DATE_STATUS", "INFANT", false)
+    expect_legacy_value(mut report, "LDS_SPOUSE_SEALING_DATE_STATUS", "STILLBORN", false)
+    finish_report(report, "GEDCOM 5.5.1 LDS ordinance statuses")
+}
+
+test "GEDCOM 5.5.1 p. 61 custom roles require a descriptor inside matching parentheses" {
+    let report = Report {}
+    for value in ["(witness)", "(marriage witness)", "(witness (civil))"] {
+        expect_legacy_value(mut report, "ROLE_IN_EVENT", value, true)
+    }
+    for value in ["witness", "()", "( )", "(witness", "witness)", "(witness))", "(witness)(civil)"] {
+        expect_legacy_value(mut report, "ROLE_IN_EVENT", value, false)
+    }
+    finish_report(report, "GEDCOM 5.5.1 custom roles")
+}
