@@ -31,3 +31,94 @@ test "5.5.1 pp. 41 and 63 TIME_VALUE requires hours and minutes and allows fract
         "12:34:5", "12:34.5", "12:34:56.", "12:34:56.1.2", "12:34Z", "12:34:56.7Z", "01:00-02:00"], "24-hour")
     finish_gedcom_report(report, "5.5.1 p. 63 time")
 }
+
+test "5.5.1 pp. 44, 45, 59 and 63 DATE_EXACT is an unqualified day month and Gregorian year" {
+    let report = Report {}
+    for primitive in ["CHANGE_DATE", "PUBLICATION_DATE", "TRANSMISSION_DATE"] {
+        check_legacy_dates(mut report, primitive, ["2 OCT 1837", "02 Oct 1837", "15 APR 1699/00"], "")
+        check_legacy_dates(mut report, primitive, ["1837", "OCT 1837", "ABT 2 OCT 1837", "@#DGREGORIAN@ 2 OCT 1837",
+            "2 OCT 1837 B.C.", "(2 OCT 1837)"], "exact Gregorian")
+        check_legacy_dates(mut report, primitive, ["29 FEB 1900"], "day")
+        check_legacy_dates(mut report, primitive, ["1 NSN 5784"], "month")
+    }
+    finish_gedcom_report(report, "5.5.1 DATE_EXACT")
+}
+
+test "5.5.1 pp. 45–48 DATE_VALUE includes periods, ranges, approximations and interpreted phrases" {
+    let report = Report {}
+    for primitive in ["DATE_VALUE", "ENTRY_RECORDING_DATE", "DATE_LDS_ORD"] {
+        check_legacy_dates(mut report, primitive, ["1852", "JAN 1852", "02 OCT 1822", "ABT 12 MAY 1890",
+            "cal 1890", "Est Apr 1890", "BEF 1828", "AFT 1828", "BET 1 JAN 1852 AND 31 DEC 1852",
+            "FROM 1904", "TO 1915", "from 1900 to 1905", "INT 1828 (first harvest)", "(early spring)",
+            "(冬)", "(the year before the family moved to Paris)"], "")
+        check_legacy_dates(mut report, primitive, ["BET 1900", "BET 1900 TO 1901", "BET 1900 AND 1901 AND 1902"], "AND")
+        check_legacy_dates(mut report, primitive, ["INT 1900", "INT 1900 (spring", "INT 1900 ()", "()", "(winter"], "phrase")
+        check_legacy_dates(mut report, primitive, ["INT (winter)"], "date after INT")
+        check_legacy_dates(mut report, primitive, ["2 OCT", "1900-05-12", "spring", "BEF ", "ABT (spring)",
+            "BET 1852 AND ", "INT MAY (spring)"], "year")
+        check_legacy_dates(mut report, primitive, ["ABT BEF 1828", "BET 1900 AND EST 1902"], "month")
+    }
+    finish_gedcom_report(report, "5.5.1 DATE_VALUE")
+}
+
+test "5.5.1 p. 46 DATE_PERIOD accepts only FROM and TO" {
+    let report = Report {}
+    // Errata p. 46 line 30 spells TO in uppercase. p. 21 still permits other cases.
+    check_legacy_dates(mut report, "DATE_PERIOD", ["FROM 1904", "TO 1915", "FROM 1904 TO 1915",
+        "FROM Jan 1820 to DEC 1825", "FROM @#DJULIAN@ 29 FEB 1900 TO MAR 1900"], "")
+    check_legacy_dates(mut report, "DATE_PERIOD", ["1904", "BET 1904 AND 1915", "BEF 1904", "ABT 1904",
+        "(spring)", "FROM 1904 TO 1915 TO 1920"], "FROM")
+    check_legacy_dates(mut report, "DATE_PERIOD", ["TO ", "FROM ", "FROM 1904 TO "], "year")
+    check_legacy_dates(mut report, "DATE_PERIOD", ["FROM @#DJULIAN@ 1900 TO 29 FEB 1900"], "day")
+    finish_gedcom_report(report, "5.5.1 DATE_PERIOD")
+}
+
+test "5.5.1 pp. 45–46 calendar escapes select one date and LDS ordinances require Gregorian dates" {
+    let report = Report {}
+    // Chapter 1, escape. The following space is recommended for writers.
+    check_legacy_dates(mut report, "DATE_VALUE", ["@#DJULIAN@29 FEB 1900", "@#djulian@ 29 FEB 1900",
+        "BET @#DJULIAN@ 1900 AND @#DHEBREW@ 5784", "ABT @#DFRENCH R@ 3", "@#DROMAN@ IV", "@#DUNKNOWN@ 1900"], "")
+    check_legacy_dates(mut report, "DATE_VALUE", ["@#DMAYAN@ 1900", "@#DFRENCH_R@ 3", "@#DJULIAN 1900"], "escape")
+    check_legacy_dates(mut report, "DATE_VALUE", ["@#DROMAN@", "@#DUNKNOWN@ BET 1900", "@#DROMAN@ 1 AND 2"], "calendar date")
+    check_legacy_dates(mut report, "DATE_LDS_ORD", ["@#DGREGORIAN@ 1900", "ABT @#DGREGORIAN@ 1 JAN 1900"], "")
+    check_legacy_dates(mut report, "DATE_LDS_ORD", ["@#DJULIAN@ 1900", "ABT @#DHEBREW@ 5784",
+        "INT @#DROMAN@ IV (spring)", "FROM 1900 TO @#DUNKNOWN@ 1901", "BET @#DFRENCH R@ 3 AND 1900"], "Gregorian")
+    finish_gedcom_report(report, "5.5.1 calendar escapes")
+}
+
+test "5.5.1 pp. 45–46 and 65 year forms and Gregorian double years" {
+    let report = Report {}
+    check_legacy_dates(mut report, "DATE_VALUE", ["44B.C.", "44 B.C.", "@#DJULIAN@ 44 B.C.", "@#DHEBREW@ 3B.C.",
+        "@#DFRENCH R@ 3B.C.", "15 APR 1699/00", "1698/99", "29 FEB 1695/96", "1 JAN 18446744073709551616"], "")
+    check_legacy_dates(mut report, "DATE_VALUE", ["44 BCE", "0", "MAY -12", "JAN １２３４"], "year")
+    check_legacy_dates(mut report, "DATE_VALUE", [" 1822", "1822 ", "1  JAN 1900", "@#DJULIAN@  1900"], "spaces")
+    check_legacy_dates(mut report, "DATE_VALUE", ["15 MAR 44 B.C.", "MAR 44B.C."], "B.C.")
+    check_legacy_dates(mut report, "DATE_VALUE", ["1699/0", "1699/000", "1699/AB", "1699/00/01",
+        "@#DJULIAN@ 1699/00", "@#DHEBREW@ 1699/00", "@#DFRENCH R@ 3/04"], "slash")
+    check_legacy_dates(mut report, "DATE_VALUE", ["1752/53", "1699/01"], "double year")
+    finish_gedcom_report(report, "5.5.1 year")
+}
+
+test "5.5.1 pp. 48 and 52–53 calendar month lists and valid days" {
+    let report = Report {}
+    for prefix in ["", "@#DGREGORIAN@ ", "@#DJULIAN@ "] {
+        for month in "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(" ") {
+            check_legacy_dates(mut report, "DATE_VALUE", ["${prefix}1 $month 1900"], "")
+        }
+        check_legacy_dates(mut report, "DATE_VALUE", ["${prefix}30 FEB 1900", "${prefix}31 APR 1900"], "day")
+    }
+    for month in "TSH CSH KSL TVT SHV ADR ADS NSN IYR SVN TMZ AAV ELL".split(" ") {
+        check_legacy_dates(mut report, "DATE_VALUE", ["@#DHEBREW@ 1 $month 5784"], "")
+    }
+    for month in "VEND BRUM FRIM NIVO PLUV VENT GERM FLOR PRAI MESS THER FRUC COMP".split(" ") {
+        check_legacy_dates(mut report, "DATE_VALUE", ["@#DFRENCH R@ 1 $month 3"], "")
+    }
+    check_legacy_dates(mut report, "DATE_VALUE", ["29 FEB 2000", "@#DJULIAN@ 29 FEB 1900",
+        "@#DHEBREW@ 29 ADS 5784", "@#DFRENCH R@ 6 COMP 3"], "")
+    check_legacy_dates(mut report, "DATE_VALUE", ["0 JAN 1900", "001 JAN 1900", "29 FEB 1900", "29 FEB 1698/99",
+        "@#DHEBREW@ 30 ADS 5784", "@#DFRENCH R@ 6 COMP 4", "@#DFRENCH R@ 31 VEND 3"], "day")
+    check_legacy_dates(mut report, "DATE_VALUE", ["@#DHEBREW@ ADS 5783"], "leap year")
+    check_legacy_dates(mut report, "DATE_VALUE", ["ADS 5784", "@#DHEBREW@ JAN 5784", "@#DFRENCH R@ MAY 3",
+        "@#DJULIAN@ VEND 1900"], "month")
+    finish_gedcom_report(report, "5.5.1 month and day")
+}
