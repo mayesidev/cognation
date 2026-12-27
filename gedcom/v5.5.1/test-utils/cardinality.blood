@@ -53,6 +53,26 @@ priv fn check_placements_551(mut report: Report, context: str, parent: str, leve
     }
 }
 
+priv fn terminal_field_551(context: str, parent: str, tag: str) -> bool {
+    match tag {
+        "ADDR" | "ASSO" | "AUTH" | "CHAN" | "CHAR" | "CORP" | "DATA" | "FAMC" | "FAMS" | "FONE" |
+        "GEDC" | "MAP" | "NOTE" | "OBJE" | "PUBL" | "REFN" | "REPO" | "ROMN" | "SOUR" | "TEXT" |
+        "EVEN" | "CALN" => false,
+        "DATE" => parent != "HEAD" && parent != "CHAN",
+        "COPR" | "FILE" => parent == "HEAD",
+        "NAME" => parent != "INDI",
+        "PLAC" => context == "SOUR.DATA.EVEN" || parent == "BAPL" || parent == "CONL" || parent == "SLGC" ||
+            parent == "SLGS" || parent == "ENDL",
+        "HUSB" | "WIFE" => parent == "FAM",
+        "FORM" => parent != "FILE",
+        "STAT" => parent == "FAMC",
+        "TITL" => parent == "FILE" || parent == "OBJE",
+        "RELI" | "NCHI" => parent != "INDI",
+        "ADOP" => parent == "FAMC",
+        _ => true
+    }
+}
+
 priv fn check_children_551(mut report: Report, context: str, document: str, examples: Examples551)
     needs { std.r#test.Asserts } fails { std.sys.IoError } {
     let parts = document.split("{children}")
@@ -95,6 +115,10 @@ priv fn check_children_551(mut report: Report, context: str, document: str, exam
                 if count == "0:3" && tag != "CONT" && tag != "LANG" { prefix.push("$level ADDR Street\n") }
                 prefix.push("$entry\n")
                 legacy_accept(mut report, rule, "$prefix$suffix")?
+            }
+            if !entry.contains("\n") && terminal_field_551(context, parent, tag) {
+                let leaf = if count == "1:1" { "${base.replace("$entry\n", "")}$entry\n" } else { prefix.clone() }
+                check_placements_551(mut report, "$context.$tag", tag, level + 1, leaf, suffix, Set.new<str>())?
             }
             let second = if tag == "RIN" { "$level RIN second" } else { entry.clone() }
             let twice = "$prefix$second\n"
