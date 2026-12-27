@@ -64,6 +64,12 @@ expectation.
 - For rules expressed in prose, cite the relevant section. Use small
   examples that differ only in the condition under test.
 
+For GEDCOM 5.5.1, take the occurrence limits in the
+[structure examples](gedcom/v5.5.1/schema_tests.blood) from chapter 2.
+Use Appendix A with the errata to check which tags are forbidden in
+each context. Test [field values](gedcom/v5.5.1/test-utils/fixtures.blood)
+in complete documents so a missing check is visible.
+
 For example, if a declaration requires one or more child structures,
 an otherwise valid record must fail with none and pass with one or two.
 The expected results stay the same even if Cognation mistakenly treats
