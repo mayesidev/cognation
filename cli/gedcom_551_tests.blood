@@ -59,3 +59,23 @@ test "GEDCOM 5.5.1 encoding errors point to their physical lines and preserve fo
         assert diagnostics.contains("tree.ged:12:") && diagnostics.contains("SEX_VALUE")
     }
 }
+
+test "validate --details distinguishes GEDCOM 5.5.1 registration and storage guidance on pp. 41–44" {
+    let report = Report {}
+    for details in [false, true] {
+        provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+            std.sys.write_text("tree.ged", legacy_document("0 @I@ INDI\n1 NCHI 1234\n"))?
+            let args: Vec<str> = if details { ["validate", "--details", "tree.ged"] } else { ["validate", "tree.ged"] }
+            let status = run(args)?
+            let rule = "details=$details"
+            compare_rule(mut report, rule, "0", "$status")
+            compare_rule(mut report, rule, "tree.ged: GEDCOM 5.5.1 structural checks passed\n",
+                std.sys.Stdio.Capture.stdout_text()?)
+            let registration = "tree.ged:2: unverified: cannot verify APPROVED_SYSTEM_ID against the external registry\n"
+            let size = "tree.ged:11: warning: NCHI recommended field size is 1 to 3 characters, actual length is 4\n"
+            let expected = if details { "$registration$size" } else { "" }
+            compare_rule(mut report, rule, expected, std.sys.Stdio.Capture.stderr_text()?)
+        }
+    }
+    finish_report(report, "GEDCOM 5.5.1 optional details")
+}
