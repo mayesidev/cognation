@@ -15,7 +15,6 @@ priv fn check_legacy_value(node: Structure, rule: LegacyRule, records: Records, 
         return
     }
     if primitive.starts_with("@") {
-        // A repository may be described in a note instead of by pointer (p. 40).
         if rule.context != "repository" || !node.value.is_empty() {
             problems.push(problem(node.line, .RequiredPointer {
                 tag: node.tag.clone(), expected: primitive[1..primitive.len()].clone()

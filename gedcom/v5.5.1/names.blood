@@ -1,7 +1,5 @@
 namespace cognation
 
-// A grapheme keeps a letter and its diacritics together. The examples on
-// pp. 54–55 include ellipses, and p. 72 permits a quoted nickname.
 priv fn legacy_name_text(value: str) -> bool {
     let quoted = false
     let i: u64 = 0
