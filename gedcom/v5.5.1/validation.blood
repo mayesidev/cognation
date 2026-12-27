@@ -2,6 +2,13 @@ namespace cognation
 
 priv fn assess_551(text: str, details: bool, move encoding: Vec<Problem>) -> Assessment
     needs { std.sys.Random } fails { Violations, std.sys.IoError } {
+    let (notices, problems) = check_transmission_551(text, details, move encoding)?
+    if !problems.is_empty() { fail violations_in_order(move problems) }
+    Assessment { version: "5.5.1", notices: move notices }
+}
+
+priv fn check_transmission_551(text: str, details: bool, move encoding: Vec<Problem>) -> (Vec<Notice>, Vec<Problem>)
+    needs { std.sys.Random } fails { std.sys.IoError } {
     let parsed = parse_551(text)
     let problems = move parsed.problems
     for error in encoding { problems.push(error.clone()) }
@@ -14,9 +21,8 @@ priv fn assess_551(text: str, details: bool, move encoding: Vec<Problem>) -> Ass
     check_reciprocal_family_links(nodes, structures, records, mut problems)
     check_legacy_identifiers(nodes, structures, mut problems)?
     check_ancestral_file_address(nodes, structures, mut problems)
-    if !problems.is_empty() { fail violations_in_order(move problems) }
     notices.sort_by_key() { entry => entry.line }
-    Assessment { version: "5.5.1", notices: move notices }
+    (move notices, move problems)
 }
 
 priv struct LegacyFrame {

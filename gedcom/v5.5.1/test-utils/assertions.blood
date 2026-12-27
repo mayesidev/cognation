@@ -57,9 +57,8 @@ priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, vali
     }
 }
 
-priv fn check_notice_551(mut report: Report, rule: str, text: str, kind: NoticeKind, unverified: bool,
-    lines: Vec<u64>) fails { std.sys.IoError } {
-    let notices = provide { std.sys.Random.Fixed, NoImages } {
+priv fn observed_notices_551(mut report: Report, rule: str, text: str) -> Vec<Notice> fails { std.sys.IoError } {
+    provide { std.sys.Random.Fixed, NoImages } {
         try {
             let assessment = inspect(text)?
             move assessment.notices
@@ -68,17 +67,19 @@ priv fn check_notice_551(mut report: Report, rule: str, text: str, kind: NoticeK
                 let errors = independent_errors_551(move problems)?
                 if !errors.is_empty() {
                     compare_rule(mut report, rule, "valid", "line ${errors[0].line}: ${errors[0].message}")
-                    return
+                    return []
                 }
-                let parsed = parse_551(text)
-                let records = index_records(parsed.nodes, parsed.lost_record, mut parsed.problems)?
-                let isolated: Vec<Notice> = []
-                let _ = legacy_structures(parsed.nodes, records, true, mut isolated, mut parsed.problems)
+                let (isolated, _) = check_transmission_551(text, true, [])?
                 move isolated
             },
             _ => ?
         }
     }
+}
+
+priv fn check_notice_551(mut report: Report, rule: str, text: str, kind: NoticeKind, unverified: bool,
+    lines: Vec<u64>) fails { std.sys.IoError } {
+    let notices = observed_notices_551(mut report, rule, text)?
     let actual: Vec<u64> = []
     for item in notices {
         if item.kind != kind { continue }
