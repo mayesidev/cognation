@@ -31,31 +31,59 @@ priv fn check_placements_551(mut report: Report, context: str, parent: str, leve
     }
     text.push(suffix)
     let errors = violations(text)?
+    let surrounding: Vec<Problem> = []
     let found = Set.new<u64>()
     for error in errors {
-        if error.line >= first && error.line - first < forbidden.len() &&
-            error.kind is .ForbiddenChild { parent: owner, child } &&
-            owner == parent && child == forbidden[error.line - first] {
-            let _ = found.insert(error.line)
-        } else if error.line < first || error.line - first >= forbidden.len() {
-            let isolated = violations("$prefix$suffix")?
-            if !isolated.is_empty() {
-                report.context_errors.push_entry(isolated[0].message.clone(), context.clone())
-                return
-            }
+        if error.line < first || error.line - first >= forbidden.len() {
+            surrounding.push(error.clone())
+            continue
+        }
+        let tag = forbidden[error.line - first]
+        if error.kind is .ForbiddenChild { parent: owner, child } && owner == parent && child == tag &&
+            found.insert(error.line) { continue }
+        compare_rule(mut report, "$context.$tag (Appendix A, p. 83)", "one placement error",
+            "unexpected error on line ${error.line}: ${error.message}")
+    }
+    if !surrounding.is_empty() {
+        let blocked = false
+        for error in surrounding {
+            if error.line == first - 1 && error.kind is .ForbiddenChild { .. } { blocked = true }
+        }
+        for error in independent_errors_551(move surrounding)? {
             compare_rule(mut report, context, "valid surrounding records", "line ${error.line}: ${error.message}")
         }
+        if blocked { return }
     }
     for i in 0..forbidden.len() {
         let rule = "$context.${forbidden[i]} (Appendix A, p. 83)"
         let _ = report.rules.insert(rule.clone())
         if found.contains(first + i) { continue }
         let single = "$prefix$level ${forbidden[i]} x\n$suffix"
-        let isolated = violations(single)?
+        let isolated = case_errors_551(single)?
         let result = if isolated.is_empty() { "accepted" } else { isolated[0].message.clone() }
         compare_rule(mut report, rule, "placement error at line ${first + i} in the group",
             "no placement error in the group, isolated result $result\n${std.json.encode(single)}")
     }
+}
+
+priv fn check_required_551(mut report: Report, rule: str, text: str, line: u64, parent: str, tag: str)
+    fails { std.sys.IoError } {
+    let problems = if tag == "GEDC" || (tag == "VERS" && parent == "GEDC") {
+        provide { std.sys.Random.Fixed } {
+            try {
+                let _ = assess_551(text, false, [])?
+                []
+            } catch {
+                Violations { problems } => move problems,
+                _ => ?
+            }
+        }
+    } else { violations(text)? }
+    let errors = independent_errors_551(move problems)?
+    compare_problem_kinds(mut report, rule, std.json.encode(text), errors, [
+        .MissingChild { parent: parent.clone(), tag: parent.clone(), child: tag.clone() }
+    ])
+    if errors.len() == 1 { compare_rule(mut report, rule, "line $line", "line ${errors[0].line}") }
 }
 
 priv fn terminal_field_551(context: str, parent: str, tag: str) -> bool {
@@ -110,24 +138,7 @@ priv fn check_children_551(mut report: Report, context: str, document: str, exam
             let valid_parent = !report.failures.contains("$context minimum")
             if count == "1:1" || count == "1:M" {
                 let absent = base.replace("$entry\n", "")
-                if tag == "GEDC" || (tag == "VERS" && parent == "GEDC") {
-                    let text = "$absent$suffix"
-                    let errors = provide { std.sys.Random.Fixed } {
-                        try {
-                            let _ = assess_551(text, false, [])?
-                            []
-                        } catch {
-                            Violations { problems } => move problems,
-                            _ => ?
-                        }
-                    }
-                    compare_problem_kinds(mut report, rule, std.json.encode(text), errors, [
-                        .MissingChild { parent: parent.clone(), tag: parent.clone(), child: tag.clone() }
-                    ])
-                    if errors.len() == 1 { compare_rule(mut report, rule, "${lines.len()}", "${errors[0].line}") }
-                } else {
-                    legacy_reject(mut report, rule, "$absent$suffix", lines.len(), "$parent requires $tag")?
-                }
+                check_required_551(mut report, rule, "$absent$suffix", lines.len(), parent, tag)?
             } else {
                 if count == "0:3" && tag != "CONT" && tag != "LANG" { prefix.push("$level ADDR Street\n") }
                 prefix.push("$entry\n")

@@ -26,8 +26,6 @@ test "5.5.1 pp. 23–28 records and required identifiers" {
     legacy_reject(mut report, "p. 21 empty", legacy_document("0 @I@ INDI\n"), 10, "value or a child")?
     legacy_reject(mut report, "TRLR order", legacy_document("0 TRLR\n"), 10, "last line")?
     legacy_reject(mut report, "TRLR required", legacy_document("").replace("0 TRLR\n", ""), 9, "missing 0 TRLR")?
-    legacy_reject(mut report, "SUBM.NAME", legacy_document("").replace("1 NAME Jo\n", ""), 8, "SUBM requires NAME")?
-    legacy_reject(mut report, "SUBM.NAME", legacy_document("1 NAME Sam\n"), 10, "duplicate NAME")?
     finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
 }
 

@@ -23,7 +23,7 @@ test "5.5.1 pp. 12–14 non_at may follow an escape directly and @@ is literal t
 priv fn check_551_line(mut report: Report, rule: str, raw: str, expected: Vec<ProblemKind>)
     fails { std.sys.IoError } {
     let text = legacy_document("$raw\n")
-    let errors = violations(text)?
+    let errors = case_errors_551(text)?
     compare_problem_kinds(mut report, rule, std.json.encode(text), errors, expected)
     if errors.len() == 1 && expected.len() == 1 {
         compare_rule(mut report, rule, "line ${9 + raw.lines().len()}", "line ${errors[0].line}")

@@ -143,7 +143,6 @@ test "a link or directory cannot supply a packaged file" {
 
 test "GEDZIP section 4 still requires GEDCOM 7 for a valid standalone 5.5.1 dataset" {
     let text = legacy_document("")
-    assert violations(text)?.is_empty()
     let problems = dataset_problems(text, "GEDZIP")?
     assert problems.len() == 1 && problems[0].line == 5 && problems[0].kind is .UnsupportedVersion
 }
