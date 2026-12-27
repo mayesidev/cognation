@@ -6,6 +6,7 @@ pub struct Structure {
     xref: str,
     tag: str,
     value: str,
+    continuation_lines: Vec<u64> = [],
     // Decoded text and a pointer can have identical values after @@ unescaping.
     pointer: bool,
     incomplete: bool = false,
@@ -41,14 +42,27 @@ priv fn decode_value(s: str, tag_end: u64, tag: str, line: u64) -> (str, bool) f
     (s[start..s.len()].clone(), true)
 }
 
+priv fn level_start(s: str) -> u64 {
+    std.text.find_byte_from(s, 0) { b => b != ' ' && b != '\t' } ?? s.len()
+}
+
+priv fn level_delimiter(s: str, start: u64) -> u64 {
+    std.text.find_byte_from(s, start) { b => b == ' ' || b == '\t' } ?? s.len()
+}
+
 priv fn parse_line(s: str, line: u64) -> Structure fails { Problem } {
     for c in s.chars() {
         if banned_character(c) {
             fail problem(line, .ForbiddenCharacter)
         }
     }
-    let level_end = s.find(" ") ?? s.len()
+    let level_end = level_delimiter(s, 0)
+    if level_end == 0 {
+        if level_start(s) == s.len() { fail problem(line, .BlankLine) }
+        fail problem(line, .IndentedLine)
+    }
     let level = parse_level(s[0..level_end], line)?
+    if level_end < s.len() && s.byte(level_end) == '\t' { fail problem(line, .TabAfterLevel) }
     let start = level_end + 1
     let xref = parse_identifier(s, mut start, level, line)?
     if start >= s.len() { fail problem(line, .MissingTag) }
@@ -74,6 +88,8 @@ priv fn append_structure(mut nodes: Vec<Structure>, move node: Structure) fails 
     if count == 0 || node.level != nodes[count - 1].level + 1 || node.pointer || nodes[count - 1].pointer {
         fail problem(node.line, .InvalidContinuation)
     }
+    // Recovery can skip physical lines between a value and its continuations.
+    nodes[count - 1].continuation_lines.push(node.line)
     nodes[count - 1].value.push("\n")
     nodes[count - 1].value.push(node.value)
 }
@@ -84,9 +100,12 @@ pub struct Parsed {
     lost_record: bool = false,
 }
 
-priv fn recovery_level(mut parsed: Parsed, raw: str) -> u64 {
-    let end = raw.find(" ") ?? raw.len()
-    let level = std.num.parse_u64(raw[0..end]) ?? 0
+priv fn recovery_level(mut parsed: Parsed, raw: str, resume: Option<u64>) -> u64 {
+    let start = level_start(raw)
+    let end = level_delimiter(raw, start)
+    let level = std.num.parse_u64(raw[start..end]) ?? 0
+    // Descendants of a discarded node have no parent in the retained tree.
+    if resume is .Some(boundary) && level >= boundary { return boundary }
     if level == 0 { parsed.lost_record = true }
     let i = parsed.nodes.len()
     while i > 0 && level > 0 {
@@ -120,8 +139,9 @@ pub fn parse(text: str) -> Parsed {
         }
         if result is .Err(error) {
             parsed.problems.push(error.clone())
-            let level = recovery_level(mut parsed, raw)
-            resume = .Some(std.num.min(resume ?? level, level))
+            if !(error.kind is .BlankLine) {
+                resume = .Some(recovery_level(mut parsed, raw, resume))
+            }
         }
         if end == text.len() { break }
         start = end + 1

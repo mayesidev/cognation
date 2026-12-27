@@ -1,21 +1,5 @@
 namespace cognation
 
-priv fn html_problems(text: str, format: str) -> Vec<Problem>
-    fails { zip.Error, std.sys.IoError, GedzipError, std.Malformed } {
-    if format == "GEDCOM" { return violations(text)? }
-    let archive = zip.Archive.new()
-    archive.put("gedcom.ged", text, .Deflated)?
-    provide { std.sys.Random.Fixed } {
-        try {
-            let _ = validate_gedzip(archive.to_bytes(), false)?
-            []
-        } catch {
-            Violations { problems } => move problems,
-            _ => ?
-        }
-    }
-}
-
 priv fn shared_html(value: str) -> str {
     versioned_document("7.0", "0 @R@ SNOTE $value\n1 MIME text/html\n")
 }
@@ -25,8 +9,8 @@ priv fn expect_html_entities(mut report: Report, rule: str, value: str, entities
     let expected: Vec<ProblemKind> = []
     for entity in entities { expected.push(.HtmlEntity { entity: entity.clone() }) }
     for format in ["GEDCOM", "GEDZIP"] {
-        let errors = html_problems(shared_html(value), format)?
-        compare_html_kinds(mut report, rule, "$format ${std.json.encode(value)}", errors, expected)
+        let errors = dataset_problems(shared_html(value), format)?
+        compare_problem_kinds(mut report, rule, "$format ${std.json.encode(value)}", errors, expected)
     }
 }
 
@@ -85,7 +69,7 @@ test "shared HTML notes suggest replacements that preserve HTML escaping" {
         ("&#x003C;", "&lt;"), ("&#X3e;", "&gt;"), ("&#038;", "&amp;"), ("&#34;", "&quot;"),
         ("&#x27;", "&apos;"), ("&LT;", "&lt;"), ("&GT;", "&gt;"), ("&AMP;", "&amp;"), ("&QUOT;", "&quot;")] {
         for format in ["GEDCOM", "GEDZIP"] {
-            let errors = html_problems(shared_html(value), format)?
+            let errors = dataset_problems(shared_html(value), format)?
             let result = if errors.len() == 1 { errors[0].message.clone() } else { "${errors.len()} problems" }
             compare_rule(mut report, "replacement advice", "$format replace $value with $replacement in exported HTML",
                 "$format $result")
@@ -100,6 +84,9 @@ test "HTML references retain physical lines across comments, raw text and contin
     let cases: Vec<(str, u64, str)> = [
         (shared_html("A &copy; B"), 4, "&copy;"),
         (shared_html("A &nbsp; B"), 4, "&nbsp;"),
+        (shared_html("Text\n\n1 CONT &copy;"), 6, "&copy;"),
+        (shared_html("Text\n \t\n1 CONT &copy;\n1 CONT &nbsp;"), 7, "&nbsp;"),
+        (shared_html("Text\r\n\r\n\r\n1 CONT &copy;"), 7, "&copy;"),
         (shared_html("<!--\n1 CONT --> &copy;"), 5, "&copy;"),
         (shared_html("<style>\n1 CONT p {}\n1 CONT </style> &copy;"), 6, "&copy;"),
         (document(note), 6, "&copy;"),
@@ -107,7 +94,7 @@ test "HTML references retain physical lines across comments, raw text and contin
     ]
     for format in ["GEDCOM", "GEDZIP"] {
         for (text, line, entity) in cases {
-            let errors = html_problems(text, format)?
+            let errors = dataset_problems(text, format)?
             let locations: Vec<u64> = []
             for error in errors {
                 if error.kind is .HtmlEntity { entity: value } && value == entity { locations.push(error.line) }
@@ -129,7 +116,7 @@ test "an invalid language does not hide independent HTML violations" {
     ]
     for body in cases {
         for format in ["GEDCOM", "GEDZIP"] {
-            let errors = html_problems(document(body), format)?
+            let errors = dataset_problems(document(body), format)?
             let label = "$format ${std.json.encode(body)}"
             let kinds: Vec<ProblemKind> = []
             for error in errors { kinds.push(error.kind.clone()) }

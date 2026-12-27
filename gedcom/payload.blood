@@ -47,7 +47,8 @@ priv fn check_text_payload(node: Structure, kind: str, extensions: std.SecureMap
         for item in node.value.split(",") {
             let tag = item.trim()
             if known_term(extensions, tag) && !extensions.contains("enum:$kind:$tag") {
-                valid = false
+                let term = extensions.get_cloned("known:$tag") ?? ""
+                fail problem(node.line, .IncompatibleAlias { structure: kind.clone(), alias: tag.clone(), term: move term })
             }
         }
     }
