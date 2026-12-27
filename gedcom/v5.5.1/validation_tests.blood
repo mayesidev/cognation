@@ -19,6 +19,11 @@ test "5.5.1 pp. 20 and 23 HEAD fields have independent minima and maxima" {
         legacy_reject(mut report, rule, base.replace(field_text, "$field_text$field_text"), second, "duplicate $tag")?
     }
     legacy_reject(mut report, "GEDC.VERS", base.replace("2 FORM", "2 VERS 5.5.1\n2 FORM"), 6, "duplicate VERS")?
+    let place = base.replace("1 CHAR", "1 PLAC\n1 CHAR")
+    legacy_reject(mut report, "HEAD.PLAC.FORM", place, 7, "PLAC requires FORM")?
+    legacy_accept(mut report, "HEAD.PLAC.FORM", place.replace("1 CHAR", "2 FORM City\n1 CHAR"))?
+    legacy_reject(mut report, "HEAD.PLAC.FORM", place.replace("1 CHAR", "2 FORM City\n2 FORM City\n1 CHAR"),
+        9, "duplicate FORM")?
     legacy_accept(mut report, "case insensitive", base.replace("LINEAGE-LINKED", "Lineage-Linked").replace("UTF-8", "utf-8"))?
     legacy_reject(mut report, "p. 50 GEDCOM_FORM", base.replace("LINEAGE-LINKED", "other"), 6, "GEDCOM_FORM")?
     legacy_reject(mut report, "p. 44 CHARACTER_SET", base.replace("UTF-8", "IBMPC"), 7, "CHARACTER_SET")?
@@ -43,6 +48,7 @@ test "5.5.1 pp. 23–28 records and required identifiers" {
     legacy_reject(mut report, "TRLR order", legacy_document("0 TRLR\n"), 10, "last line")?
     legacy_reject(mut report, "TRLR required", legacy_document("").replace("0 TRLR\n", ""), 9, "missing 0 TRLR")?
     legacy_reject(mut report, "SUBM.NAME", legacy_document("").replace("1 NAME Jo\n", ""), 8, "SUBM requires NAME")?
+    legacy_reject(mut report, "SUBM.NAME", legacy_document("1 NAME Sam\n"), 10, "duplicate NAME")?
     finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
 }
 
@@ -64,24 +70,35 @@ test "5.5.1 pp. 28 and 31 bound contact fields, address continuations and submit
     finish_gedcom_report(report, "5.5.1 ADDRESS_STRUCTURE and SUBMITTER_RECORD")
 }
 
-test "5.5.1 pp. 31–40 require children only inside their enclosing structures" {
+test "5.5.1 pp. 26–39 require exactly one child within each declared context" {
     let report = Report {}
     let person = "0 @I@ INDI\n"
+    let sealing = "0 @F@ FAM\n1 NCHI 1\n${person}1 SLGC\n"
     let cases: Vec<(str, str, str, u64)> = [
         ("${person}1 ASSO @I@\n", "2 RELA Friend\n", "RELA", 11),
         ("${person}1 IDNO 123\n", "2 TYPE Passport\n", "TYPE", 11),
         ("${person}1 FACT Flute\n", "2 TYPE Instrument\n", "TYPE", 11),
         ("${person}1 CHAN\n", "2 DATE 1 JAN 2020\n", "DATE", 11),
         ("${person}1 NAME A\n2 FONE A\n", "3 TYPE kana\n", "TYPE", 12),
+        ("${person}1 NAME A\n2 ROMN A\n", "3 TYPE romaji\n", "TYPE", 12),
+        ("${person}1 BIRT\n2 PLAC A\n3 FONE A\n", "4 TYPE kana\n", "TYPE", 13),
         ("${person}1 BIRT\n2 PLAC A\n3 ROMN A\n", "4 TYPE romaji\n", "TYPE", 13),
         ("${person}1 BIRT\n2 PLAC A\n3 MAP\n4 LONG E1.23\n", "4 LATI N1.23\n", "LATI", 13),
+        ("${person}1 BIRT\n2 PLAC A\n3 MAP\n4 LATI N1.23\n", "4 LONG E1.23\n", "LONG", 13),
+        ("${sealing}2 DATE 1900\n", "2 FAMC @F@\n", "FAMC", 13),
+        ("${sealing}2 FAMC @F@\n2 STAT COMPLETED\n", "3 DATE 1 JAN 2020\n", "DATE", 15),
+        ("0 @F@ FAM\n1 SLGS\n2 STAT COMPLETED\n", "3 DATE 1 JAN 2020\n", "DATE", 12),
+        ("${person}1 BAPL\n2 STAT COMPLETED\n", "3 DATE 1 JAN 2020\n", "DATE", 12),
+        ("${person}1 CONL\n2 STAT COMPLETED\n", "3 DATE 1 JAN 2020\n", "DATE", 12),
         ("${person}1 ENDL\n2 STAT COMPLETED\n", "3 DATE 1 JAN 2020\n", "DATE", 12),
         ("0 @F@ FAM\n1 MARR\n2 HUSB\n", "3 AGE 24y\n", "AGE", 12),
+        ("0 @F@ FAM\n1 MARR\n2 WIFE\n", "3 AGE 24y\n", "AGE", 12),
+        ("${person}1 OBJE\n2 FILE a.jpg\n", "3 FORM jpg\n", "FORM", 12),
         ("0 @R@ REPO\n", "1 NAME Archive\n", "NAME", 10),
         ("0 @O@ OBJE\n1 FILE a.jpg\n", "2 FORM jpg\n", "FORM", 11)
     ]
     for (prefix, child, tag, line) in cases {
-        let rule = "${prefix.lines()[line - 10]}.$tag"
+        let rule = "${std.json.encode(prefix)} requires $tag"
         legacy_reject(mut report, rule, legacy_document(prefix), line, "requires $tag")?
         legacy_accept(mut report, rule, legacy_document("$prefix$child"))?
         legacy_reject(mut report, rule, legacy_document("$prefix$child$child"), 11 + prefix.lines().len(), "duplicate $tag")?
