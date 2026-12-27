@@ -10,15 +10,13 @@ priv fn independent_errors_551(move errors: Vec<Problem>) -> Vec<Problem> fails 
     if baseline.is_empty() { return move errors }
     let independent: Vec<Problem> = []
     for error in errors {
-        let shared = false
-        for issue in baseline {
+        let shared = for issue in baseline {
             if issue.kind != error.kind { continue }
             if issue.line == error.line || issue.kind is .MissingChild { .. } ||
                 issue.kind is .ForbiddenChild { .. } {
-                shared = true
-                break
+                break true
             }
-        }
+        } else { false }
         if !shared { independent.push(error.clone()) }
     }
     move independent

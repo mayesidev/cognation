@@ -70,8 +70,8 @@ test "5.5.1 p. 23 only HEAD.GEDC.VERS selects the reader" {
     for (text, expected) in versions {
         compare_rule(mut report, std.json.encode(text), "$expected", "${declares_551(text)}")
     }
-    compare_rule(mut report, "distinct examples", "${versions.len()}", "${report.rules.len()}")
     finish_gedcom_report(report, "5.5.1 version selection")
+    assert report.rules.len() == versions.len()
 }
 
 test "5.5.1 chapter 3 reads the UNICODE header in either byte order with or without a BOM" {
@@ -139,11 +139,12 @@ test "5.5.1 chapter 3 illegal sequences before and after CHAR retain physical li
         let label = "$charset $bad"
         let expected = ProblemKind.Legacy { rule: "invalid $charset byte sequence" }
         compare_rule(mut report, label, "2 errors", "${errors.len()} errors")
-        compare_problem(mut report, "before CHAR", label, errors.get_cloned(0), 2, expected)
-        compare_problem(mut report, "after CHAR", label, errors.get_cloned(1), 6, expected)
-        compare_rule(mut report, "recovery $label", "true", "${text.ends_with("\n0 TRLR\n")}")
+        compare_problem(mut report, label, "before CHAR", errors.get_cloned(0), 2, expected)
+        compare_problem(mut report, label, "after CHAR", errors.get_cloned(1), 6, expected)
+        compare_rule(mut report, label, "true", "${text.ends_with("\n0 TRLR\n")}")
     }
     finish_gedcom_report(report, "5.5.1 decoding")
+    assert report.rules.len() == cases.len()
 }
 
 test "5.5.1 p. 78 ANSEL includes printable ASCII" {
