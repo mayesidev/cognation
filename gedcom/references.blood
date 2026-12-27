@@ -32,13 +32,18 @@ priv fn check_pointer(node: Structure, kind: str, records: Records, nodes: Vec<S
         fail problem(node.line, .UnexpectedPointer { tag: node.tag.clone() })
     }
     if node.value == "@VOID@" { return .None }
+    resolve_pointer(node, if kind.is_empty() { "" } else { datatype }, records, nodes)?
+}
+
+priv fn resolve_pointer(node: Structure, datatype: str, records: Records, nodes: Vec<Structure>)
+    -> Option<u64> fails { Problem } {
     let .Some(index) = records.first.get_cloned(node.value) else {
         if records.incomplete { return .None }
         fail problem(node.line, .UnresolvedPointer { id: node.value.clone() })
     }
     if records.ambiguous.contains(index) { return .None }
     let target = nodes[index].tag
-    if !kind.is_empty() && datatype != "@$target" {
+    if !datatype.is_empty() && datatype != "@$target" {
         fail problem(node.line, .WrongTarget {
             tag: node.tag.clone(), target: target.clone(), expected: datatype[1..datatype.len()].clone()
         })
