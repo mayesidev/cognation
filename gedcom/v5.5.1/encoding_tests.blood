@@ -31,6 +31,8 @@ test "5.5.1 p. 23 only HEAD.GEDC.VERS selects the reader" {
     let report = Report {}
     let versions: Vec<(str, bool)> = [
         ("0 HEAD\n1 GEDC\n2 VERS 5.5.1", true),
+        (legacy_document("").replace("2 VERS 5.5.1\n", ""), false),
+        (legacy_document("").replace("1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n", ""), false),
         ("\u{FEFF}\n 0 HEAD\r\n1 SOUR App\n2 VERS 7.0\n\r\t1 GEDC\r2 VERS 5.5.1\n", true),
         ("0 HEAD\n1 SOUR App\n2 VERS 5.5.1\n1 GEDC\n2 VERS 7.0\n", false),
         ("0 HEAD\n1 GEDC\n1 SOUR App\n2 VERS 5.5.1\n", false),
