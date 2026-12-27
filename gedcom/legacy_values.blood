@@ -4,13 +4,9 @@ namespace cognation
 priv fn legacy_choices(primitive: str) -> str {
     match primitive {
         "ADOPTED_BY_WHICH_PARENT" => "HUSB WIFE BOTH",
-        "ATTRIBUTE_TYPE" => "CAST EDUC NATI OCCU PROP RELI RESI TITL FACT",
         "CERTAINTY_ASSESSMENT" => "0 1 2 3",
         "CHARACTER_SET" => "ANSEL UTF-8 UNICODE ASCII",
         "CHILD_LINKAGE_STATUS" => "CHALLENGED DISPROVEN PROVEN",
-        "EVENT_TYPE_FAMILY" => "ANUL CENS DIV DIVF ENGA MARR MARB MARC MARL MARS EVEN",
-        "EVENT_TYPE_INDIVIDUAL" =>
-            "ADOP BIRT BAPM BARM BASM BLES BURI CENS CHR CHRA CONF CREM DEAT EMIG FCOM GRAD IMMI NATU ORDN RETI PROB WILL EVEN",
         "GEDCOM_FORM" => "LINEAGE-LINKED",
         "LDS_BAPTISM_DATE_STATUS" | "LDS_ENDOWMENT_DATE_STATUS" =>
             "CHILD COMPLETED EXCLUDED PRE-1970 STILLBORN SUBMITTED UNCLEARED",
@@ -69,7 +65,7 @@ priv fn legacy_value_error(primitive: str, value: str) -> str {
         return "expected ${choices.replace(" ", ", ")}"
     }
     match primitive {
-        "LANGUAGE_ID" | "LANGUAGE_OF_TEXT" | "LANGUAGE_PREFERENCE" => {
+        "LANGUAGE_OF_TEXT" | "LANGUAGE_PREFERENCE" => {
             if !legacy_language(value) { return "expected a GEDCOM 5.5.1 language name from pages 50–51" }
         },
         "ROLE_IN_EVENT" => {
@@ -78,15 +74,12 @@ priv fn legacy_value_error(primitive: str, value: str) -> str {
         "APPROVED_SYSTEM_ID" => {
             if value.contains(" ") { return "replace spaces in the system name with underscores" }
         },
-        "DIGIT" => {
-            if value.len() != 1 || !digits(value) { return "expected a single digit from 0 to 9" }
-        },
         "COUNT_OF_CHILDREN" | "COUNT_OF_MARRIAGES" | "GENERATIONS_OF_ANCESTORS" |
-        "GENERATIONS_OF_DESCENDANTS" | "NUMBER" => {
+        "GENERATIONS_OF_DESCENDANTS" => {
             if !digits(value) { return "expected a nonnegative whole number using digits 0 to 9" }
         },
         // Page 48 explicitly allows user-supplied event and attribute types.
-        "EVENT_ATTRIBUTE_TYPE" | "EVENT_TYPE_CITED_FROM" => {
+        "EVENT_TYPE_CITED_FROM" => {
             if value.contains(",") || value.trim().is_empty() { return "expected a single event or attribute type" }
         },
         "EVENTS_RECORDED" => {
@@ -97,19 +90,11 @@ priv fn legacy_value_error(primitive: str, value: str) -> str {
         "FILE_NAME" => {
             if value.ends_with(".") { return "include the file extension after the final dot" }
         },
-        "NAME_TEXT" => {
-            if !legacy_name_text(value) { return "expected name text without numbers, commas or special symbols" }
-        },
         "NAME_PERSONAL" | "NAME_PHONETIC_VARIATION" | "NAME_ROMANIZED_VARIATION" => return legacy_name_error(value),
         "NAME_PIECE_GIVEN" | "NAME_PIECE_NICKNAME" | "NAME_PIECE_PREFIX" | "NAME_PIECE_SUFFIX" |
         "NAME_PIECE_SURNAME" | "NAME_PIECE_SURNAME_PREFIX" => {
             for piece in value.split(",") {
                 if piece.trim().is_empty() { return "separate nonempty name pieces with commas" }
-            }
-        },
-        "NEW_TAG" => {
-            if !value.starts_with("_") || !tag_chars(value) || value.len() > 31 {
-                return "start the tag with an underscore and use up to 31 uppercase letters, digits or underscores"
             }
         },
         "PERMANENT_RECORD_FILE_NUMBER" => {
@@ -123,9 +108,6 @@ priv fn legacy_value_error(primitive: str, value: str) -> str {
         },
         "PLACE_LONGITUDE" => {
             if !coordinate(value, false) { return "expected E or W followed by degrees from 0 to 180" }
-        },
-        "PLACE_TEXT" => {
-            if value.contains(",") { return "use a comma only between jurisdictions" }
         },
         "SOCIAL_SECURITY_NUMBER" => {
             for group in value.replace("-", " ").split(" ") {
