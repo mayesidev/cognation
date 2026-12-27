@@ -91,14 +91,21 @@ test "5.5.1 pp. 25–27 and 37–40 distinguish linked records from inline citat
         legacy_accept(mut report, rule, legacy_document("$prefix$allowed"))?
         legacy_reject(mut report, rule, legacy_document("$prefix$forbidden"), 10 + prefix.lines().len(), "not allowed")?
     }
-    for parent in ["0 @M@ OBJE\n", "${person}1 OBJE\n"] {
-        let file = if parent.starts_with("0 @M@") {
-            "1 FILE a.jpg\n2 FORM jpg\n"
-        } else { "2 FILE a.jpg\n3 FORM jpg\n" }
-        legacy_reject(mut report, "FILE minimum", legacy_document(parent), 9 + parent.lines().len(), "requires FILE")?
-        legacy_accept(mut report, "FILE maximum", legacy_document("$parent$file$file"))?
-    }
     finish_gedcom_report(report, "5.5.1 inline and linked contexts")
+}
+
+test "5.5.1 pp. 26 and 37 require one or more files for each multimedia object" {
+    let report = Report {}
+    let cases: Vec<(str, str, str, u64)> = [
+        ("record", "0 @M@ OBJE\n1 RIN a\n", "1 FILE a.jpg\n2 FORM jpg\n", 10),
+        ("inline", "0 @I@ INDI\n1 OBJE\n2 TITL Image\n", "2 FILE a.jpg\n3 FORM jpg\n", 11)
+    ]
+    for (rule, prefix, file, line) in cases {
+        legacy_reject(mut report, rule, legacy_document(prefix), line, "requires FILE")?
+        legacy_accept(mut report, rule, legacy_document("$prefix$file"))?
+        legacy_accept(mut report, rule, legacy_document("$prefix$file$file"))?
+    }
+    finish_gedcom_report(report, "5.5.1 OBJE.FILE")
 }
 
 test "5.5.1 p. 23 header fields use their own date, language and filename rules" {
