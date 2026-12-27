@@ -1,0 +1,140 @@
+namespace cognation
+
+test "5.5.1 pp. 20 and 23 HEAD fields have independent minima and maxima" {
+    let report = Report {}
+    let base = legacy_document("")
+    let cases: Vec<(str, str, str, u64, u64)> = [
+        ("HEAD", "SOUR", "1 SOUR Test\n", 1, 3),
+        ("HEAD", "SUBM", "1 SUBM @S@\n", 1, 4),
+        ("HEAD", "GEDC", "1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n", 1, 7),
+        ("GEDC", "FORM", "2 FORM LINEAGE-LINKED\n", 4, 7),
+        ("HEAD", "CHAR", "1 CHAR UTF-8\n", 1, 8)
+    ]
+    for (parent, tag, field_text, owner, second) in cases {
+        let rule = "$parent.$tag"
+        if tag != "GEDC" {
+            legacy_reject(mut report, rule, base.replace(field_text, ""), owner, "$parent requires $tag")?
+        }
+        legacy_accept(mut report, rule, base)?
+        legacy_reject(mut report, rule, base.replace(field_text, "$field_text$field_text"), second, "duplicate $tag")?
+    }
+    legacy_reject(mut report, "GEDC.VERS", base.replace("2 FORM", "2 VERS 5.5.1\n2 FORM"), 6, "duplicate VERS")?
+    legacy_accept(mut report, "case insensitive", base.replace("LINEAGE-LINKED", "Lineage-Linked").replace("UTF-8", "utf-8"))?
+    legacy_reject(mut report, "p. 50 GEDCOM_FORM", base.replace("LINEAGE-LINKED", "other"), 6, "GEDCOM_FORM")?
+    legacy_reject(mut report, "p. 44 CHARACTER_SET", base.replace("UTF-8", "IBMPC"), 7, "CHARACTER_SET")?
+    legacy_reject(mut report, "p. 43 APPROVED_SYSTEM_ID", base.replace("Test", "A B"), 2, "APPROVED_SYSTEM_ID")?
+    finish_gedcom_report(report, "5.5.1 HEADER")
+}
+
+test "5.5.1 pp. 23–28 records and required identifiers" {
+    let report = Report {}
+    let records: Vec<(str, str)> = [
+        ("INDI", "\n1 SEX F"), ("FAM", "\n1 NCHI 1"), ("SUBM", "\n1 NAME Jo"), ("SUBN", "\n1 SUBM @S@"),
+        ("REPO", "\n1 NAME Archive"), ("SOUR", "\n1 TITL Book"), ("NOTE", " Text"), ("OBJE", "\n1 FILE a.jpg\n2 FORM jpg")
+    ]
+    for (tag, content) in records {
+        legacy_accept(mut report, tag, legacy_document("0 @1@ $tag$content\n"))?
+        legacy_reject(mut report, tag, legacy_document("0 $tag$content\n"), 10, "identifier")?
+    }
+    let submission = "0 @A@ SUBN\n1 SUBM @S@\n0 @B@ SUBN\n1 SUBM @S@\n"
+    legacy_reject(mut report, "SUBN", legacy_document(submission), 12, "one SUBN")?
+    legacy_reject(mut report, "unknown record", legacy_document("0 @N@ SNOTE Text\n"), 10, "unknown record")?
+    legacy_reject(mut report, "p. 21 empty", legacy_document("0 @I@ INDI\n"), 10, "value or a child")?
+    legacy_reject(mut report, "TRLR order", legacy_document("0 TRLR\n"), 10, "last line")?
+    legacy_reject(mut report, "TRLR required", legacy_document("").replace("0 TRLR\n", ""), 9, "missing 0 TRLR")?
+    legacy_reject(mut report, "SUBM.NAME", legacy_document("").replace("1 NAME Jo\n", ""), 8, "SUBM requires NAME")?
+    finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
+}
+
+test "5.5.1 pp. 28 and 31 bound contact fields, address continuations and submitter languages at three" {
+    let report = Report {}
+    for entry in ["1 PHON 5551234\n", "1 EMAIL a@@b.co\n", "1 FAX 5554567\n", "1 WWW example.org\n",
+        "1 LANG English\n", "2 CONT Suite\n"] {
+        let base = legacy_document("1 ADDR Street\n")
+        let tag = entry.split(" ")[1].clone()
+        let lines = ""
+        for count in 0..=4 {
+            let text = base.replace("0 TRLR", "${lines}0 TRLR")
+            if count < 4 { legacy_accept(mut report, tag, text)? }
+            else { legacy_reject(mut report, tag, text, 14, "three $tag")? }
+            lines.push(entry)
+        }
+    }
+    legacy_reject(mut report, "address group", legacy_document("1 PHON 5551234\n"), 8, "requires ADDR")?
+    finish_gedcom_report(report, "5.5.1 ADDRESS_STRUCTURE and SUBMITTER_RECORD")
+}
+
+test "5.5.1 pp. 31–40 require children only inside their enclosing structures" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n"
+    let cases: Vec<(str, str, str, u64)> = [
+        ("${person}1 ASSO @I@\n", "2 RELA Friend\n", "RELA", 11),
+        ("${person}1 IDNO 123\n", "2 TYPE Passport\n", "TYPE", 11),
+        ("${person}1 FACT Flute\n", "2 TYPE Instrument\n", "TYPE", 11),
+        ("${person}1 CHAN\n", "2 DATE 1 JAN 2020\n", "DATE", 11),
+        ("${person}1 NAME A\n2 FONE A\n", "3 TYPE kana\n", "TYPE", 12),
+        ("${person}1 BIRT\n2 PLAC A\n3 ROMN A\n", "4 TYPE romaji\n", "TYPE", 13),
+        ("${person}1 BIRT\n2 PLAC A\n3 MAP\n4 LONG E1.23\n", "4 LATI N1.23\n", "LATI", 13),
+        ("${person}1 ENDL\n2 STAT COMPLETED\n", "3 DATE 1 JAN 2020\n", "DATE", 12),
+        ("0 @F@ FAM\n1 MARR\n2 HUSB\n", "3 AGE 24y\n", "AGE", 12),
+        ("0 @R@ REPO\n", "1 NAME Archive\n", "NAME", 10),
+        ("0 @O@ OBJE\n1 FILE a.jpg\n", "2 FORM jpg\n", "FORM", 11)
+    ]
+    for (prefix, child, tag, line) in cases {
+        let rule = "${prefix.lines()[line - 10]}.$tag"
+        legacy_reject(mut report, rule, legacy_document(prefix), line, "requires $tag")?
+        legacy_accept(mut report, rule, legacy_document("$prefix$child"))?
+        legacy_reject(mut report, rule, legacy_document("$prefix$child$child"), 11 + prefix.lines().len(), "duplicate $tag")?
+    }
+    finish_gedcom_report(report, "5.5.1 substructure cardinalities")
+}
+
+test "5.5.1 pp. 32–35 allow only the declared event assertions and descriptors" {
+    let report = Report {}
+    for tag in ["BIRT", "CHR", "DEAT", "MARR"] {
+        let owner = if tag == "MARR" { "FAM" } else { "INDI" }
+        let parent = "0 @1@ $owner\n1 $tag"
+        for body in [" Y\n", " y\n", "\n2 DATE 1900\n", "\n2 NOTE Unconfirmed\n"] {
+            legacy_accept(mut report, tag, legacy_document("$parent$body"))?
+        }
+        legacy_reject(mut report, tag, legacy_document("$parent N\n"), 11, "only Y")?
+        legacy_reject(mut report, tag, legacy_document("$parent\n"), 11, "value or a child")?
+    }
+    for owner in ["INDI", "FAM"] {
+        legacy_accept(mut report, "$owner EVEN", legacy_document("0 @1@ $owner\n1 EVEN Lease\n"))?
+        legacy_accept(mut report, "$owner EVEN", legacy_document("0 @1@ $owner\n1 EVEN\n2 TYPE Lease\n"))?
+        legacy_reject(mut report, "$owner CENS", legacy_document("0 @1@ $owner\n1 CENS Y\n"), 11, "cannot have a value")?
+    }
+    finish_gedcom_report(report, "5.5.1 events and p. 35 erratum")
+}
+
+test "5.5.1 pp. 11, 23, 56–57 and 74 isolate extensions and enforce unique tag prefixes" {
+    let report = Report {}
+    let first = "0 @I@ INDI\n1 _12345678901234A x\n"
+    legacy_accept(mut report, "same tag", legacy_document("${first}1 _12345678901234A y\n"))?
+    legacy_reject(mut report, "collision", legacy_document("${first}1 _12345678901234B y\n"), 12, "first 15")?
+    legacy_accept(mut report, "extension data", legacy_document("${first}2 TYPE custom\n1 SEX F\n"))?
+    legacy_reject(mut report, "unknown", legacy_document("${first}1 CUSTOM x\n"), 12, "CUSTOM is not allowed")?
+    legacy_reject(mut report, "back to standard", legacy_document("${first}2 TYPE custom\n1 SEX X\n"), 13, "SEX_VALUE")?
+    finish_gedcom_report(report, "5.5.1 extensions")
+}
+
+test "5.5.1 pp. 38–39 and 58 PLAC.FORM overrides the header only for this place" {
+    let report = Report {}
+    let base = legacy_document("0 @I@ INDI\n1 RESI\n2 PLAC A\n")
+    let file = base.replace("1 CHAR", "1 PLAC\n2 FORM City, Country\n1 CHAR")
+    legacy_reject(mut report, "header", file, 14, "expected 2 from FORM on line 8")?
+    legacy_accept(mut report, "empty jurisdiction", file.replace("PLAC A", "PLAC A,"))?
+    let local = file.replace("0 TRLR", "3 FORM City\n0 TRLR")
+    legacy_accept(mut report, "local", local)?
+    legacy_reject(mut report, "scope", local.replace("0 TRLR", "1 BIRT\n2 PLAC B\n0 TRLR"), 17, "FORM on line 8")?
+    finish_gedcom_report(report, "5.5.1 PLACE_HIERARCHY")
+}
+
+test "5.5.1 p. 62 SOURCE_MEDIA_TYPE takes film even though the p. 76 sample uses Microfilm" {
+    let report = Report {}
+    let file = legacy_document("0 @R@ REPO\n1 NAME Archive\n0 @B@ SOUR\n1 REPO @R@\n2 CALN A\n3 MEDI film\n")
+    legacy_accept(mut report, "film", file)?
+    legacy_reject(mut report, "film", file.replace("MEDI film", "MEDI Microfilm"), 15, "SOURCE_MEDIA_TYPE")?
+    finish_gedcom_report(report, "5.5.1 repository citation")
+}

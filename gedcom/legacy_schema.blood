@@ -1,0 +1,261 @@
+namespace cognation
+
+// GEDCOM 5.5.1, chapter 2, pp. 23–40, including the published errata.
+// A context selects the grammar for the next level. A leaf has none.
+// @ names a target record. NOTE, OBJE and SOUR also have inline forms.
+@derive(Copy)
+priv enum LegacyCount { Required, Optional, Many, OneOrMore, UpToThree }
+
+priv struct LegacyRule {
+    tag: str,
+    count: LegacyCount,
+    primitive: str,
+    context: str = "",
+}
+
+priv fn field(move tag: str, count: LegacyCount, move primitive: str) -> LegacyRule {
+    LegacyRule { tag, count, primitive }
+}
+
+priv fn branch(move tag: str, count: LegacyCount, move primitive: str, move context: str) -> LegacyRule {
+    LegacyRule { tag, count, primitive, context }
+}
+
+priv fn legacy_children(context: str) -> Vec<LegacyRule> {
+    let rules: Vec<LegacyRule> = match context {
+        "HEAD" => [
+            branch("SOUR", .Required, "APPROVED_SYSTEM_ID", "HEAD-SOUR"),
+            field("DEST", .Optional, "RECEIVING_SYSTEM_NAME"),
+            branch("DATE", .Optional, "TRANSMISSION_DATE", "exact-date"),
+            field("SUBM", .Required, "@SUBM"), field("SUBN", .Optional, "@SUBN"),
+            field("FILE", .Optional, "FILE_NAME"), field("COPR", .Optional, "COPYRIGHT_GEDCOM_FILE"),
+            branch("GEDC", .Required, "", "GEDC"), branch("CHAR", .Required, "CHARACTER_SET", "CHAR"),
+            field("LANG", .Optional, "LANGUAGE_OF_TEXT"), branch("PLAC", .Optional, "", "HEAD-PLAC"),
+            branch("NOTE", .Optional, "GEDCOM_CONTENT_DESCRIPTION", "continued")
+        ],
+        "HEAD-SOUR" => [
+            field("VERS", .Optional, "VERSION_NUMBER"), field("NAME", .Optional, "NAME_OF_PRODUCT"),
+            branch("CORP", .Optional, "NAME_OF_BUSINESS", "CORP"),
+            branch("DATA", .Optional, "NAME_OF_SOURCE_DATA", "HEAD-DATA")
+        ],
+        "HEAD-DATA" => [
+            field("DATE", .Optional, "PUBLICATION_DATE"),
+            branch("COPR", .Optional, "COPYRIGHT_SOURCE_DATA", "continued")
+        ],
+        "GEDC" => [field("VERS", .Required, "VERSION_NUMBER"), field("FORM", .Required, "GEDCOM_FORM")],
+        "CHAR" => [field("VERS", .Optional, "VERSION_NUMBER")],
+        "HEAD-PLAC" => [branch("FORM", .Required, "PLACE_HIERARCHY", "HEAD-PLAC-FORM")],
+        "record-FAM" => [
+            field("RESN", .Optional, "RESTRICTION_NOTICE"),
+            field("HUSB", .Optional, "@INDI"), field("WIFE", .Optional, "@INDI"),
+            branch("CHIL", .Many, "@INDI", "CHIL"), field("NCHI", .Optional, "COUNT_OF_CHILDREN"),
+            field("SUBM", .Many, "@SUBM"), branch("SLGS", .Many, "", "SLGS"),
+            branch("MARR", .Many, "Y", "family-event"),
+            branch("EVEN", .Many, "EVENT_DESCRIPTOR", "family-event")
+        ],
+        "record-INDI" => legacy_individual(),
+        "record-OBJE" => [branch("FILE", .OneOrMore, "MULTIMEDIA_FILE_REFERENCE", "record-file")],
+        "record-NOTE" | "continued" => [
+            field("CONC", .Many, "TEXT"), field("CONT", .Many, "TEXT")
+        ],
+        "record-REPO" => [field("NAME", .Required, "NAME_OF_REPOSITORY")],
+        "record-SOUR" => [
+            branch("DATA", .Optional, "", "source-data"),
+            branch("AUTH", .Optional, "SOURCE_ORIGINATOR", "continued"),
+            branch("TITL", .Optional, "SOURCE_DESCRIPTIVE_TITLE", "continued"),
+            field("ABBR", .Optional, "SOURCE_FILED_BY_ENTRY"),
+            branch("PUBL", .Optional, "SOURCE_PUBLICATION_FACTS", "continued"),
+            branch("TEXT", .Optional, "TEXT_FROM_SOURCE", "continued"),
+            branch("REPO", .Many, "@REPO", "repository")
+        ],
+        "source-data" => [
+            branch("EVEN", .Many, "EVENTS_RECORDED", "recorded-event"),
+            field("AGNC", .Optional, "RESPONSIBLE_AGENCY")
+        ],
+        "recorded-event" => [
+            field("DATE", .Optional, "DATE_PERIOD"), field("PLAC", .Optional, "SOURCE_JURISDICTION_PLACE")
+        ],
+        "record-SUBN" => [
+            field("SUBM", .Optional, "@SUBM"), field("FAMF", .Optional, "NAME_OF_FAMILY_FILE"),
+            field("TEMP", .Optional, "TEMPLE_CODE"), field("ANCE", .Optional, "GENERATIONS_OF_ANCESTORS"),
+            field("DESC", .Optional, "GENERATIONS_OF_DESCENDANTS"), field("ORDI", .Optional, "ORDINANCE_PROCESS_FLAG")
+        ],
+        "record-SUBM" => [
+            field("NAME", .Required, "SUBMITTER_NAME"), field("LANG", .UpToThree, "LANGUAGE_PREFERENCE"),
+            field("RFN", .Optional, "SUBMITTER_REGISTERED_RFN")
+        ],
+        "REFN" => [field("TYPE", .Optional, "USER_REFERENCE_TYPE")],
+        "ADDR" => [
+            field("CONT", .UpToThree, "ADDRESS_LINE"), field("ADR1", .Optional, "ADDRESS_LINE1"),
+            field("ADR2", .Optional, "ADDRESS_LINE2"), field("ADR3", .Optional, "ADDRESS_LINE3"),
+            field("CITY", .Optional, "ADDRESS_CITY"), field("STAE", .Optional, "ADDRESS_STATE"),
+            field("POST", .Optional, "ADDRESS_POSTAL_CODE"), field("CTRY", .Optional, "ADDRESS_COUNTRY")
+        ],
+        "ASSO" => [field("RELA", .Required, "RELATION_IS_DESCRIPTOR")],
+        "CHAN" => [branch("DATE", .Required, "CHANGE_DATE", "exact-date")],
+        "exact-date" => [field("TIME", .Optional, "TIME_VALUE")],
+        "INDI-FAMC" => [
+            field("PEDI", .Optional, "PEDIGREE_LINKAGE_TYPE"), field("STAT", .Optional, "CHILD_LINKAGE_STATUS")
+        ],
+        "ADOP-FAMC" => [field("ADOP", .Optional, "ADOPTED_BY_WHICH_PARENT")],
+        "spouse-age" => [field("AGE", .Required, "AGE_AT_EVENT")],
+        "BAPL" | "ENDL" | "SLGC" | "SLGS" => legacy_ordinance(context),
+        "ordinance-status" => [field("DATE", .Required, "CHANGE_DATE")],
+        "inline-object" => [
+            branch("FILE", .OneOrMore, "MULTIMEDIA_FILE_REFERENCE", "inline-file"),
+            field("TITL", .Optional, "DESCRIPTIVE_TITLE")
+        ],
+        "record-file" => [
+            branch("FORM", .Required, "MULTIMEDIA_FORMAT", "record-format"),
+            field("TITL", .Optional, "DESCRIPTIVE_TITLE")
+        ],
+        "inline-file" => [branch("FORM", .Required, "MULTIMEDIA_FORMAT", "inline-format")],
+        "record-format" => [field("TYPE", .Optional, "SOURCE_MEDIA_TYPE")],
+        "inline-format" | "CALN" => [field("MEDI", .Optional, "SOURCE_MEDIA_TYPE")],
+        "name" => [
+            field("TYPE", .Optional, "NAME_TYPE"),
+            branch("FONE", .Many, "NAME_PHONETIC_VARIATION", "name-FONE"),
+            branch("ROMN", .Many, "NAME_ROMANIZED_VARIATION", "name-ROMN")
+        ],
+        "name-FONE" | "place-FONE" => [field("TYPE", .Required, "PHONETIC_TYPE")],
+        "name-ROMN" | "place-ROMN" => [field("TYPE", .Required, "ROMANIZED_TYPE")],
+        "PLAC" => [
+            branch("FORM", .Optional, "PLACE_HIERARCHY", "PLAC-FORM"),
+            branch("FONE", .Many, "PLACE_PHONETIC_VARIATION", "place-FONE"),
+            branch("ROMN", .Many, "PLACE_ROMANIZED_VARIATION", "place-ROMN"),
+            branch("MAP", .Optional, "", "MAP")
+        ],
+        "MAP" => [field("LATI", .Required, "PLACE_LATITUDE"), field("LONG", .Required, "PLACE_LONGITUDE")],
+        "citation" => [
+            field("PAGE", .Optional, "WHERE_WITHIN_SOURCE"),
+            branch("EVEN", .Optional, "EVENT_TYPE_CITED_FROM", "cited-event"),
+            branch("DATA", .Optional, "", "citation-data"), field("QUAY", .Optional, "CERTAINTY_ASSESSMENT")
+        ],
+        "cited-event" => [field("ROLE", .Optional, "ROLE_IN_EVENT")],
+        "citation-data" => [
+            field("DATE", .Optional, "ENTRY_RECORDING_DATE"), branch("TEXT", .Many, "TEXT_FROM_SOURCE", "continued")
+        ],
+        "inline-source" => [
+            field("CONC", .Many, "TEXT"), field("CONT", .Many, "TEXT"),
+            branch("TEXT", .Many, "TEXT_FROM_SOURCE", "continued"), field("QUAY", .Optional, "CERTAINTY_ASSESSMENT")
+        ],
+        "repository" => [branch("CALN", .Many, "SOURCE_CALL_NUMBER", "CALN")],
+        _ => []
+    }
+    if context.starts_with("record-") {
+        if context != "record-SUBN" && context != "record-SUBM" {
+            rules.push(branch("REFN", .Many, "USER_REFERENCE_NUMBER", "REFN"))
+        }
+        rules.push(field("RIN", .Optional, "AUTOMATED_RECORD_ID"))
+        rules.push(branch("CHAN", .Optional, "", "CHAN"))
+    }
+    if context == "record-FAM" {
+        for tag in ["ANUL", "CENS", "DIV", "DIVF", "ENGA", "MARB", "MARC", "MARL", "MARS", "RESI"] {
+            rules.push(branch(tag.clone(), .Many, "", "family-event"))
+        }
+    }
+    legacy_substructures(context, mut rules)
+    move rules
+}
+
+priv fn legacy_individual() -> Vec<LegacyRule> {
+    let rules: Vec<LegacyRule> = [
+        field("RESN", .Optional, "RESTRICTION_NOTICE"), branch("NAME", .Many, "NAME_PERSONAL", "name"),
+        field("SEX", .Optional, "SEX_VALUE"), branch("FAMC", .Many, "@FAM", "INDI-FAMC"),
+        branch("FAMS", .Many, "@FAM", "FAMS"), field("SUBM", .Many, "@SUBM"),
+        branch("ASSO", .Many, "@INDI", "ASSO"), field("ALIA", .Many, "@INDI"),
+        field("ANCI", .Many, "@SUBM"), field("DESI", .Many, "@SUBM"),
+        field("RFN", .Optional, "PERMANENT_RECORD_FILE_NUMBER"), field("AFN", .Optional, "ANCESTRAL_FILE_NUMBER"),
+        branch("BIRT", .Many, "Y", "birth"), branch("CHR", .Many, "Y", "birth"),
+        branch("DEAT", .Many, "Y", "event"), branch("ADOP", .Many, "", "adoption"),
+        branch("EVEN", .Many, "EVENT_DESCRIPTOR", "event"),
+        branch("BAPL", .Many, "", "BAPL"), branch("CONL", .Many, "", "BAPL"),
+        branch("ENDL", .Many, "", "ENDL"), branch("SLGC", .Many, "", "SLGC"),
+        branch("CAST", .Many, "CASTE_NAME", "event"), branch("DSCR", .Many, "PHYSICAL_DESCRIPTION", "description"),
+        branch("EDUC", .Many, "SCHOLASTIC_ACHIEVEMENT", "event"),
+        branch("IDNO", .Many, "NATIONAL_ID_NUMBER", "classified"),
+        branch("NATI", .Many, "NATIONAL_OR_TRIBAL_ORIGIN", "event"),
+        branch("NCHI", .Many, "COUNT_OF_CHILDREN", "event"), branch("NMR", .Many, "COUNT_OF_MARRIAGES", "event"),
+        branch("OCCU", .Many, "OCCUPATION", "event"), branch("PROP", .Many, "POSSESSIONS", "event"),
+        branch("RELI", .Many, "RELIGIOUS_AFFILIATION", "event"),
+        branch("SSN", .Many, "SOCIAL_SECURITY_NUMBER", "event"),
+        branch("TITL", .Many, "NOBILITY_TYPE_TITLE", "event"),
+        branch("FACT", .Many, "ATTRIBUTE_DESCRIPTOR", "classified")
+    ]
+    for tag in ["BURI", "CREM", "BAPM", "BARM", "BASM", "BLES", "CHRA", "CONF", "FCOM", "ORDN",
+        "NATU", "EMIG", "IMMI", "CENS", "PROB", "WILL", "GRAD", "RETI", "RESI"] {
+        rules.push(branch(tag.clone(), .Many, "", "event"))
+    }
+    move rules
+}
+
+priv fn legacy_ordinance(context: str) -> Vec<LegacyRule> {
+    let status = match context {
+        "BAPL" => "LDS_BAPTISM_DATE_STATUS",
+        "ENDL" => "LDS_ENDOWMENT_DATE_STATUS",
+        "SLGC" => "LDS_CHILD_SEALING_DATE_STATUS",
+        _ => "LDS_SPOUSE_SEALING_DATE_STATUS"
+    }
+    let rules: Vec<LegacyRule> = [
+        field("DATE", .Optional, "DATE_LDS_ORD"), field("TEMP", .Optional, "TEMPLE_CODE"),
+        field("PLAC", .Optional, "PLACE_LIVING_ORDINANCE"), branch("STAT", .Optional, move status, "ordinance-status")
+    ]
+    if context == "SLGC" { rules.push(field("FAMC", .Required, "@FAM")) }
+    move rules
+}
+
+priv fn legacy_substructures(context: str, mut rules: Vec<LegacyRule>) {
+    if context.is_empty() { return }
+    let event = contains_token("event birth adoption family-event description classified", context)
+    let name = contains_token("name name-ROMN name-FONE", context)
+    let ordinance = contains_token("BAPL ENDL SLGC SLGS", context)
+    if name {
+        rules.push(field("NPFX", .Optional, "NAME_PIECE_PREFIX"))
+        rules.push(field("GIVN", .Optional, "NAME_PIECE_GIVEN"))
+        rules.push(field("NICK", .Optional, "NAME_PIECE_NICKNAME"))
+        rules.push(field("SPFX", .Optional, "NAME_PIECE_SURNAME_PREFIX"))
+        rules.push(field("SURN", .Optional, "NAME_PIECE_SURNAME"))
+        rules.push(field("NSFX", .Optional, "NAME_PIECE_SUFFIX"))
+    }
+    if event {
+        if context == "family-event" {
+            rules.push(branch("HUSB", .Optional, "", "spouse-age"))
+            rules.push(branch("WIFE", .Optional, "", "spouse-age"))
+        } else {
+            rules.push(field("AGE", .Optional, "AGE_AT_EVENT"))
+        }
+        if context == "birth" { rules.push(field("FAMC", .Optional, "@FAM")) }
+        if context == "adoption" { rules.push(branch("FAMC", .Optional, "@FAM", "ADOP-FAMC")) }
+        if context == "description" {
+            rules.push(field("CONT", .Many, "PHYSICAL_DESCRIPTION"))
+            rules.push(field("CONC", .Many, "PHYSICAL_DESCRIPTION"))
+        }
+        // Page 34 requires TYPE for IDNO and FACT.
+        let count: LegacyCount = if context == "classified" { .Required } else { .Optional }
+        rules.push(field("TYPE", count, "EVENT_OR_FACT_CLASSIFICATION"))
+        rules.push(field("DATE", .Optional, "DATE_VALUE"))
+        rules.push(branch("PLAC", .Optional, "PLACE_NAME", "PLAC"))
+        rules.push(field("AGNC", .Optional, "RESPONSIBLE_AGENCY"))
+        rules.push(field("RELI", .Optional, "RELIGIOUS_AFFILIATION"))
+        rules.push(field("CAUS", .Optional, "CAUSE_OF_EVENT"))
+        rules.push(field("RESN", .Optional, "RESTRICTION_NOTICE"))
+    }
+    if event || contains_token("CORP record-REPO record-SUBM", context) {
+        rules.push(branch("ADDR", .Optional, "ADDRESS_LINE", "ADDR"))
+        rules.push(field("PHON", .UpToThree, "PHONE_NUMBER"))
+        rules.push(field("EMAIL", .UpToThree, "ADDRESS_EMAIL"))
+        rules.push(field("FAX", .UpToThree, "ADDRESS_FAX"))
+        rules.push(field("WWW", .UpToThree, "ADDRESS_WEB_PAGE"))
+    }
+    let citation = context == "citation" || context == "inline-source"
+    if event || name || ordinance || citation || (context.starts_with("record-") && context != "record-NOTE") ||
+        contains_token("ASSO CHAN INDI-FAMC FAMS PLAC source-data repository", context) {
+        rules.push(branch("NOTE", .Many, "@NOTE", "note-link"))
+    }
+    if event || name || ordinance || contains_token("ASSO record-FAM record-INDI record-NOTE record-OBJE", context) {
+        rules.push(branch("SOUR", .Many, "@SOUR", "citation"))
+    }
+    if event || citation || contains_token("record-FAM record-INDI record-SOUR record-SUBM", context) {
+        rules.push(branch("OBJE", .Many, "@OBJE", "object-link"))
+    }
+}

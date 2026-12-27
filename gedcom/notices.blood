@@ -16,6 +16,7 @@ pub enum NoticeKind {
     AddressConflict, RepeatedResidence, ReservedPath, ReservedEntry,
     MultipleFiles, ExtendedText, OrdinanceStatus, LocalPath,
     Delimiter, SortDate, CalendarSpelling, OrdinanceDate, MissingSealing, NameTranslation,
+    EventClassification, LegacyFieldSize, LegacyRegistration, LegacySource,
     NewerVersion, ExtensionMeaning, CropDimensions, FileHost,
 }
 
@@ -56,13 +57,17 @@ priv fn notice(line: u64, move kind: NoticeKind) -> Notice {
         .MissingSealing => "PEDI SEALING has no corresponding SLGC for this family",
         .NameTranslation => "use the same name pieces in the original and its translation",
         .LocalPath => "prefer local media paths under media/",
+        .EventClassification => "use TYPE to classify this EVEN",
+        .LegacyFieldSize => "value outside the recommended fixed field size",
+        .LegacyRegistration => "registration cannot be checked offline",
+        .LegacySource => "the contents of a source description require manual review",
         .NewerVersion => "newer minor version, only rules reviewed through GEDCOM $GEDCOM_RELEASE were checked",
         .ExtensionMeaning => "extension semantics require the defining specification",
         .FileHost => "cannot verify offline whether this file URL points to the local machine",
         .CropDimensions => "pixel units and crop bounds require the external file"
     }
     let unverified = match kind {
-        .NewerVersion | .ExtensionMeaning | .CropDimensions | .FileHost => true,
+        .LegacyRegistration | .LegacySource | .NewerVersion | .ExtensionMeaning | .CropDimensions | .FileHost => true,
         _ => false
     }
     Notice { line, kind: move kind, unverified, message: move message }
