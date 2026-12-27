@@ -14,6 +14,8 @@ test "5.5.1 pp. 23–40 bind primitives to their own contexts" {
         ("NAME_PERSONAL", person.clone(), "1 NAME", "Jo /Lee/", "Jo /Lee", ""),
         ("NAME_ROMANIZED_VARIATION", "${person}1 NAME Jo\n", "2 ROMN", "Jo", "Jo/", "3 TYPE romaji\n"),
         ("NAME_PIECE_GIVEN", "${person}1 NAME Jo\n", "2 GIVN", "Jo, Joe", "Jo,", ""),
+        ("NAME_PHONETIC_VARIATION", "${person}1 NAME Jo\n", "2 FONE", "Jo", "Jo/", "3 TYPE kana\n"),
+        ("SOCIAL_SECURITY_NUMBER", person.clone(), "1 SSN", "123-45-6789", "123-45-678X", ""),
         ("PERMANENT_RECORD_FILE_NUMBER", person.clone(), "1 RFN", "DB:123", "123", ""),
         ("AGE_AT_EVENT", "${person}1 BIRT\n", "2 AGE", "INFANT", "1w", ""),
         ("DATE_VALUE", "${person}1 BIRT\n", "2 DATE", "@#DJULIAN@ 29 FEB 1900", "29 FEB 1900", ""),
@@ -33,11 +35,13 @@ test "5.5.1 pp. 23–40 bind primitives to their own contexts" {
         ("SOURCE_MEDIA_TYPE", "${person}1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n", "4 MEDI", "photo", "jpg", ""),
         ("CERTAINTY_ASSESSMENT", "${person}1 SOUR Book\n", "2 QUAY", "2", "4", ""),
         ("ENTRY_RECORDING_DATE", "$source${person}1 SOUR @R@\n2 DATA\n", "3 DATE", "ABT 1900", "ABT abc", ""),
+        ("EVENT_TYPE_CITED_FROM", "$source${person}1 SOUR @R@\n", "2 EVEN", "BIRT", "BIRT, DEAT", ""),
         ("ROLE_IN_EVENT", "$source${person}1 SOUR @R@\n2 EVEN BIRT\n", "3 ROLE", "(Witness)", "Witness", ""),
         ("EVENTS_RECORDED", "${source}1 DATA\n", "2 EVEN", "BIRT, DEAT", "BIRT,,DEAT", ""),
         ("DATE_PERIOD", "${source}1 DATA\n2 EVEN MARR\n", "3 DATE", "FROM 1900", "1900", ""),
         ("LANGUAGE_PREFERENCE", "", "1 LANG", "English", "en-US", ""),
         ("ORDINANCE_PROCESS_FLAG", "0 @A@ SUBN\n", "1 ORDI", "yes", "Y", ""),
+        ("GENERATIONS_OF_DESCENDANTS", "0 @A@ SUBN\n", "1 DESC", "4", "4.5", ""),
         ("GENERATIONS_OF_ANCESTORS", "0 @A@ SUBN\n", "1 ANCE", "3", "-3", "")
     ]
     for (rule, prefix, tag, good, bad, rest) in cases {
@@ -95,4 +99,41 @@ test "5.5.1 pp. 25–27 and 37–40 distinguish linked records from inline citat
         legacy_accept(mut report, "FILE maximum", legacy_document("$parent$file$file"))?
     }
     finish_gedcom_report(report, "5.5.1 inline and linked contexts")
+}
+
+test "5.5.1 p. 23 header fields use their own date, language and filename rules" {
+    let report = Report {}
+    let cases: Vec<(str, str, str, str, u64)> = [
+        ("TRANSMISSION_DATE", "1 DATE", "1 JAN 2000", "2000", 3),
+        ("PUBLICATION_DATE", "2 DATA Book\n3 DATE", "1 JAN 2000", "ABT 2000", 4),
+        ("TIME_VALUE", "1 DATE 1 JAN 2000\n2 TIME", "01:00", "01:60", 4),
+        ("LANGUAGE_OF_TEXT", "1 LANG", "English", "en-US", 3),
+        ("FILE_NAME", "1 FILE", "archive.ged", "archive.", 3)
+    ]
+    for (rule, field_text, good, bad, line) in cases {
+        let base = legacy_document("")
+        legacy_accept(mut report, rule, base.replace("1 SUBM", "$field_text $good\n1 SUBM"))?
+        legacy_reject(mut report, rule, base.replace("1 SUBM", "$field_text $bad\n1 SUBM"), line, rule)?
+    }
+    finish_gedcom_report(report, "5.5.1 header primitives")
+}
+
+test "5.5.1 pp. 25 and 32–35 distinguish individual attributes and family events" {
+    let report = Report {}
+    for tag in "ADOP BIRT BAPM BARM BASM BLES BURI CENS CHR CHRA CONF CREM DEAT EMIG FCOM GRAD IMMI NATU ORDN RETI PROB WILL EVEN RESI".split(" ") {
+        let record = "0 @I@ INDI\n1 $tag\n2 DATE 1900\n"
+        legacy_accept(mut report, tag, legacy_document("${record}2 AGE 1y\n"))?
+        legacy_reject(mut report, tag, legacy_document("${record}2 DATE 1901\n"), 13, "duplicate DATE")?
+    }
+    for tag in "ANUL CENS DIV DIVF ENGA MARB MARC MARR MARL MARS RESI EVEN".split(" ") {
+        let record = "0 @F@ FAM\n1 $tag\n2 DATE 1900\n"
+        legacy_accept(mut report, tag, legacy_document("${record}2 WIFE\n3 AGE 30y\n"))?
+        legacy_reject(mut report, tag, legacy_document("${record}2 AGE 30y\n"), 13, "AGE is not allowed")?
+    }
+    for tag in "CAST DSCR EDUC IDNO NATI NCHI NMR OCCU PROP RELI SSN TITL FACT".split(" ") {
+        let record = "0 @I@ INDI\n1 $tag 1\n2 TYPE Custom\n"
+        legacy_accept(mut report, tag, legacy_document(record))?
+        legacy_reject(mut report, tag, legacy_document(record.replace("$tag 1", tag)), 11, "$tag requires a")?
+    }
+    finish_gedcom_report(report, "5.5.1 event details")
 }

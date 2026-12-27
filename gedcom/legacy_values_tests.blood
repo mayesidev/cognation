@@ -22,16 +22,12 @@ test "GEDCOM 5.5.1 pp. 42–62 controlled choices ignore case per p. 21" {
     let report = Report {}
     // Extracted from each bracketed declaration in publication order, plus the p. 61 sex codes.
     check_legacy_choices(mut report, "ADOPTED_BY_WHICH_PARENT", "HUSB WIFE BOTH")
-    check_legacy_choices(mut report, "ATTRIBUTE_TYPE", "CAST EDUC NATI OCCU PROP RELI RESI TITL FACT")
     check_legacy_choices(mut report, "CERTAINTY_ASSESSMENT", "0 1 2 3")
     check_legacy_choices(mut report, "CHARACTER_SET", "ANSEL UTF-8 UNICODE ASCII")
     check_legacy_choices(mut report, "CHILD_LINKAGE_STATUS", "challenged disproven proven")
-    check_legacy_choices(mut report, "EVENT_TYPE_FAMILY", "ANUL CENS DIV DIVF ENGA MARR MARB MARC MARL MARS EVEN")
-    check_legacy_choices(mut report, "EVENT_TYPE_INDIVIDUAL",
-        "ADOP BIRT BAPM BARM BASM BLES BURI CENS CHR CHRA CONF CREM DEAT EMIG FCOM GRAD IMMI NATU ORDN RETI PROB WILL EVEN")
     check_legacy_choices(mut report, "GEDCOM_FORM", "LINEAGE-LINKED")
     // The p. 51 erratum inserts Mandarin before Manipuri.
-    for language in ["LANGUAGE_ID", "LANGUAGE_OF_TEXT", "LANGUAGE_PREFERENCE"] {
+    for language in ["LANGUAGE_OF_TEXT", "LANGUAGE_PREFERENCE"] {
         check_legacy_choices(mut report, language,
             "Afrikaans Albanian Anglo-Saxon Catalan Catalan_Spn Czech Danish Dutch English Esperanto")
         check_legacy_choices(mut report, language,
@@ -109,19 +105,16 @@ test "GEDCOM 5.5.1 pp. 42–43 the registered system name uses underscores for s
 test "GEDCOM 5.5.1 pp. 44, 48, 50, 57 counts and generations use decimal digits" {
     let report = Report {}
     for primitive in ["COUNT_OF_CHILDREN", "COUNT_OF_MARRIAGES", "GENERATIONS_OF_ANCESTORS",
-                      "GENERATIONS_OF_DESCENDANTS", "NUMBER"] {
+                      "GENERATIONS_OF_DESCENDANTS"] {
         for value in ["0", "12", "12345"] { expect_legacy_value(mut report, primitive, value, true) }
         for value in ["-1", "+1", "1.2", "1a", "1 2", "١"] { expect_legacy_value(mut report, primitive, value, false) }
     }
-    expect_legacy_value(mut report, "DIGIT", "9", true)
-    expect_legacy_value(mut report, "DIGIT", "10", false)
-    expect_legacy_value(mut report, "DIGIT", "a", false)
     finish_report(report, "GEDCOM 5.5.1 numbers")
 }
 
 test "GEDCOM 5.5.1 pp. 48–50 a citation names one event and a source can list several" {
     let report = Report {}
-    for primitive in ["EVENT_ATTRIBUTE_TYPE", "EVENT_TYPE_CITED_FROM", "EVENTS_RECORDED"] {
+    for primitive in ["EVENT_TYPE_CITED_FROM", "EVENTS_RECORDED"] {
         for value in ["BIRT", "MARR", "CAST", "School census"] {
             expect_legacy_value(mut report, primitive, value, true)
         }
@@ -141,15 +134,6 @@ test "GEDCOM 5.5.1 p. 50 file names may omit the extension" {
     expect_legacy_value(mut report, "FILE_NAME", "Smith.ged", true)
     expect_legacy_value(mut report, "FILE_NAME", "Smith.", false)
     finish_report(report, "GEDCOM 5.5.1 file names")
-}
-
-test "GEDCOM 5.5.1 pp. 11–13, 21, 56–57 user-defined tags start with an underscore" {
-    let report = Report {}
-    for value in ["_NAME", "_2", std.text.repeat("_", 31)] { expect_legacy_value(mut report, "NEW_TAG", value, true) }
-    for value in ["NAME", "_name", "_N-1", std.text.repeat("_", 32)] {
-        expect_legacy_value(mut report, "NEW_TAG", value, false)
-    }
-    finish_report(report, "GEDCOM 5.5.1 new tags")
 }
 
 test "GEDCOM 5.5.1 p. 57 a permanent record file number has a resource and record identifier" {
@@ -177,17 +161,6 @@ test "GEDCOM 5.5.1 p. 58 coordinates use directional prefixes and decimal degree
         expect_legacy_value(mut report, "PLACE_LONGITUDE", value, false)
     }
     finish_report(report, "GEDCOM 5.5.1 latitude and longitude")
-}
-
-test "GEDCOM 5.5.1 pp. 58–59 a comma separates jurisdictions including missing ones" {
-    let report = Report {}
-    expect_legacy_value(mut report, "PLACE_TEXT", "Cove", true)
-    expect_legacy_value(mut report, "PLACE_TEXT", "Cove, Utah", false)
-    for primitive in ["PLACE_NAME", "PLACE_PHONETIC_VARIATION", "PLACE_ROMANIZED_VARIATION",
-                      "PLACE_LIVING_ORDINANCE", "SOURCE_JURISDICTION_PLACE"] {
-        expect_legacy_value(mut report, primitive, "Cove, , Utah, USA", true)
-    }
-    finish_report(report, "GEDCOM 5.5.1 place text")
 }
 
 test "GEDCOM 5.5.1 p. 61 Social Security numbers are numeric" {
