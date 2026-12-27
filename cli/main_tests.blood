@@ -138,12 +138,6 @@ test "validate reports independent errors in physical line order without cascadi
     }
 }
 
-priv fn write_gedzip(path: str, data: [u8]) needs { std.sys.Fs } fails { zip.Error, std.sys.IoError } {
-    let archive = zip.Archive.new()
-    archive.put("gedcom.ged", data, .Deflated)?
-    std.sys.Fs.write(path, archive.to_bytes())?
-}
-
 test "GEDZIP §4 takes its version from the embedded dataset" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
         write_gedzip("tree.GDZ", versioned_document("7.0", ""))?

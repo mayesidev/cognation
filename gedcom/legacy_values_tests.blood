@@ -1,12 +1,5 @@
 namespace cognation
 
-priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, valid: bool) {
-    let error = legacy_value_error(primitive, value)
-    let expected = if valid { "valid" } else { "invalid" }
-    let actual = if error.is_empty() { "valid" } else if valid { error.clone() } else { "invalid" }
-    compare_rule(mut report, "$primitive `$value`", expected, actual)
-}
-
 priv fn check_legacy_choices(mut report: Report, primitive: str, choices: str) {
     for choice in choices.split(" ") {
         expect_legacy_value(mut report, primitive, choice, true)

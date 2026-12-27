@@ -1,21 +1,5 @@
 namespace cognation
 
-priv fn dataset_problems(text: str, format: str) -> Vec<Problem>
-    fails { zip.Error, std.sys.IoError, GedzipError, std.Malformed } {
-    if format == "GEDCOM" { return violations(text)? }
-    let archive = zip.Archive.new()
-    archive.put("gedcom.ged", text, .Deflated)?
-    provide { std.sys.Random.Fixed } {
-        try {
-            let _ = validate_gedzip(archive.to_bytes(), false)?
-            []
-        } catch {
-            Violations { problems } => move problems,
-            _ => ?
-        }
-    }
-}
-
 priv fn archive_result(data: [u8]) -> str fails { std.sys.IoError } {
     provide { std.sys.Random.Fixed } {
         try {

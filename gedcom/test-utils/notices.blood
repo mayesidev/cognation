@@ -1,0 +1,26 @@
+namespace cognation
+
+priv fn expect_notices(mut report: Report, rule: str, text: str, expected: Vec<(u64, NoticeKind, bool)>)
+    fails { std.sys.IoError } {
+    check_notices(mut report, rule, text, expected) catch {
+        Violations { problems } => compare_rule(mut report, rule, "valid",
+            "line ${problems[0].line}: ${problems[0].message}"),
+        _ => ?
+    }
+}
+
+priv fn check_notices(mut report: Report, rule: str, text: str, expected: Vec<(u64, NoticeKind, bool)>)
+    fails { Violations, std.sys.IoError } {
+    let assessment = provide { std.sys.Random.Fixed, NoImages } { inspect(text)? }
+    let results = assessment.notices
+    compare_rule(mut report, rule, "${expected.len()} notices", "${results.len()} notices")
+    for i in 0..expected.len() {
+        let (line, kind, unverified) = expected[i]
+        if i >= results.len() { break }
+        let item = results[i]
+        if item.line != line || item.kind != kind || item.unverified != unverified {
+            compare_rule(mut report, rule, "line $line, unverified=$unverified: ${notice(line, kind).message}",
+                "unexpected notice on line ${item.line}, unverified=${item.unverified}: ${item.message}")
+        }
+    }
+}
