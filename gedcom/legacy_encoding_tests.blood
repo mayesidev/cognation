@@ -15,17 +15,6 @@ test "5.5.1 Appendix C nonspacing marks precede the base, CF means Ess Zed" {
     assert text == "0 HEAD\n1 SOUR Ł\n1 GEDC\n2 VERS 5.5.1\n1 CHAR ANSEL\n0 NOTE a\u{030A} Preußen\n"
 }
 
-priv fn unicode_551_fixture(text: str, little: bool, bom: bool) -> std.bytes.Bytes {
-    let bytes = std.bytes.Bytes.new()
-    if bom {
-        if little { bytes.push_u16_le(0xFEFF) } else { bytes.push_u16_be(0xFEFF) }
-    }
-    for word in std.utf16.utf8_to_utf16(text) {
-        if little { bytes.push_u16_le(word) } else { bytes.push_u16_be(word) }
-    }
-    move bytes
-}
-
 priv fn check_551_decoding(mut report: Report, label: str, bytes: [u8], text: str) {
     compare_rule(mut report, "$label version", "true", "${declares_551(bytes)}")
     let (decoded, errors) = decode_551(bytes)
