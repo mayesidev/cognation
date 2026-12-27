@@ -75,3 +75,15 @@ priv fn value_example_551(primitive: str) -> str {
         _ => ""
     }
 }
+
+priv fn individual_events_551() -> Vec<str> {
+    "ADOP BIRT BAPM BARM BASM BLES BURI CENS CHR CHRA CONF CREM DEAT EMIG FCOM GRAD IMMI NATU ORDN RETI PROB WILL EVEN RESI".split(" ")
+}
+
+priv fn family_events_551() -> Vec<str> {
+    "ANUL CENS DIV DIVF ENGA MARB MARC MARR MARL MARS RESI EVEN".split(" ")
+}
+
+priv fn attributes_551() -> Vec<str> {
+    "CAST DSCR EDUC IDNO NATI NCHI NMR OCCU PROP RELI SSN TITL FACT".split(" ")
+}

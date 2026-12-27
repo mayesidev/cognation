@@ -102,17 +102,17 @@ test "5.5.1 p. 23 header fields use their own date, language and filename rules"
 
 test "5.5.1 pp. 25 and 32–35 distinguish individual attributes and family events" {
     let report = Report {}
-    for tag in "ADOP BIRT BAPM BARM BASM BLES BURI CENS CHR CHRA CONF CREM DEAT EMIG FCOM GRAD IMMI NATU ORDN RETI PROB WILL EVEN RESI".split(" ") {
+    for tag in individual_events_551() {
         let record = "0 @I@ INDI\n1 $tag\n2 DATE 1900\n"
         legacy_accept(mut report, tag, legacy_document("${record}2 AGE 1y\n"))?
         legacy_reject(mut report, tag, legacy_document("${record}2 DATE 1901\n"), 13, "duplicate DATE")?
     }
-    for tag in "ANUL CENS DIV DIVF ENGA MARB MARC MARR MARL MARS RESI EVEN".split(" ") {
+    for tag in family_events_551() {
         let record = "0 @F@ FAM\n1 $tag\n2 DATE 1900\n"
         legacy_accept(mut report, tag, legacy_document("${record}2 WIFE\n3 AGE 30y\n"))?
         legacy_reject(mut report, tag, legacy_document("${record}2 AGE 30y\n"), 13, "AGE is not allowed")?
     }
-    for tag in "CAST DSCR EDUC IDNO NATI NCHI NMR OCCU PROP RELI SSN TITL FACT".split(" ") {
+    for tag in attributes_551() {
         let record = "0 @I@ INDI\n1 $tag 1\n2 TYPE Custom\n"
         legacy_accept(mut report, tag, legacy_document(record))?
         legacy_reject(mut report, tag, legacy_document(record.replace("$tag 1", tag)), 11, "$tag requires a")?
