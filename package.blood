@@ -11,7 +11,7 @@ Package {
             marks: [.Test, .Leaf]
             include: [
                 "test-utils", "gedcom/test-utils", "gedzip/test-utils",
-                "gedcom/v5.5.1/test-utils", "*_tests.blood"
+                "gedcom/v5.5.1/test-utils", "gedcom/v7/test-utils", "*_tests.blood"
             ]
         }
         Batch { name: "app", include: ["*.blood"] }

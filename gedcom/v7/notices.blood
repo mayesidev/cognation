@@ -1,0 +1,21 @@
+namespace cognation
+
+priv fn review_encoding(mut notices: Vec<Notice>, text: str) {
+    if !text.starts_with("\u{FEFF}") { notices.push(notice(1, .MissingBom)) }
+    let first = ""
+    let line: u64 = 1
+    let i: u64 = 0
+    while i < text.len() {
+        let start = i
+        let c = text.byte(i)
+        i += 1
+        if c != '\r' && c != '\n' { continue }
+        if c == '\r' && i < text.len() && text.byte(i) == '\n' { i += 1 }
+        if line == 1 { first = text[start..i].clone() }
+        else if first != text[start..i] {
+            notices.push(notice(line, .MixedEndings))
+            return
+        }
+        line += 1
+    }
+}
