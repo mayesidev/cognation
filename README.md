@@ -28,11 +28,25 @@ Use the reported locations to correct errors, then validate again. Some
 checks need a readable record or an unambiguous reference before they
 can run.
 
-Passing Cognation’s
-[GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
-checks doesn’t guarantee full conformance or historical accuracy. For
-newer minor releases, Cognation applies the rules it knows and flags the
-version as unverified.
+Cognation reads `HEAD.GEDC.VERS` to choose the rules for a `.ged` file.
+It supports [GEDCOM 5.5.1](https://gedcom.io/specifications/ged551-with-inline-errata.html)
+and [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html).
+GEDZIP requires GEDCOM 7. For newer 7.x minor releases, Cognation applies
+the rules it knows and flags the version as unverified. Passing these
+checks doesn’t guarantee full conformance or historical accuracy.
+
+### Troubleshoot a GEDCOM 5.5.1 file
+
+If you see an encoding error, check that the export’s character set
+matches `HEAD.CHAR`. Cognation reads ASCII, ANSEL, UTF-8 and UNICODE
+(UTF-16). Line numbers count physical lines, including `CONC` and `CONT`.
+For a missing field, look at the enclosing line. For example, if a
+multimedia file lacks a format, add `FORM` under the reported `FILE`.
+
+Use `--details` to spot values that may be cut short by software with
+fixed-size fields. It also identifies checks that need outside evidence,
+such as confirming a registered software identifier or interpreting a
+custom tag.
 
 ### Troubleshoot a GEDZIP archive
 
