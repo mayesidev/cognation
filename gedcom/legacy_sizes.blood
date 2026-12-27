@@ -80,6 +80,6 @@ priv fn legacy_value_size_notice(primitive: str, value: str) -> str {
     if primitive == "MULTIMEDIA_FILE_REFERENCE" {
         return "$length characters exceed the recommended $maximum. Preserve the complete file reference"
     }
-    if minimum == maximum { return "Recommended field size is $maximum, actual length is $length" }
-    "Recommended field size is $minimum to $maximum characters, actual length is $length"
+    if minimum == maximum { return "recommended field size is $maximum, actual length is $length" }
+    "recommended field size is $minimum to $maximum characters, actual length is $length"
 }

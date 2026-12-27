@@ -2,7 +2,9 @@ namespace cognation
 
 priv fn check_legacy_size(mut report: Report, primitive: str, size: u64, expected: bool) {
     let notice = legacy_value_size_notice(primitive, std.text.repeat("界", size))
-    compare_rule(mut report, "$primitive ($size characters)", "$expected", "${!notice.is_empty()}")
+    let want = if expected { "notice" } else { "no notice" }
+    let actual = if notice.is_empty() { "no notice" } else { "notice" }
+    compare_rule(mut report, "$primitive ($size characters)", want, actual)
 }
 
 test "GEDCOM 5.5.1 pp. 41–65 field sizes count characters at both boundaries" {
@@ -63,9 +65,7 @@ test "GEDCOM 5.5.1 pp. 41–65 field sizes count characters at both boundaries" 
 }
 
 test "GEDCOM 5.5.1 p. 51 BIC and DNS are expressly allowed short child sealing codes" {
-    let report = Report {}
-    for code in ["BIC", "dns"] {
-        compare_rule(mut report, code, "", legacy_value_size_notice("LDS_CHILD_SEALING_DATE_STATUS", code))
-    }
-    finish_report(report, "GEDCOM 5.5.1 child sealing codes")
+    let bic = legacy_value_size_notice("LDS_CHILD_SEALING_DATE_STATUS", "BIC")
+    let dns = legacy_value_size_notice("LDS_CHILD_SEALING_DATE_STATUS", "dns")
+    assert [bic, dns] == ["", ""]
 }
