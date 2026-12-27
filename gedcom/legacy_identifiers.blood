@@ -1,0 +1,28 @@
+namespace cognation
+
+// Pages 11 and 17 require names to be distinct in the first 15 characters.
+// RIN is a unique identifier from the sending system (p. 43).
+priv fn check_legacy_identifiers(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>)
+    needs { std.sys.Random } fails { std.sys.IoError } {
+    let prefixes = std.SecureMap.new<str, u64>()?
+    let identifiers = std.SecureMap.new<str, u64>()?
+    for i in 0..nodes.len() {
+        let node = nodes[i]
+        if node.tag.len() >= 15 && node.tag.starts_with("_") {
+            let key = node.tag[0..15].clone()
+            if prefixes.get_cloned(key) is .Some(first) {
+                if nodes[first].tag != node.tag {
+                    problems.push(problem(node.line, .Legacy {
+                        rule: "${node.tag} shares its first 15 characters with ${nodes[first].tag} on line ${nodes[first].line}"
+                    }))
+                }
+            } else { prefixes.insert(move key, i) }
+        }
+        if node.tag != "RIN" || node.value.is_empty() || !structures[structures[i].parent].kind.starts_with("record-") {
+            continue
+        }
+        if identifiers.get_cloned(node.value) is .Some(line) {
+            problems.push(problem(node.line, .Legacy { rule: "RIN already identifies another record on line $line" }))
+        } else { identifiers.insert(node.value.clone(), node.line) }
+    }
+}
