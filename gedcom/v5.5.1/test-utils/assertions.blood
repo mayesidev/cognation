@@ -18,9 +18,18 @@ priv fn legacy_reject(mut report: Report, rule: str, text: str, line: u64, reaso
         "expected line $line, $reason, got ${std.json.encode(actual)}\n${std.json.encode(text)}")
 }
 
-priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, valid: bool) {
-    let error = legacy_value_error(primitive, value)
-    let expected = if valid { "valid" } else { "invalid" }
-    let actual = if error.is_empty() { "valid" } else if valid { error.clone() } else { "invalid" }
-    compare_rule(mut report, "$primitive `$value`", expected, actual)
+priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, valid: bool)
+    fails { std.sys.IoError } {
+    let example = value_example_551(primitive)
+    let rule = "$primitive `$value`"
+    if example.is_empty() {
+        compare_rule(mut report, rule, "a GEDCOM example", "missing fixture")
+        return
+    }
+    let text = example.replace("{value}", value)
+    if valid { legacy_accept(mut report, rule, text)? }
+    else {
+        let line = example.split("{value}")[0].lines().len()
+        legacy_reject(mut report, rule, text, line, primitive)?
+    }
 }
