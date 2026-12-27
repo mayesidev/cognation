@@ -47,14 +47,16 @@ priv fn check_enum_aliases(mut report: Report, spec: Examples, kind: str, set_na
     terms: Map<str, Vec<str>>) fails { std.NotFound, std.sys.IoError } {
     let (prefix, level) = example_prefix(spec, kind, .Records)?
     let branch = example_with_value(spec, kind, level, "", "_VALUE")?
-    let tag = spec.tags.get(kind)?
     for term in terms.keys_view() {
-        let text = "${reviewed_header()}1 SCHMA\n2 TAG _VALUE https://gedcom.io/terms/v7/$term\n$prefix$branch"
-        if terms.get(term)?.contains(set_name) {
-            expect_valid_records(mut report, kind, text)?
-        } else {
-            expect_record_error(mut report, kind, text, 6 + prefix.lines().len(),
-                .InvalidPayload { structure: kind.clone(), tag: tag.clone() })?
+        let text = document("1 SCHMA\n2 TAG _VALUE https://gedcom.io/terms/v7/$term\n$prefix$branch")
+        let expected: Vec<ProblemKind> = []
+        if !terms.get(term)?.contains(set_name) {
+            expected.push(.IncompatibleAlias { structure: kind.clone(), alias: "_VALUE", term: term.clone() })
         }
+        compare_problem_kinds(mut report, kind, text, violations(text)?, expected)
     }
+}
+
+priv fn incompatible_sex_alias() -> str {
+    "1 SCHMA\n2 TAG _VALUE https://gedcom.io/terms/v7/enum-0\n0 @R@ INDI\n1 SEX _VALUE\n"
 }

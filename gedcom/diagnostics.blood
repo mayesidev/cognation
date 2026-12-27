@@ -9,6 +9,9 @@ pub struct Problem {
 @derive(Eq)
 pub enum ProblemKind {
     ForbiddenCharacter,
+    BlankLine,
+    IndentedLine,
+    TabAfterLevel,
     InvalidLevel,
     LevelOverflow,
     InvalidIdentifier,
@@ -28,6 +31,7 @@ pub enum ProblemKind {
     MissingTrailer,
     UnexpectedIdentifier { tag: str },
     NotStructure { tag: str },
+    IncompatibleAlias { structure: str, alias: str, term: str },
     InvalidRelocation { tag: str, structure: str },
     DuplicateDefinition { tag: str },
     UnknownRecord { tag: str },
@@ -66,6 +70,9 @@ priv fn problem(line: u64, move kind: ProblemKind) -> Problem {
 priv fn problem_message(kind: ProblemKind) -> str {
     match kind {
         .ForbiddenCharacter => "forbidden character in GEDCOM line",
+        .BlankLine => "blank lines are not allowed",
+        .IndentedLine => "the level must start in column 1 without indentation",
+        .TabAfterLevel => "expected a space after the level, found a tab",
         .InvalidLevel => "expected a decimal level without leading zeros",
         .LevelOverflow => "invalid level",
         .InvalidIdentifier => "invalid cross-reference identifier (only records may have one)",
@@ -84,6 +91,10 @@ priv fn problem_message(kind: ProblemKind) -> str {
         .MisplacedTrailer => "0 TRLR must be the last line",
         .MissingTrailer => "missing 0 TRLR at end of file",
         .UnexpectedIdentifier { tag } => "$tag cannot have an identifier",
+        .IncompatibleAlias { structure, alias, term } if term.is_empty() =>
+            "none of the HEAD.SCHMA mappings for $alias applies to the $structure enumeration",
+        .IncompatibleAlias { structure, alias, term } =>
+            "HEAD.SCHMA maps $alias to $term, outside the $structure enumeration",
         .NotStructure { tag } => "the schema does not define $tag as a structure",
         .InvalidRelocation { tag, structure } if structure.starts_with("record-") =>
             "$tag cannot replace the standard record tag ${structure[7..structure.len()]}",

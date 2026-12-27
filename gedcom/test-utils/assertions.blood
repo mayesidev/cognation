@@ -48,6 +48,18 @@ priv fn expect_record_error(mut report: Report, rule: str, text: str, line: u64,
     compare_problem(mut report, rule, text, outcome(.Records, text)?, line, expected)
 }
 
+priv fn compare_problem_kinds(mut report: Report, rule: str, label: str, errors: Vec<Problem>, expected: Vec<ProblemKind>) {
+    let kinds: Vec<ProblemKind> = []
+    for error in errors { kinds.push(error.kind.clone()) }
+    let _ = report.rules.insert(rule.clone())
+    if kinds == expected { return }
+    let wanted: Vec<str> = []
+    let actual: Vec<str> = []
+    for kind in expected { wanted.push(problem_message(kind)) }
+    for error in errors { actual.push(error.message.clone()) }
+    report.failures.push_entry(rule.clone(), "$label: expected ${std.json.encode(wanted)}, got ${std.json.encode(actual)}")
+}
+
 priv fn compare_problem(mut report: Report, rule: str, text: str, result: Option<Problem>,
     line: u64, expected: ProblemKind) {
     let want = "line $line: ${problem_message(expected)}"
