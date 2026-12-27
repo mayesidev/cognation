@@ -62,8 +62,25 @@ test "GEDCOM 5.5.1 pp. 41–65 with errata count characters at both field size b
     finish_report(report, "GEDCOM 5.5.1 field size recommendations")
 }
 
-test "GEDCOM 5.5.1 p. 51 BIC and DNS are expressly allowed short child sealing codes" {
-    let bic = legacy_value_size_notice("LDS_CHILD_SEALING_DATE_STATUS", "BIC")
-    let dns = legacy_value_size_notice("LDS_CHILD_SEALING_DATE_STATUS", "dns")
-    assert [bic, dns] == ["", ""]
+test "5.5.1 pp. 31 and 41 count characters in ADDR.CITY and treat field size as storage guidance" {
+    let report = Report {}
+    for length in 59..=61 {
+        let city = std.text.repeat("界", length)
+        let document = legacy_document("1 ADDR Street\n2 CITY $city\n")
+        legacy_accept(mut report, "ADDRESS_CITY", document)?
+        let expected: Vec<(u64, NoticeKind, bool)> = [(2, .LegacyRegistration, true)]
+        if length > 60 { expected.push((11, .LegacyFieldSize, false)) }
+        expect_notices(mut report, "ADDRESS_CITY $length", document, expected)?
+    }
+    finish_gedcom_report(report, "5.5.1 ADDRESS_CITY")
+}
+
+test "5.5.1 pp. 36 and 51 expressly allow short child sealing codes BIC and DNS" {
+    let report = Report {}
+    let records = "0 @F@ FAM\n1 NCHI 1\n0 @I@ INDI\n1 SLGC\n2 FAMC @F@\n"
+    for status in ["BIC", "dns"] {
+        let document = legacy_document("${records}2 STAT $status\n3 DATE 1 JAN 1900\n")
+        expect_notices(mut report, status, document, [(2, .LegacyRegistration, true)])?
+    }
+    finish_gedcom_report(report, "5.5.1 LDS_CHILD_SEALING_DATE_STATUS")
 }
