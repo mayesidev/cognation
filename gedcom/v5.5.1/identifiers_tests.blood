@@ -1,22 +1,75 @@
 namespace cognation
 
-test "5.5.1 pp. 11, 16, 25–26 reference resolution, target types and pedigree links" {
+test "5.5.1 pp. 16–17 each cross-reference identifier is unique within the transmission" {
     let report = Report {}
     let person = "0 @i-1@ INDI\n1 NAME Jo\n"
-    let family = "0 @F@ FAM\n1 CHIL @i-1@\n"
+    legacy_accept(mut report, "distinct", legacy_document("$person${person.replace("@i-1@", "@i-2@")}"))?
+    legacy_reject(mut report, "duplicate", legacy_document("$person$person"), 12, "first defined on line 10")?
+    finish_gedcom_report(report, "5.5.1 xref_ID")
+}
+
+test "5.5.1 pp. 16 and 25 pointers must resolve in either record order" {
+    let report = Report {}
+    let family = "0 @F@ FAM\n1 NCHI 1\n"
+    for tag in ["FAMS", "_REF"] {
+        let person = "0 @I@ INDI\n1 $tag @F@\n"
+        for records in ["$person$family", "$family$person"] {
+            legacy_accept(mut report, tag, legacy_document(records))?
+        }
+        legacy_reject(mut report, tag, legacy_document(person), 11, "unresolved pointer @F@")?
+    }
+    finish_gedcom_report(report, "5.5.1 pointer")
+}
+
+test "5.5.1 pp. 25 and 40 FAMS must point to a family" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n1 FAMS "
+    let family = "0 @F@ FAM\n1 NCHI 1\n"
+    legacy_accept(mut report, "family", legacy_document("${person}@F@\n$family"))?
+    legacy_reject(mut report, "wrong type", legacy_document("${person}@S@\n$family"), 11, "expected FAM")?
+    legacy_reject(mut report, "pointer required", legacy_document("${person}F\n$family"), 11, "pointer to FAM")?
+    finish_gedcom_report(report, "5.5.1 SPOUSE_TO_FAMILY_LINK")
+}
+
+test "5.5.1 pp. 25 and 61 SEX takes a literal value" {
+    let report = Report {}
+    legacy_accept(mut report, "literal", legacy_document("0 @I@ INDI\n1 SEX F\n"))?
+    legacy_reject(mut report, "pointer", legacy_document("0 @I@ INDI\n1 SEX @S@\n"), 11, "cannot contain a pointer")?
+    finish_gedcom_report(report, "5.5.1 SEX_VALUE")
+}
+
+test "5.5.1 pp. 24–26 and 31 CHIL requires the child's pedigree link to this family" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n1 NAME Jo\n"
+    let family = "0 @F@ FAM\n1 CHIL @I@\n"
     let linked = "${person}1 FAMC @F@\n"
     for records in ["$linked$family", "$family$linked"] {
-        legacy_accept(mut report, "CHIL/FAMC", legacy_document(records))?
+        legacy_accept(mut report, "CHIL", legacy_document(records))?
     }
-    legacy_reject(mut report, "pedigree link", legacy_document("$person$family"), 13, "FAMC")?
-    legacy_reject(mut report, "event link", legacy_document("${person}1 BIRT\n2 FAMC @F@\n$family"), 15, "FAMC")?
-    legacy_reject(mut report, "uniqueness", legacy_document("$person$person"), 12, "first defined on line 10")?
-    legacy_reject(mut report, "wrong type", legacy_document("${person}1 FAMS @S@\n"), 12, "expected FAM")?
-    legacy_reject(mut report, "pointer required", legacy_document("${person}1 FAMS F\n"), 12, "pointer to FAM")?
-    legacy_reject(mut report, "unresolved", legacy_document("${person}1 FAMS @VOID@\n"), 12, "unresolved pointer")?
-    legacy_reject(mut report, "pointer forbidden", legacy_document("${person}1 SEX @S@\n"), 12, "cannot contain a pointer")?
-    legacy_reject(mut report, "extension pointer", legacy_document("${person}1 _REF @A@\n"), 12, "unresolved pointer")?
-    finish_gedcom_report(report, "5.5.1 pointers")
+    legacy_reject(mut report, "absent", legacy_document("$person$family"), 13, "FAMC")?
+    legacy_reject(mut report, "other family", legacy_document("${person}1 FAMC @B@\n${family}0 @B@ FAM\n1 NCHI 0\n"),
+        14, "FAMC")?
+    finish_gedcom_report(report, "5.5.1 CHILD_TO_FAMILY_LINK")
+}
+
+test "5.5.1 pp. 24–26 and 40 permit zero or more spouse links" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n1 NAME Jo\n"
+    for tag in ["HUSB", "WIFE"] {
+        let family = "0 @F@ FAM\n1 $tag @I@\n"
+        legacy_accept(mut report, tag, legacy_document("$person$family"))?
+        legacy_accept(mut report, tag, legacy_document("${person}1 FAMS @F@\n$family"))?
+    }
+    finish_gedcom_report(report, "5.5.1 SPOUSE_TO_FAMILY_LINK")
+}
+
+test "5.5.1 p. 26 event links cannot supply the pedigree link" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n1 BIRT\n2 FAMC @F@\n"
+    let family = "0 @F@ FAM\n1 CHIL @I@\n"
+    legacy_reject(mut report, "event only", legacy_document("$person$family"), 14, "FAMC")?
+    legacy_accept(mut report, "pedigree", legacy_document("${person}1 FAMC @F@\n$family"))?
+    finish_gedcom_report(report, "5.5.1 CHILD_TO_FAMILY_LINK")
 }
 
 test "5.5.1 p. 43 record identification numbers are unique within a transmission" {
@@ -27,11 +80,17 @@ test "5.5.1 p. 43 record identification numbers are unique within a transmission
     finish_gedcom_report(report, "5.5.1 RIN")
 }
 
-test "5.5.1 pp. 11, 17, 23, 56–57 and 74 isolate extensions and enforce unique tag prefixes" {
+test "5.5.1 pp. 11 and 17 require unique tag prefixes" {
     let report = Report {}
     let first = "0 @I@ INDI\n1 _12345678901234A x\n"
     legacy_accept(mut report, "same tag", legacy_document("${first}1 _12345678901234A y\n"))?
     legacy_reject(mut report, "collision", legacy_document("${first}1 _12345678901234B y\n"), 12, "first 15")?
+    finish_gedcom_report(report, "5.5.1 tag prefixes")
+}
+
+test "5.5.1 pp. 17, 23, 56–57 and 74 user-defined tags have their own context" {
+    let report = Report {}
+    let first = "0 @I@ INDI\n1 _12345678901234A x\n"
     legacy_accept(mut report, "extension data", legacy_document("${first}2 TYPE custom\n1 SEX F\n"))?
     legacy_reject(mut report, "unknown", legacy_document("${first}1 CUSTOM x\n"), 12, "CUSTOM is not allowed")?
     legacy_reject(mut report, "back to standard", legacy_document("${first}2 TYPE custom\n1 SEX X\n"), 13, "SEX_VALUE")?
