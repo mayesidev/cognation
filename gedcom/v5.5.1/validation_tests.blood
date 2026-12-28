@@ -8,7 +8,8 @@ test "5.5.1 pp. 23 and 28 minimum transmission with one submitter" {
         let parsed = parse_file_551(minimal, header_551(minimal), false)
         let schema = LegacySchema {}
         provide { std.sys.Random.Fixed } {
-            let (_, changed) = blocked_paths_551(parsed.nodes, errors, mut schema, Isolation551 {})?
+            let isolation = Isolation551 {}
+            let (_, changed) = blocked_paths_551(parsed.nodes, errors, mut schema, mut isolation)?
             if changed { errors = check_records_551(move parsed, false, move schema)?.1 }
         }
     }
