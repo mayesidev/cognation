@@ -95,7 +95,7 @@ test "5.5.1 p. 26 event links cannot supply the pedigree link" {
 }
 
 priv fn isolated_address_errors_551(text: str, submitter: u64) -> Vec<Problem> fails { std.sys.IoError } {
-    let nodes = parse_551(text).nodes
+    let nodes = parse_551(text, false).nodes
     let blocked: Vec<Problem> = []
     let notices: Vec<Notice> = []
     provide { std.sys.Random.Fixed } {

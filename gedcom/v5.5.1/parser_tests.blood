@@ -1,7 +1,7 @@
 namespace cognation
 
 test "5.5.1 chapter 1 preserves physical lines and distinct CONT and CONC values" {
-    let parsed = parse_551("\u{FEFF}0 @a 1@ NOTE Éva\n\r\t1 CONC  a@@b\r\n\r  \n1 CONT\r1 CONT @@id@@\n")
+    let parsed = parse_551("\u{FEFF}0 @a 1@ NOTE Éva\n\r\t1 CONC  a@@b\r\n\r  \n1 CONT\r1 CONT @@id@@\n", false)
     assert parsed.problems.is_empty()
     let nodes = parsed.nodes
     assert nodes.len() == 4
@@ -12,7 +12,7 @@ test "5.5.1 chapter 1 preserves physical lines and distinct CONT and CONC values
 }
 
 test "5.5.1 pp. 12–14 non_at may follow an escape directly and @@ is literal throughout text" {
-    let parsed = parse_551("0 DATE BET @#DJULIAN@1600 AND @#DFRENCH R@ 2 VEND 1\n0 NOTE a@@@@b @@I-1@@\n0 NOTE @I-1@\n")
+    let parsed = parse_551("0 DATE BET @#DJULIAN@1600 AND @#DFRENCH R@ 2 VEND 1\n0 NOTE a@@@@b @@I-1@@\n0 NOTE @I-1@\n", false)
     assert parsed.problems.is_empty()
     assert parsed.nodes[0].value == "BET @#DJULIAN@1600 AND @#DFRENCH R@ 2 VEND 1"
     assert !parsed.nodes[0].pointer
@@ -21,7 +21,7 @@ test "5.5.1 pp. 12–14 non_at may follow an escape directly and @@ is literal t
 }
 
 priv fn check_551_line(mut report: Report, rule: str, raw: str, ending: str, expected: Vec<ProblemKind>) {
-    let errors = parse_551("$raw$ending").problems
+    let errors = parse_551("$raw$ending", false).problems
     compare_problem_kinds(mut report, rule, std.json.encode("$raw$ending"), errors, expected)
     if errors.len() == 1 && expected.len() == 1 {
         compare_rule(mut report, rule, "${std.json.encode(raw)} line ${raw.lines().len()}",
@@ -57,7 +57,7 @@ test "5.5.1 pp. 10–17 and 21 malformed lines report the violated production" {
 test "5.5.1 pp. 11–17 XREF and pointer allow 22 characters with initial alphanum" {
     let report = Report {}
     for id in ["@_@", "@a.b-1@", "@1 2@", "@I132!1@", "@a123456789123456789é@"] {
-        let parsed = parse_551("0 $id INDI\n1 ALIA $id\n")
+        let parsed = parse_551("0 $id INDI\n1 ALIA $id\n", false)
         compare_problem_kinds(mut report, "valid XREF", id, parsed.problems, [])
         let retained = parsed.nodes.len() == 2 && parsed.nodes[0].xref == id &&
             parsed.nodes[1].pointer && parsed.nodes[1].value == id
@@ -104,7 +104,7 @@ test "5.5.1 p. 11 counts characters through the terminator before unescaping" {
 }
 
 test "5.5.1 p. 15 recovery keeps siblings and the unterminated record, excluding orphaned descendants" {
-    let parsed = parse_551("0 INDI\n1 BIRT\n1 BAD-\n2 DATE 1900\n1 SEX X\n0 TRLR")
+    let parsed = parse_551("0 INDI\n1 BIRT\n1 BAD-\n2 DATE 1900\n1 SEX X\n0 TRLR", false)
     assert parsed.problems.len() == 2
     assert parsed.problems[0].line == 3 && parsed.problems[0].kind is .Legacy { rule: .InvalidTag }
     assert parsed.problems[1].line == 6 && parsed.problems[1].kind is .MissingTerminator
@@ -112,4 +112,40 @@ test "5.5.1 p. 15 recovery keeps siblings and the unterminated record, excluding
     assert parsed.nodes[0].incomplete && !parsed.nodes[1].incomplete
     assert parsed.nodes[2].line == 5 && parsed.nodes[3].tag == "TRLR"
     assert !parsed.lost_record
+}
+
+test "5.5.1 pp. 11 and 15 readers tolerate blank lines and indentation but writers should omit them" {
+    let report = Report {}
+    for gap in [" ", "\t", "\n", " \t\n"] {
+        let text = "0 @I@ INDI\n${gap}1 NAME Jo\n"
+        expect_advice_551(mut report, "whitespace", text, .TransmissionWhitespace, [2])?
+    }
+    expect_advice_551(mut report, "value space", "0 @N@ NOTE  Jo\n", .TransmissionWhitespace, [])?
+    finish_gedcom_report(report, "5.5.1 level alignment")
+}
+
+test "5.5.1 pp. 12–14 recommend a space after an escape sequence" {
+    let report = Report {}
+    for value in ["@#DJULIAN@1900", "BET @#DJULIAN@ 1890 AND @#DJULIAN@1900"] {
+        let text = "0 @I@ INDI\n1 BIRT\n2 DATE $value\n"
+        expect_advice_551(mut report, "escape", text, .EscapeSpace, [3])?
+    }
+    for value in ["@#DJULIAN@ 1900", "(@@#DJULIAN@@1900)"] {
+        let text = "0 @I@ INDI\n1 BIRT\n2 DATE $value\n"
+        expect_advice_551(mut report, "escape", text, .EscapeSpace, [])?
+    }
+    finish_gedcom_report(report, "5.5.1 escape spacing")
+}
+
+test "5.5.1 pp. 10–11 recommend logical records shorter than 32K characters" {
+    let report = Report {}
+    let full = "0 @N@ NOTE ${std.text.repeat("界", 243)}\n"
+    let continuation = "1 CONT ${std.text.repeat("界", 247)}\n"
+    let prefix = "$full${std.text.repeat(continuation, 127)}"
+    for length in [119u64, 120, 121] {
+        let text = "${prefix}1 CONT ${std.text.repeat("a", length)}\n${SUBMITTER_551}"
+        let lines: Vec<u64> = if length < 120 { [] } else { [1] }
+        expect_advice_551(mut report, "logical record $length", text, .RecordSize, lines)?
+    }
+    finish_gedcom_report(report, "5.5.1 logical record size")
 }

@@ -84,7 +84,7 @@ priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, vali
 }
 
 priv fn record_errors_551(text: str) -> Vec<Problem> fails { std.sys.IoError } {
-    let (_, errors) = record_result_551(text, parse_551(text), false)?
+    let (_, errors) = record_result_551(text, parse_551(text, false), false)?
     move errors
 }
 

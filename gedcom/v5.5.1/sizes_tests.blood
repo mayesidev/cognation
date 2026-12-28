@@ -57,7 +57,7 @@ test "5.5.1 pp. 36 and 51 expressly allow short child sealing codes BIC and DNS"
     let example = value_records_551("LDS_CHILD_SEALING_DATE_STATUS")
     for status in ["BIC", "bic", "DNS", "dns"] {
         let text = example.replace("{value}", status)
-        let (notices, errors) = record_result_551(text, parse_551(text), true)?
+        let (notices, errors) = record_result_551(text, parse_551(text, true), true)?
         let rule = std.text.ascii_upper_str(status)
         compare_problem_kinds(mut report, rule, text, errors, [])
         for item in notices {
@@ -193,8 +193,8 @@ priv fn check_size_boundary_551(mut report: Report, primitive: str, example: str
     let line = example.split("{value}")[0].lines().len()
     let text = example.replace("{value}", value)
     let physical = text.lines()[line - 1]
-    let parsed = if std.text.char_count(physical) + 1 <= 255 { parse_551(text) } else {
-        let short = parse_551(example)
+    let parsed = if std.text.char_count(physical) + 1 <= 255 { parse_551(text, false) } else {
+        let short = parse_551(example, false)
         if short.nodes.len() < line || short.nodes[line - 1].value != "{value}" {
             compare_rule(mut report, primitive, "field on line $line", std.json.encode(example))
             return

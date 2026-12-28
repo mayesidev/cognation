@@ -21,7 +21,7 @@ priv fn identifier_551(raw: str, mut start: u64, line: u64) -> str fails { Probl
     move id
 }
 
-priv fn decode_text_551(value: str, line: u64, preserve_escapes: bool) -> str fails { Problem } {
+priv fn decode_text_551(value: str, line: u64, preserve_escapes: bool, mut missing_space: bool) -> str fails { Problem } {
     let i: u64 = 0
     let escape: Option<u64> = .None
     let decoded = ""
@@ -39,6 +39,7 @@ priv fn decode_text_551(value: str, line: u64, preserve_escapes: bool) -> str fa
             if at == open || i == value.len() {
                 fail problem_551(line, .InvalidEscape)
             }
+            if value.byte(i) != ' ' { missing_space = true }
             escape = .None
         } else if i < value.len() && value.byte(i) == '#' {
             i += 1
@@ -52,7 +53,8 @@ priv fn decode_text_551(value: str, line: u64, preserve_escapes: bool) -> str fa
     move decoded
 }
 
-priv fn value_551(raw: str, end: u64, tag: str, line: u64) -> (str, bool) fails { Problem } {
+priv fn value_551(raw: str, end: u64, tag: str, line: u64, mut missing_space: bool)
+    -> (str, bool) fails { Problem } {
     if end == raw.len() { return ("", false) }
     let value = raw[end + 1..raw.len()]
     if value.is_empty() { fail problem(line, .MissingValue { tag: tag.clone() }) }
@@ -60,10 +62,10 @@ priv fn value_551(raw: str, end: u64, tag: str, line: u64) -> (str, bool) fails 
         if !reference_551(value) { fail problem(line, .InvalidPointer { tag: tag.clone() }) }
         return (raw[end + 1..raw.len()].clone(), true)
     }
-    (decode_text_551(value, line, tag == "DATE")?, false)
+    (decode_text_551(value, line, tag == "DATE", mut missing_space)?, false)
 }
 
-priv fn parse_line_551(raw: str, line: u64) -> Structure fails { Problem } {
+priv fn parse_line_551(raw: str, line: u64, mut missing_space: bool) -> Structure fails { Problem } {
     let prefix = level_delimiter(raw, 0)
     if prefix > 2 && digits(raw[0..prefix]) {
         fail problem_551(line, .InvalidLevel)
@@ -82,26 +84,44 @@ priv fn parse_line_551(raw: str, line: u64) -> Structure fails { Problem } {
     if tag.len() > 31 || !tag_chars(tag) {
         fail problem_551(line, .InvalidTag)
     }
-    let (value, pointer) = value_551(raw, end, tag, line)?
+    let (value, pointer) = value_551(raw, end, tag, line, mut missing_space)?
     Structure { line, level, xref: move xref, tag: raw[start..end].clone(), value: move value, pointer }
 }
 
-priv fn parse_551(text: str) -> Parsed {
+priv fn parse_551(text: str, details: bool) -> Parsed {
     let parsed = Parsed {}
     let resume: Option<u64> = .None
     let line: u64 = 1
+    let record_line: u64 = 1
+    let record_size: u64 = 0
     let start: u64 = if text.starts_with("\u{FEFF}") { 3 } else { 0 }
     while start < text.len() {
         let (end, next) = line_bounds_551(text, start, .Narrow)
         let physical = text[start..end]
         let raw = physical[level_start(physical)..physical.len()]
+        if details && (raw.is_empty() || raw.len() != physical.len()) {
+            parsed.notices.push(notice(line, .TransmissionWhitespace))
+        }
         if !raw.is_empty() {
             if end == next { parsed.problems.push(problem(line, .MissingTerminator)) }
-            if std.text.char_count(raw) + (next - end) > 255 {
+            let length = std.text.char_count(raw) + (next - end)
+            if length > 255 {
                 parsed.problems.push(problem_551(line, .LineTooLong))
             }
             let result = try {
-                let node = parse_line_551(raw, line)?
+                let missing_space = false
+                let node = parse_line_551(raw, line, mut missing_space)?
+                if details {
+                    if missing_space { parsed.notices.push(notice(line, .EscapeSpace)) }
+                    if node.level == 0 {
+                        record_line = line
+                        record_size = 0
+                    }
+                    if record_size < 32768 && record_size + length >= 32768 {
+                        parsed.notices.push(notice(record_line, .RecordSize))
+                    }
+                    record_size += length
+                }
                 if resume is .None || (resume is .Some(level) && node.level <= level) {
                     let count = parsed.nodes.len()
                     if node.level > 0 && (count == 0 || node.level > parsed.nodes[count - 1].level + 1) {

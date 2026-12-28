@@ -13,7 +13,7 @@ priv fn observed_notices_551(mut report: Report, rule: str, text: str, details: 
                     compare_rule(mut report, rule, "valid", "line ${errors[0].line}: ${errors[0].message}")
                     return []
                 }
-                let (isolated, _) = check_records_551(parse_551(text), details)?
+                let (isolated, _) = check_records_551(parse_551(text, details), details)?
                 move isolated
             },
             _ => ?
@@ -35,7 +35,7 @@ priv fn check_notice_551(mut report: Report, rule: str, text: str, kind: NoticeK
 
 priv fn expect_advice_551(mut report: Report, rule: str, text: str, kind: NoticeKind, lines: Vec<u64>)
     fails { std.sys.IoError } {
-    let (notices, errors) = record_result_551(text, parse_551(text), true)?
+    let (notices, errors) = record_result_551(text, parse_551(text, true), true)?
     compare_problem_kinds(mut report, rule, text, errors, [])
     let actual: Vec<u64> = []
     for item in notices {
