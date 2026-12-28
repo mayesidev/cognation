@@ -14,18 +14,19 @@ test "GEDCOM 5.5.1 pp. 54–56 personal names and their variants have five surna
     finish_report(report, "GEDCOM 5.5.1 surname delimiters")
 }
 
-test "GEDCOM 5.5.1 pp. 54–56 and 72 name text allows diacritics, ellipses and quoted nicknames" {
+test "GEDCOM 5.5.1 pp. 54–56 and 69 allow diacritics and ellipses but remove quoted nicknames" {
     let report = Report {}
     for primitive in ["NAME_PERSONAL", "NAME_PHONETIC_VARIATION", "NAME_ROMANIZED_VARIATION"] {
-        for value in ["Élodie", "E\u{301}lodie", "Anne-Marie", "O’Neil", "O'Neil", "山田", "Pa...", "Edward \"Ted\""] {
+        for value in ["Élodie", "E\u{301}lodie", "Anne-Marie", "O’Neil", "O'Neil", "山田", "Pa..."] {
             expect_legacy_value(mut report, primitive, value, true)?
         }
-        for value in ["Lee, William", "William 2", "William ２", "William + Lee", "William@@Lee", "William \"Will"] {
+        for value in ["Lee, William", "William 2", "William ２", "William + Lee", "William@@Lee", "William \"Will", "Edward \"Ted\" /Hill/"] {
             expect_legacy_value(mut report, primitive, value, false)?
         }
     }
     expect_legacy_value(mut report, "NAME_PERSONAL", "William /Lee2/", false)?
     expect_legacy_value(mut report, "NAME_PERSONAL", "William /Lee/ 2", false)?
+    expect_valid_records_551(mut report, "NICK", "0 @I@ INDI\n1 NAME Edward /Hill/\n2 NICK Ted\n")?
     finish_report(report, "GEDCOM 5.5.1 name text")
 }
 

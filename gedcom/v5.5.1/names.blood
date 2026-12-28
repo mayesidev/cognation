@@ -1,7 +1,6 @@
 namespace cognation
 
 priv fn legacy_name_text(value: str) -> bool {
-    let quoted = false
     let i: u64 = 0
     while i < value.len() {
         let c = std.text.decode_char(value, i).c
@@ -9,11 +8,10 @@ priv fn legacy_name_text(value: str) -> bool {
         if std.text.is_alphabetic(c) { continue }
         match c {
             ' ' | '-' | '‐' | '‑' | '.' | '…' | '\'' | '’' | '·' | '・' => (),
-            '"' => quoted = !quoted,
             _ => return false
         }
     }
-    !quoted && !value.trim().is_empty()
+    !value.trim().is_empty()
 }
 
 priv fn legacy_name_error(value: str) -> str {
@@ -26,7 +24,7 @@ priv fn legacy_name_error(value: str) -> str {
     }
     for part in parts {
         if !part.is_empty() && !legacy_name_text(part) {
-            return "use name text without numbers, commas or special symbols and pair nickname quotes"
+            return "use name text without numbers, commas or special symbols and put nicknames in NICK"
         }
     }
     ""
