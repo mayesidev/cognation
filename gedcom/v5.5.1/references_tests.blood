@@ -146,3 +146,22 @@ test "5.5.1 pp. 24, 28, 57 and 59 require TempleReady for ordinance clearance su
     }
     finish_gedcom_report(report, "5.5.1 RECEIVING_SYSTEM_NAME")
 }
+
+test "5.5.1 p. 16 a pointer beginning with ! assumes the enclosing record identifier" {
+    let report = Report {}
+    let first = "0 @P@ INDI\n"
+    let item = "1 @P!1@ _ITEM Text\n"
+    let other = "0 @Q@ INDI\n1 @Q!1@ _ITEM Text\n"
+    for pointer in ["@!1@", "@P!1@"] {
+        let link = "1 _REF $pointer\n"
+        expect_valid_records_551(mut report, "local pointer", "$first$item$link$other")?
+        expect_valid_records_551(mut report, "local pointer", "$other$first$link$item")?
+        expect_record_error_551(mut report, "local pointer", "$first$link$other", 2,
+            .UnresolvedPointer { id: "@P!1@" })?
+    }
+    expect_record_error_551(mut report, "missing substructure", "${first}1 _REF @!@\n$item", 2,
+        .InvalidPointer { tag: "_REF" })?
+    expect_record_error_551(mut report, "identifier", "${first}1 @!1@ _ITEM Text\n1 NAME Jo\n", 2,
+        .Legacy { rule: .InvalidIdentifier })?
+    finish_gedcom_report(report, "5.5.1 intra-record pointers")
+}
