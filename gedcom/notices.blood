@@ -21,6 +21,10 @@ pub enum NoticeKind {
 }
 
 priv fn notice(line: u64, move kind: NoticeKind) -> Notice {
+    notice_with_detail(line, move kind, "")
+}
+
+priv fn notice_with_detail(line: u64, move kind: NoticeKind, detail: str) -> Notice {
     let message = match kind {
         .MissingBom => "start the file with a UTF-8 byte order mark",
         .MixedEndings => "use the same line ending throughout the file",
@@ -58,8 +62,8 @@ priv fn notice(line: u64, move kind: NoticeKind) -> Notice {
         .NameTranslation => "use the same name pieces in the original and its translation",
         .LocalPath => "prefer local media paths under media/",
         .EventClassification => "use TYPE to classify this EVEN",
-        .LegacyFieldSize => "value outside the recommended fixed field size",
-        .LegacyRegistration => "registration cannot be checked offline",
+        .LegacyFieldSize => detail.clone(),
+        .LegacyRegistration => "cannot verify $detail against the external registry",
         .LegacyCalendar => "GEDCOM 5.5.1 does not define the calendar rules for this date",
         .LegacySource => "the contents of a source description require manual review",
         .NewerVersion => "newer minor version, only rules reviewed through GEDCOM $GEDCOM_RELEASE were checked",

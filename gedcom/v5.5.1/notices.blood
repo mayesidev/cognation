@@ -5,16 +5,11 @@ priv fn review_legacy_value(node: Structure, primitive: str, mut notices: Vec<No
         legacy_value_size_notice(primitive, node.value.replace("@@", "@"))
     } else { legacy_value_size_notice(primitive, node.value) }
     if !size.is_empty() {
-        notices.push(Notice {
-            line: node.line, kind: .LegacyFieldSize, unverified: false, message: "${node.tag} $size"
-        })
+        notices.push(notice_with_detail(node.line, .LegacyFieldSize, "${node.tag} $size"))
     }
     match primitive {
         "APPROVED_SYSTEM_ID" | "TEMPLE_CODE" | "ANCESTRAL_FILE_NUMBER" | "SUBMITTER_REGISTERED_RFN" |
-        "PERMANENT_RECORD_FILE_NUMBER" => notices.push(Notice {
-            line: node.line, kind: .LegacyRegistration, unverified: true,
-            message: "cannot verify $primitive against the external registry"
-        }),
+        "PERMANENT_RECORD_FILE_NUMBER" => notices.push(notice_with_detail(node.line, .LegacyRegistration, primitive)),
         "SOURCE_DESCRIPTION" => notices.push(notice(node.line, .LegacySource)),
         _ => ()
     }
