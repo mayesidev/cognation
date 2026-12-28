@@ -80,3 +80,33 @@ priv fn legacy_value_size_notice(primitive: str, value: str) -> str {
     if minimum == maximum { return "recommended field size is $maximum, actual length is $length" }
     "recommended field size is $minimum to $maximum characters, actual length is $length"
 }
+
+priv fn review_component_size(node: Structure, primitive: str, value: str, mut notices: Vec<Notice>) {
+    let size = legacy_value_size_notice(primitive, value)
+    if !size.is_empty() {
+        notices.push(notice_with_detail(node.line, .LegacyFieldSize, "${node.tag} $primitive $size"))
+    }
+}
+
+priv fn review_field_sizes(node: Structure, primitive: str, mut notices: Vec<Notice>) {
+    let size = if node.tag == "DATE" {
+        legacy_value_size_notice(primitive, node.value.replace("@@", "@"))
+    } else { legacy_value_size_notice(primitive, node.value) }
+    if !size.is_empty() {
+        notices.push(notice_with_detail(node.line, .LegacyFieldSize, "${node.tag} $size"))
+    }
+    match primitive {
+        "PERMANENT_RECORD_FILE_NUMBER" => {
+            let parts = node.value.split(":")
+            review_component_size(node, "REGISTERED_RESOURCE_IDENTIFIER", parts[0], mut notices)
+            review_component_size(node, "RECORD_IDENTIFIER", parts[1], mut notices)
+        },
+        "NAME_PIECE_GIVEN" | "NAME_PIECE_SURNAME" | "EVENTS_RECORDED" => {
+            let part = if primitive == "EVENTS_RECORDED" { "EVENT_ATTRIBUTE_TYPE" } else { "NAME_PIECE" }
+            for item in node.value.split(",") {
+                review_component_size(node, part, item.trim(), mut notices)
+            }
+        },
+        _ => ()
+    }
+}

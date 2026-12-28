@@ -1,12 +1,7 @@
 namespace cognation
 
 priv fn review_legacy_value(node: Structure, primitive: str, mut notices: Vec<Notice>) {
-    let size = if node.tag == "DATE" {
-        legacy_value_size_notice(primitive, node.value.replace("@@", "@"))
-    } else { legacy_value_size_notice(primitive, node.value) }
-    if !size.is_empty() {
-        notices.push(notice_with_detail(node.line, .LegacyFieldSize, "${node.tag} $size"))
-    }
+    review_field_sizes(node, primitive, mut notices)
     match primitive {
         "APPROVED_SYSTEM_ID" | "TEMPLE_CODE" | "ANCESTRAL_FILE_NUMBER" | "SUBMITTER_REGISTERED_RFN" |
         "PERMANENT_RECORD_FILE_NUMBER" => notices.push(notice_with_detail(node.line, .LegacyRegistration, primitive)),

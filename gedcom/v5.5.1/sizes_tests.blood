@@ -139,7 +139,7 @@ priv fn size_example_551(primitive: str) -> str {
         "MULTIMEDIA_FILE_REFERENCE" | "NAME_OF_PRODUCT" | "NAME_PERSONAL" | "NAME_PHONETIC_VARIATION" |
         "NAME_ROMANIZED_VARIATION" | "NAME_TYPE" | "PHONETIC_TYPE" | "ROMANIZED_TYPE" | "SOCIAL_SECURITY_NUMBER" |
         "SUBMITTER_REGISTERED_RFN" | "PLACE_LATITUDE" | "PLACE_LONGITUDE" | "DATE_VALUE" | "DATE_LDS_ORD" |
-        "DATE_PERIOD" | "ENTRY_RECORDING_DATE" | "ROLE_IN_EVENT" | "PERMANENT_RECORD_FILE_NUMBER" |
+        "DATE_PERIOD" | "ENTRY_RECORDING_DATE" | "ROLE_IN_EVENT" |
         "AGE_AT_EVENT" | "TIME_VALUE" => value_records_551(primitive),
         _ => ""
     }
@@ -157,7 +157,14 @@ priv fn check_size_boundary_551(mut report: Report, primitive: str, example: str
         "PLACE_LONGITUDE" => "E1.${std.text.repeat("1", length - 3)}",
         "DATE_VALUE" | "DATE_LDS_ORD" | "ENTRY_RECORDING_DATE" | "ROLE_IN_EVENT" => "(${std.text.repeat("a", length - 2)})",
         "DATE_PERIOD" => "TO ${std.text.repeat("1", length - 3)}",
-        "PERMANENT_RECORD_FILE_NUMBER" => "A:${std.text.repeat("1", length - 2)}",
+        "EVENTS_RECORDED" => {
+            let prefix = std.text.repeat("BIRT, ", 14)
+            "$prefix${std.text.repeat("a", length - prefix.len())}"
+        },
+        "NAME_PIECE_GIVEN" | "NAME_PIECE_SURNAME" => {
+            let prefix = "${std.text.repeat("界", 60)}, "
+            "$prefix${std.text.repeat("界", length - std.text.char_count(prefix))}"
+        },
         "AGE_AT_EVENT" => "${std.text.repeat("1", length - 1)}y",
         "TIME_VALUE" => "12:34:56.${std.text.repeat("1", length - 9)}",
         "COUNT_OF_CHILDREN" | "COUNT_OF_MARRIAGES" | "GENERATIONS_OF_ANCESTORS" | "GENERATIONS_OF_DESCENDANTS" |
@@ -211,4 +218,67 @@ test "5.5.1 pp. 23–65 with errata apply field size recommendations in characte
     }
     finish_gedcom_report(report, "5.5.1 field sizes")
     assert report.rules.len() == 143
+}
+
+test "5.5.1 pp. 41, 48–50 and 55–60 size recommendations apply to individual components" {
+    let report = Report {}
+    let resource = std.text.repeat("R", 25)
+    let record = std.text.repeat("1", 18)
+    let name = std.text.repeat("界", 90)
+    let event = std.text.repeat("A", 15)
+    let cases: Vec<(str, str, Vec<str>)> = [
+        ("PERMANENT_RECORD_FILE_NUMBER", "$resource:$record", []),
+        ("PERMANENT_RECORD_FILE_NUMBER", "${resource}X:$record", ["REGISTERED_RESOURCE_IDENTIFIER"]),
+        ("PERMANENT_RECORD_FILE_NUMBER", "$resource:${record}X", ["RECORD_IDENTIFIER"]),
+        ("PERMANENT_RECORD_FILE_NUMBER", "${resource}X:${record}X", ["REGISTERED_RESOURCE_IDENTIFIER", "RECORD_IDENTIFIER"]),
+        ("PERMANENT_RECORD_FILE_NUMBER", "A:${std.text.repeat("1", 88)}", ["RECORD_IDENTIFIER"]),
+        ("PERMANENT_RECORD_FILE_NUMBER", "A:${std.text.repeat("1", 89)}", ["RECORD_IDENTIFIER", "1 to 90"]),
+        ("SUBMITTER_REGISTERED_RFN", "${record}X", []),
+        ("NAME_PIECE_GIVEN", "Jo, $name", []),
+        ("NAME_PIECE_GIVEN", "Jo, ${name}X", ["NAME_PIECE"]),
+        ("NAME_PIECE_SURNAME", "$name, Li", []),
+        ("NAME_PIECE_SURNAME", "${name}X, Li", ["NAME_PIECE"]),
+        ("EVENTS_RECORDED", "BIRT, $event", []),
+        ("EVENTS_RECORDED", "BIRT, ${event}X", ["EVENT_ATTRIBUTE_TYPE"])
+    ]
+    for (field_name, value, expected) in cases {
+        let fixture = if field_name == "PERMANENT_RECORD_FILE_NUMBER" {
+            value_records_551(field_name)
+        } else { size_example_551(field_name) }
+        let text = fixture.replace("{value}", value)
+        let line = fixture.split("{value}")[0].lines().len()
+        let (notices, errors) = record_result_551(text, parse_551(text), true)?
+        compare_problem_kinds(mut report, field_name, text, errors, [])
+        let actual: Vec<str> = []
+        for item in notices {
+            if item.kind != .LegacyFieldSize { continue }
+            if item.line != line || item.unverified { compare_rule(mut report, field_name, "advice on line $line", item.message) }
+            actual.push(item.message.clone())
+        }
+        let matched = actual.len() == expected.len()
+        for component in expected {
+            if !actual.any({ message => message.contains(component) }) { matched = false }
+        }
+        if !matched { compare_rule(mut report, field_name, "$value: ${std.json.encode(expected)}", std.json.encode(actual)) }
+    }
+    finish_gedcom_report(report, "5.5.1 field components")
+}
+
+test "5.5.1 pp. 11, 17 and 56 recommend 15 characters for a user-defined tag" {
+    let report = Report {}
+    for prefix in ["0 @I@ INDI\n1", "0 @I@ INDI\n1 _GROUP\n2"] {
+        for length in [15u64, 16, 31] {
+            let tag = "_${std.text.repeat("A", length - 1)}"
+            let text = "$prefix $tag x\n"
+            let (notices, errors) = record_result_551(text, parse_551(text), true)?
+            compare_problem_kinds(mut report, "NEW_TAG", text, errors, [])
+            let lines: Vec<u64> = []
+            for item in notices {
+                if item.kind == .LegacyFieldSize && !item.unverified { lines.push(item.line) }
+            }
+            let expected: Vec<u64> = if length == 15 { [] } else { [text.lines().len()] }
+            compare_rule(mut report, "NEW_TAG", "$tag ${std.json.encode(expected)}", "$tag ${std.json.encode(lines)}")
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 NEW_TAG")
 }
