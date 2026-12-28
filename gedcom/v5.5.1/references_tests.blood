@@ -165,3 +165,30 @@ test "5.5.1 p. 16 a pointer beginning with ! assumes the enclosing record identi
         .Legacy { rule: .InvalidIdentifier })?
     finish_gedcom_report(report, "5.5.1 intra-record pointers")
 }
+
+test "5.5.1 pp. 16, 23–40 and 64–65 each XREF type requires a matching record" {
+    let report = Report {}
+    let individual = "0 @I@ INDI\n"
+    let header = legacy_header_551()
+    let cases: Vec<(str, str, str, str)> = [
+        ("FAM", individual.clone(), "FAMC", "FAM\n1 NCHI 1"),
+        ("INDI", individual.clone(), "ALIA", "INDI\n1 NAME Jo"),
+        ("NOTE", individual.clone(), "NOTE", "NOTE Text"),
+        ("OBJE", individual.clone(), "OBJE", "OBJE\n1 FILE a.jpg\n2 FORM jpg"),
+        ("REPO", "0 @B@ SOUR\n", "REPO", "REPO\n1 NAME Archive"),
+        ("SOUR", individual.clone(), "SOUR", "SOUR\n1 TITL Book"),
+        ("SUBM", individual.clone(), "SUBM", "SUBM\n1 NAME Jo"),
+        ("SUBN", header, "SUBN", "SUBN\n1 ANCE 1")
+    ]
+    for (target, parent, tag, body) in cases {
+        let rule = "XREF:$target"
+        let prefix = "${parent}1 $tag @T@\n"
+        let support = if target == "SUBN" { SUBMITTER_551 } else { "" }
+        let line = prefix.lines().len()
+        expect_valid_records_551(mut report, rule, "${prefix}0 @T@ $body\n$support")?
+        expect_record_error_551(mut report, rule, "$prefix$support", line, .UnresolvedPointer { id: "@T@" })?
+        expect_record_error_551(mut report, rule, "${prefix}0 @T@ _OTHER Test\n$support", line,
+            .WrongTarget { tag: tag.clone(), target: "_OTHER", expected: target.clone() })?
+    }
+    finish_gedcom_report(report, "5.5.1 typed pointers")
+}
