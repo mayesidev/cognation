@@ -249,7 +249,7 @@ test "5.5.1 p. 17 tag prefixes remain significant when an identifier is damaged"
 test "5.5.1 pp. 11 and 64 only damage within the identifier affects uniqueness" {
     let report = Report {}
     for (first, duplicate) in [("@I�@ NOTE ?", true), ("@I?@ NOTE �", false), ("@I?@ NOTE ?", false)] {
-        let file = legacy_document("0 $first\n0 @I�@ NOTE Second\n")
+        let file = legacy_document("0 $first\n0 @I�@ NOTE Second\n0 @I@ INDI\n1 FAMC @F@\n")
         for format in ["UTF-8", "UTF-16LE", "UTF-16BE"] {
             let encoding = if format == "UTF-8" { "UTF-8" } else { "UNICODE" }
             let text = file.replace("UTF-8", encoding)
@@ -267,8 +267,10 @@ test "5.5.1 pp. 11 and 64 only damage within the identifier affects uniqueness" 
             }
             let errors = file_errors_551(bytes)?
             let rule = "$format $first"
-            compare_rule(mut report, rule, if duplicate { "2 errors" } else { "1 errors" }, "${errors.len()} errors")
+            compare_rule(mut report, rule, if duplicate { "3 errors" } else { "2 errors" }, "${errors.len()} errors")
             compare_problem(mut report, rule, text, errors.get_cloned(0), 10, .Legacy { rule: .InvalidEncoding { encoding } })
+            compare_problem(mut report, rule, text, errors.get_cloned(if duplicate { 2 } else { 1 }), 13,
+                .UnresolvedPointer { id: "@F@" })
             if duplicate {
                 compare_problem(mut report, rule, text, errors.get_cloned(1), 11,
                     .DuplicateIdentifier { id: "@I�@", first_line: 10 })

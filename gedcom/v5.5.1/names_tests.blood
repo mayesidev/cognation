@@ -22,6 +22,7 @@ test "GEDCOM 5.5.1 pp. 54–56 and 69 allow diacritics and ellipses but remove q
             expect_legacy_value(mut report, primitive, value, true)?
         }
         for value in ["Lee, William", "William 2", "William ２", "Ann Ⅳ", "Ⓐnn",
+                      "Jo\u{0D4E}2Lee", "Jo\u{0D4E},Lee",
                       "A\u{1F3FB}nn", "A\u{20E3}nn", "A\u{FE0F}nn", "William + Lee", "William@@Lee",
                       "William \"Will", "Edward \"Ted\" /Hill/"] {
             expect_legacy_value(mut report, primitive, value, false)?
