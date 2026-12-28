@@ -73,16 +73,16 @@ test "5.5.1 pp. 23–24 a submission does not satisfy the minimum RECORD count" 
 }
 
 priv fn file_errors_551(bytes: [u8]) -> Vec<Problem> fails { std.sys.IoError, std.Malformed } {
-    file_field_errors_551(bytes, [])?
+    file_problems_551(bytes, file_diagnostics_551(bytes)?, [])?
 }
 
-priv fn file_field_errors_551(bytes: [u8], tested_lines: Vec<u64>) -> Vec<Problem> fails { std.sys.IoError, std.Malformed } {
+priv fn file_diagnostics_551(bytes: [u8]) -> Vec<Problem> fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Random.Fixed, NoImages } {
         try {
             let _ = assess_bytes(bytes, false)?
             []
         } catch {
-            Violations { problems } => file_problems_551(bytes, move problems, tested_lines)?,
+            Violations { problems } => move problems,
             _ => ?
         }
     }
@@ -159,7 +159,7 @@ priv fn check_recovery_diagnostic_551(mut report: Report, example: str, errors: 
 priv fn check_header_recovery_551(mut report: Report, example: str, bytes: [u8], line: u64,
     expected: RecoveryDiagnostic551, body_line: u64) fails { std.sys.IoError } {
     let _ = report.rules.insert("declared encoding")
-    let errors = file_field_errors_551(bytes, [line, body_line]) catch {
+    let diagnostics = file_diagnostics_551(bytes) catch {
         std.Malformed { at } => {
             let failure = FailureCase551 { location: "byte $at", input: example.clone() }
             group_failure_551(mut report, "declared encoding", "read as UTF-8", failure)
@@ -167,16 +167,24 @@ priv fn check_header_recovery_551(mut report: Report, example: str, bytes: [u8],
         },
         _ => ?
     }
-    check_recovery_diagnostic_551(mut report, example, errors, line, expected)
-    check_recovery_diagnostic_551(mut report, example, errors, body_line, .InvalidValue { tag: "SEX", primitive: "SEX_VALUE" })
-    let _ = report.rules.insert("diagnostic count and order")
+    let _ = report.rules.insert("diagnostic order")
     let previous: u64 = 0
-    for error in errors {
-        if error.line < previous || (error.line != line && error.line != body_line) {
-            let failure = FailureCase551 { location: "line ${error.line}", input: example.clone() }
-            group_failure_551(mut report, "diagnostic count and order", "unexpected ${error.message}", failure)
+    for error in diagnostics {
+        if error.line < previous {
+            let failure = FailureCase551 { location: "line ${error.line} after $previous", input: example.clone() }
+            group_failure_551(mut report, "diagnostic order", "expected file order", failure)
         }
         previous = error.line
+    }
+    let errors = file_problems_551(bytes, move diagnostics, [line, body_line])?
+    check_recovery_diagnostic_551(mut report, example, errors, line, expected)
+    check_recovery_diagnostic_551(mut report, example, errors, body_line, .InvalidValue { tag: "SEX", primitive: "SEX_VALUE" })
+    let _ = report.rules.insert("unexpected diagnostics")
+    for error in errors {
+        if error.line != line && error.line != body_line {
+            let failure = FailureCase551 { location: "line ${error.line}", input: example.clone() }
+            group_failure_551(mut report, "unexpected diagnostics", error.message, failure)
+        }
     }
 }
 
