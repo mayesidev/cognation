@@ -1,72 +1,67 @@
 namespace cognation
 
-test "5.5.1 p. 25 prefers chronological CHIL links when birth dates establish the order" {
-    let report = Report {}
+priv fn child_orders_551() -> Vec<(str, Vec<u64>, bool)> {
+    let cases: Vec<(str, Vec<u64>, bool)> = []
     let family = "0 @F@ FAM\n1 CHIL @A@\n1 CHIL @B@\n"
     let first = "0 @A@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE"
     let second = "0 @B@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE"
-    check_notice_551(mut report, "inspect", legacy_document("$family$first 1901\n$second 1900\n"), .BirthOrder, false, [12])?
     for (later, earlier) in [("1901", "01900"), ("1699/00", "1600"),
         ("29 FEB 1695/96", "1 MAR 1695"), ("1 MAR 1696", "29 FEB 1696/97"), ("MAY 1900", "1 APR 1900"), ("3 MAY 1900", "2 MAY 1900"),
         ("2B.C.", "3 B.C."), ("@#DJULIAN@ 1901", "@#DJULIAN@1900"),
         ("@#DHEBREW@ ADS 5784", "@#DHEBREW@ ADR 5784"), ("@#DFRENCH R@ COMP 3", "@#DFRENCH R@ VEND 3")] {
-        let reversed = "$family$first $later\n$second $earlier\n"
-        let ordered = "$family$first $earlier\n$second $later\n"
-        expect_advice_551(mut report, "CHIL", reversed, .BirthOrder, [3])?
-        expect_advice_551(mut report, "CHIL", ordered, .BirthOrder, [])?
-        for text in [ordered, reversed] {
-            expect_record_notice_551(mut report, "comparable", text, .BirthOrderUnknown, true, [])?
-        }
+        cases.push(("$family$first $later\n$second $earlier\n", [3], false))
+        cases.push(("$family$first $earlier\n$second $later\n", [], false))
     }
     for repeat in ["1901", "01901", "1901\n1 BIRT\n2 DATE 1901"] {
-        let text = "$family$first 1901\n1 BIRT\n2 DATE $repeat\n$second 1900\n"
-        expect_advice_551(mut report, "repeated date", text, .BirthOrder, [3])?
-        expect_record_notice_551(mut report, "repeated date", text, .BirthOrderUnknown, true, [])?
+        cases.push(("$family$first 1901\n1 BIRT\n2 DATE $repeat\n$second 1900\n", [3], false))
     }
-    for date in ["1900", "MAY 1900", "ABT 1901", "BET 1900 AND 1902", "(spring)", "@#DJULIAN@ 1901",
-                 "1901\n1 BIRT\n2 DATE 1899", "1901\n1 CHR\n2 DATE 1899"] {
-        let text = "$family$first $date\n$second 1900\n"
-        let lines: Vec<u64> = if date.contains("CHR") { [3] } else { [] }
-        expect_advice_551(mut report, "CHIL", text, .BirthOrder, lines)?
+    cases.push(("$family$first 1900\n$second 1900\n", [], false))
+    cases.push(("$family$first 1901\n1 CHR\n2 DATE 1899\n$second 1900\n", [3], false))
+    for date in ["MAY 1900", "ABT 1901", "BET 1900 AND 1902", "(spring)", "@#DJULIAN@ 1901",
+                 "1901\n1 BIRT\n2 DATE 1899"] {
+        cases.push(("$family$first $date\n$second 1900\n", [], true))
     }
+    let a = "0 @A@ INDI\n1 FAMC @F@\n"
+    let b = "0 @B@ INDI\n1 FAMC @F@\n"
+    let third = "${family}1 CHIL @C@\n"
+    let last = "0 @C@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE"
+    for evidence in ["", "1 BIRT Y\n", "1 BIRT\n2 DATE ABT 1901\n", "1 BIRT\n2 DATE @#DJULIAN@ 1901\n",
+                     "1 BIRT\n2 DATE 1901\n1 BIRT\n2 DATE 1903\n"] {
+        cases.push(("$third$first 1902\n$b$evidence$last 1900\n", [4], true))
+    }
+    for (left, right) in [("1699/00", "1700"), ("1700", "1699/00"), ("1700", "DEC 1699/00")] {
+        cases.push(("$third$first $left\n$second $right\n$last 1699\n", [4], true))
+    }
+    let people = "$first 1900\n$second 1901\n"
+    cases.push(("$family$people", [], false))
+    cases.push(("${family}1 CHIL @A@\n$people", [4], false))
+    cases.push(("${family.replace("1 CHIL @B@", "1 CHIL @A@\n1 CHIL @B@")}$people", [], false))
+    cases.push(("$family$a$b", [], true))
+    cases.push(("0 @F@ FAM\n1 CHIL @B@\n$b", [], false))
+    cases.push(("0 @F@ FAM\n1 CHIL @A@\n1 CHIL @A@\n$a", [], false))
+    move cases
+}
+
+test "5.5.1 pp. 24–25 prefer chronological order for each comparable CHIL link" {
+    let report = Report {}
+    for (records, lines, _) in child_orders_551() {
+        expect_advice_551(mut report, "CHIL order", records, .BirthOrder, lines)?
+    }
+    let family = "0 @F@ FAM\n1 CHIL @A@\n1 CHIL @B@\n"
+    let a = "0 @A@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE 1901\n"
+    let b = "0 @B@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE 1900\n"
+    let file = legacy_document("$family$a$b")
+    check_notice_551(mut report, "CHIL order", file, .BirthOrder, false, [12])?
+    let plain = observed_notices_551(mut report, "validate", file, false)?
+    compare_rule(mut report, "validate", "0", "${plain.len()}")
     finish_gedcom_report(report, "5.5.1 FAM_RECORD")
 }
 
-test "5.5.1 p. 25 report missing birth order evidence once per family and compare the remaining children" {
+test "5.5.1 p. 25 report missing birth order evidence once per family" {
     let report = Report {}
-    let family = "0 @F@ FAM\n1 CHIL @A@\n1 CHIL @B@\n"
-    let first = "0 @A@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE 1902\n"
-    let second = "0 @B@ INDI\n1 FAMC @F@\n"
-    let last = "0 @C@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE 1900\n"
-    for evidence in ["", "1 BIRT Y\n", "1 BIRT\n2 DATE ABT 1901\n", "1 BIRT\n2 DATE @#DJULIAN@ 1901\n",
-                     "1 BIRT\n2 DATE 1901\n1 BIRT\n2 DATE 1903\n"] {
-        let text = "${family}1 CHIL @C@\n$first$second$evidence$last"
-        expect_record_notice_551(mut report, "partial order", text, .BirthOrderUnknown, true, [1])?
-        expect_advice_551(mut report, "known order", text, .BirthOrder, [4])?
+    for (records, _, incomplete) in child_orders_551() {
+        let lines: Vec<u64> = if incomplete { [1] } else { [] }
+        expect_record_notice_551(mut report, "CHIL evidence", records, .BirthOrderUnknown, true, lines)?
     }
-    for (a, b) in [("1699/00", "1700"), ("1700", "1699/00"), ("1700", "DEC 1699/00")] {
-        let earlier = first.replace("1902", a)
-        let final_child = last.replace("1900", "1699")
-        let text = "${family}1 CHIL @C@\n$earlier${second}1 BIRT\n2 DATE $b\n$final_child"
-        expect_record_notice_551(mut report, "overlap", text, .BirthOrderUnknown, true, [1])?
-        expect_advice_551(mut report, "lower bound", text, .BirthOrder, [4])?
-    }
-    expect_record_notice_551(mut report, "no dates", "${family}0 @A@ INDI\n1 FAMC @F@\n$second",
-        .BirthOrderUnknown, true, [1])?
-    expect_record_notice_551(mut report, "one child", "0 @F@ FAM\n1 CHIL @B@\n$second", .BirthOrderUnknown, true, [])?
-    finish_gedcom_report(report, "5.5.1 CHIL comparisons")
-}
-
-test "5.5.1 pp. 24–25 compare every CHIL link even when the person appears twice" {
-    let report = Report {}
-    let first = "0 @F@ FAM\n1 CHIL @A@\n"
-    let a = "0 @A@ INDI\n1 FAMC @F@\n"
-    let b = "0 @B@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE 1901\n"
-    let people = "${a}1 BIRT\n2 DATE 1900\n$b"
-    for (links, lines) in [("1 CHIL @B@\n", Vec.new<u64>()), ("1 CHIL @B@\n1 CHIL @A@\n", [13u64])] {
-        check_notice_551(mut report, "CHIL", legacy_document("$first$links$people"), .BirthOrder, false, lines)?
-    }
-    expect_advice_551(mut report, "AAB", "${first}1 CHIL @A@\n1 CHIL @B@\n$people", .BirthOrder, [])?
-    expect_record_notice_551(mut report, "AA", "${first}1 CHIL @A@\n$a", .BirthOrderUnknown, true, [])?
-    finish_gedcom_report(report, "5.5.1 CHIL order")
+    finish_gedcom_report(report, "5.5.1 CHIL evidence")
 }
