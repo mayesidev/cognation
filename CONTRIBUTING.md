@@ -13,10 +13,6 @@ Use Blood’s built-in guides for the version you have installed.
 Group code by responsibility. Keep tests in separate files beside the
 code they exercise.
 
-Keep version-specific GEDCOM rules, tests and fixtures in
-[v5.5.1/](gedcom/v5.5.1/) or [v7/](gedcom/v7/). Keep shared validation
-in [gedcom/](gedcom/).
-
 Keep test helpers with the component they depend on. Share them only
 when they work independently of that component. Production builds should
 succeed without any test code.
@@ -51,21 +47,18 @@ the affected rules untested.
 through the entry point responsible for enforcing it. A helper can
 apply a rule correctly even when the validator never calls it.
 
-- For [GEDCOM 5.5.1](https://gedcom.io/specifications/ged551-with-inline-errata.html),
-  use Appendix A for the standard tags and Chapter 2 with errata for
-  placement and occurrence limits. Test field values in complete documents.
-- For [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html),
-  use the [reviewed release](gedcom/v7/release.blood).
+Use the [GEDCOM 5.5.1 specification with errata](https://gedcom.io/specifications/ged551-with-inline-errata.html).
+For [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html),
+use the [reviewed release](gedcom/v7/release.blood).
 
-Cite the relevant section, page or grammar rule in the test name, a
-comment or the failure report so another contributor can verify the
-expectation.
+Identify the rule in the test name, a comment or the failure report so
+another contributor can verify the expectation.
 
 - When a machine-readable declaration exists, derive cases directly from
   it. Choosing cases solely from Cognation’s own tables would hide missing
   entries.
-- For rules expressed in prose, use small examples that differ only in
-  the condition under test.
+- For rules expressed in prose, cite the relevant section. Use small
+  examples that differ only in the condition under test.
 
 For example, if a declaration requires one or more child structures,
 an otherwise valid record must fail with none and pass with one or two.
