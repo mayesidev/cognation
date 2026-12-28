@@ -89,9 +89,7 @@ priv fn review_component_size(node: Structure, primitive: str, value: str, mut n
 }
 
 priv fn review_field_sizes(node: Structure, primitive: str, mut notices: Vec<Notice>) {
-    let size = if node.tag == "DATE" {
-        legacy_value_size_notice(primitive, node.value.replace("@@", "@"))
-    } else { legacy_value_size_notice(primitive, node.value) }
+    let size = legacy_value_size_notice(primitive, node.value)
     if !size.is_empty() {
         notices.push(notice_with_detail(node.line, .LegacyFieldSize, "${node.tag} $size"))
     }

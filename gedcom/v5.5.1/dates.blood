@@ -1,17 +1,30 @@
 namespace cognation
 
-priv fn legacy_date_error(primitive: str, value: str, mut unverified: bool) -> str {
+priv struct DateReview551 {
+    details: bool = false,
+    unverified: bool = false,
+    size: str = "",
+}
+
+priv fn review_date_size_551(mut review: DateReview551, primitive: str, value: str) {
+    if !review.details || !review.size.is_empty() { return }
+    let size = legacy_value_size_notice(primitive, value)
+    if !size.is_empty() { review.size = "$primitive $size" }
+}
+
+priv fn legacy_date_error(primitive: str, value: str, mut review: DateReview551) -> str {
     if primitive == "TIME_VALUE" {
         if value.len() >= 5 && value.byte(2) == ':' && !value.ends_with("Z") && valid_time(value) { return "" }
         return "expected a 24-hour time hh:mm with optional seconds and decimal fraction, as in 23:59:59.5"
     }
     if primitive == "AGE_AT_EVENT" { return legacy_age_error(std.text.ascii_lower_str(value)) }
+    if review.details { review_date_size_551(mut review, primitive, value.replace("@@", "@")) }
     let text = std.text.ascii_upper_str(value)
     match primitive {
         "CHANGE_DATE" | "PUBLICATION_DATE" | "TRANSMISSION_DATE" =>
-            legacy_calendar_error(text, "GREGORIAN", true),
+            legacy_calendar_error(text, "GREGORIAN", true, mut review),
         "DATE_PERIOD" | "DATE_VALUE" | "ENTRY_RECORDING_DATE" | "DATE_LDS_ORD" =>
-            legacy_date_value_error(primitive, text, mut unverified),
+            legacy_date_value_error(primitive, text, mut review),
         _ => "unrecognized date primitive"
     }
 }
@@ -27,14 +40,22 @@ priv fn legacy_age_error(text: str) -> str {
     "expected CHILD, INFANT, STILLBORN or an age in years, months and days in order, as in 4y 8m 10d"
 }
 
-priv fn legacy_date_value_error(primitive: str, text: str, mut unverified: bool) -> str {
+priv fn legacy_date_value_error(primitive: str, text: str, mut review: DateReview551) -> str {
     let ordinance = primitive == "DATE_LDS_ORD"
-    if text.starts_with("TO ") { return legacy_date_part_error(text[3..text.len()], ordinance, mut unverified) }
+    if review.details && primitive == "ENTRY_RECORDING_DATE" {
+        review_date_size_551(mut review, "DATE_VALUE", text.replace("@@", "@"))
+    }
+    if text.starts_with("TO ") || text.starts_with("FROM ") {
+        review_date_size_551(mut review, "DATE_PERIOD", text)
+    } else if text.starts_with("BEF ") || text.starts_with("AFT ") || text.starts_with("BET ") {
+        review_date_size_551(mut review, "DATE_RANGE", text)
+    }
+    if text.starts_with("TO ") { return legacy_date_part_error(text[3..text.len()], ordinance, mut review) }
     if text.starts_with("FROM ") {
         let dates = text[5..text.len()].clone().split(" TO ")
         if dates.len() > 2 { return "expected FROM date with at most one TO date" }
         for date in dates {
-            let error = legacy_date_part_error(date, ordinance, mut unverified)
+            let error = legacy_date_part_error(date, ordinance, mut review)
             if !error.is_empty() { return error }
         }
         return ""
@@ -43,22 +64,22 @@ priv fn legacy_date_value_error(primitive: str, text: str, mut unverified: bool)
     if text.starts_with("BET ") {
         let dates = text[4..text.len()].clone().split(" AND ")
         if dates.len() != 2 { return "expected BET date AND date" }
-        let error = legacy_date_part_error(dates[0], ordinance, mut unverified)
+        let error = legacy_date_part_error(dates[0], ordinance, mut review)
         if !error.is_empty() { return error }
-        return legacy_date_part_error(dates[1], ordinance, mut unverified)
+        return legacy_date_part_error(dates[1], ordinance, mut review)
     }
     if text.starts_with("INT ") {
         let phrase = text.find(" (") ?? return "expected INT date followed by a parenthesized phrase"
         if phrase <= 4 { return "expected a date after INT" }
-        let error = legacy_date_part_error(text[4..phrase], ordinance, mut unverified)
+        let error = legacy_date_part_error(text[4..phrase], ordinance, mut review)
         if !error.is_empty() { return error }
         return legacy_phrase_error(text[phrase + 1..text.len()])
     }
     if text.starts_with("(") { return legacy_phrase_error(text) }
     if text.len() > 3 && text.byte(3) == ' ' && contains_token("ABT CAL EST AFT BEF", text[0..3]) {
-        return legacy_date_part_error(text[4..text.len()], ordinance, mut unverified)
+        return legacy_date_part_error(text[4..text.len()], ordinance, mut review)
     }
-    legacy_date_part_error(text, ordinance, mut unverified)
+    legacy_date_part_error(text, ordinance, mut review)
 }
 
 priv fn legacy_phrase_error(text: str) -> str {
@@ -77,9 +98,10 @@ priv fn calendar_name_551(escape: str) -> str {
     }
 }
 
-priv fn legacy_date_part_error(text: str, ordinance: bool, mut unverified: bool) -> str {
+priv fn legacy_date_part_error(text: str, ordinance: bool, mut review: DateReview551) -> str {
+    review_date_size_551(mut review, "DATE", text)
     if text.starts_with("@@") { return "expected a calendar escape beginning with @#" }
-    if !text.starts_with("@#") { return legacy_calendar_error(text, "GREGORIAN", false) }
+    if !text.starts_with("@#") { return legacy_calendar_error(text, "GREGORIAN", false, mut review) }
     let end = text.find_from("@", 2) ?? return "expected a closing @ on the calendar escape"
     let calendar = calendar_name_551(text[2..end])
     if calendar.is_empty() { return "expected a GEDCOM 5.5.1 calendar escape" }
@@ -87,11 +109,12 @@ priv fn legacy_date_part_error(text: str, ordinance: bool, mut unverified: bool)
     let start = end + 1
     if start < text.len() && text.byte(start) == ' ' { start += 1 }
     let date = text[start..text.len()].clone()
-    if calendar == "FUTURE" { unverified = true }
-    legacy_calendar_error(date, calendar, false)
+    if calendar == "FUTURE" { review.unverified = true }
+    review_date_size_551(mut review, "DATE_CALENDAR", date)
+    legacy_calendar_error(date, calendar, false, mut review)
 }
 
-priv fn legacy_calendar_error(text: str, calendar: str, exact: bool) -> str {
+priv fn legacy_calendar_error(text: str, calendar: str, exact: bool, mut review: DateReview551) -> str {
     let end = text.len()
     let bc = calendar != "FUTURE" && text.ends_with("B.C.")
     if bc {
@@ -116,7 +139,10 @@ priv fn legacy_calendar_error(text: str, calendar: str, exact: bool) -> str {
     }
     if bc && parts.len() != 1 { return "B.C. may only be appended to a year alone" }
     if parts.len() > 3 { return "expected a year, optionally preceded by a month or day and month" }
-    let years = parts[parts.len() - 1].split("/")
+    let year_text = parts[parts.len() - 1]
+    let year_type = if calendar == "GREGORIAN" { "YEAR_GREG" } else { "YEAR" }
+    review_date_size_551(mut review, year_type, year_text)
+    let years = year_text.split("/")
     let year = years[0]
     let first = std.num.parse_u64(year) ?? std.u64.MAX
     if !digits(year) || first == 0 { return "expected a positive numeric year" }
