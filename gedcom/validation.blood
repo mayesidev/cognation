@@ -47,7 +47,7 @@ priv fn check_document(mut parsed: Parsed) {
         }
         if node.tag != "TRLR" { continue }
         trailer = true
-        if i + 1 != nodes.len() {
+        if i + 1 != nodes.len() || parsed.last_lost_record > node.line {
             parsed.problems.push(problem(node.line, .MisplacedTrailer))
         }
     }

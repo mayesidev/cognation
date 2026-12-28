@@ -68,7 +68,8 @@ priv fn value_551(raw: str, end: u64, tag: str, line: u64, record: str, mut miss
     (decode_text_551(value, line, tag == "DATE", mut missing_space)?, false)
 }
 
-priv fn parse_line_551(raw: str, line: u64, record: str, mut missing_space: bool) -> Structure fails { Problem } {
+priv fn parse_line_551(raw: str, line: u64, record: str, mut missing_space: bool,
+    mut problems: Vec<Problem>) -> Structure fails { Problem } {
     let prefix = level_delimiter(raw, 0)
     if prefix > 2 && digits(raw[0..prefix]) {
         fail problem_551(line, .InvalidLevel)
@@ -87,7 +88,12 @@ priv fn parse_line_551(raw: str, line: u64, record: str, mut missing_space: bool
     if tag.len() > 31 || !tag_chars(tag) {
         fail problem_551(line, .InvalidTag)
     }
-    let (value, pointer) = value_551(raw, end, tag, line, if level == 0 { xref } else { record }, mut missing_space)?
+    let (value, pointer) = value_551(raw, end, tag, line, if level == 0 { xref } else { record }, mut missing_space) catch {
+        Problem { kind, .. } => {
+            problems.push(problem(line, kind.clone()))
+            return Structure { line, level, xref: move xref, tag: raw[start..end].clone(), value: "", pointer: false, damaged_value: true }
+        }
+    }
     let relative_pointer = pointer && raw[end + 1..raw.len()].starts_with("@!")
     Structure { line, level, xref: move xref, tag: raw[start..end].clone(), value: move value, pointer, relative_pointer }
 }
@@ -116,7 +122,7 @@ priv fn parse_551(text: str, details: bool) -> Parsed {
             }
             let result = try {
                 let missing_space = false
-                let node = parse_line_551(raw, line, record, mut missing_space)?
+                let node = parse_line_551(raw, line, record, mut missing_space, mut parsed.problems)?
                 if node.level == 0 {
                     record = node.xref.clone()
                     record_line = line
