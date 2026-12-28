@@ -33,6 +33,19 @@ test "5.5.1 pp. 25 and 40 FAMS must point to a family" {
     finish_gedcom_report(report, "5.5.1 SPOUSE_TO_FAMILY_LINK")
 }
 
+test "5.5.1 pp. 16, 24–28 and 64–65 typed pointers require records, even when a nested tag matches" {
+    let report = Report {}
+    for (link, target) in [("FAMS", "FAM"), ("ALIA", "INDI"), ("NOTE", "NOTE"), ("SOUR", "SOUR"),
+                           ("SUBM", "SUBM"), ("OBJE", "OBJE")] {
+        let extension = "0 @X@ _DATA\n1 @X!1@ $target Text\n"
+        let person = "0 @I@ INDI\n1 $link @X!1@\n"
+        legacy_reject(mut report, link, legacy_document("$extension$person"), 13, "expected $target record")?
+        legacy_reject(mut report, link, legacy_document("$person$extension"), 11, "expected $target record")?
+        legacy_accept(mut report, link, legacy_document("$extension${person.replace(link, "_REF")}"))?
+    }
+    finish_gedcom_report(report, "5.5.1 XREF record targets")
+}
+
 test "5.5.1 pp. 25 and 61 SEX takes a literal value" {
     let report = Report {}
     legacy_accept(mut report, "literal", legacy_document("0 @I@ INDI\n1 SEX F\n"))?
