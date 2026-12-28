@@ -63,6 +63,9 @@ priv fn legacy_value_error(primitive: str, value: str) -> str {
         return "expected ${choices.replace(" ", ", ")}"
     }
     match primitive {
+        "EVENT_OR_FACT_CLASSIFICATION" | "PHONETIC_TYPE" | "ROMANIZED_TYPE" => {
+            if value.trim().is_empty() { return "expected a descriptive word or phrase" }
+        },
         "LANGUAGE_OF_TEXT" | "LANGUAGE_PREFERENCE" => {
             if !legacy_language(value) { return "expected a GEDCOM 5.5.1 language name from pages 50–51" }
         },
