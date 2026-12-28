@@ -34,10 +34,15 @@ priv struct LegacySchema {
 
 priv fn child_rules_551(mut schema: LegacySchema, spec: LegacyRule) -> Vec<LegacyRule> {
     if spec.context.is_empty() { return [] }
-    if spec.context == "continued" || (spec.context == "PLAC" && spec.primitive != "PLACE_NAME") {
+    if spec.context == "PLAC" && spec.primitive != "PLACE_NAME" {
         return legacy_child_rules(spec.context, spec.primitive)
     }
-    if schema.children.get_cloned(spec.context) is .Some(rules) { return move rules }
+    if schema.children.get_cloned(spec.context) is .Some(rules) {
+        if spec.context == "continued" {
+            for rule in mut rules { rule.primitive = spec.primitive.clone() }
+        }
+        return move rules
+    }
     let rules = legacy_child_rules(spec.context, spec.primitive)
     schema.children.insert(spec.context.clone(), rules.clone())
     move rules

@@ -91,18 +91,22 @@ test "5.5.1 pp. 41–44 validate omits optional registration and field size noti
     finish_gedcom_report(report, "5.5.1 optional notices")
 }
 
-test "5.5.1 p. 23 CONC and CONT inherit the source copyright size recommendation" {
+test "5.5.1 pp. 23–24, 44 and 50 CONC and CONT inherit the size of the text they continue" {
     let report = Report {}
     for tag in ["CONC", "CONT"] {
         for length in [90u64, 91] {
             let value = std.text.repeat("界", length)
             let data = "2 DATA Register\n3 COPR Owner\n4 $tag $value\n"
-            let text = legacy_document("").replace("1 SUBM", "${data}1 SUBM")
+            let note = "1 NOTE Text\n2 $tag $value\n"
+            let text = legacy_document("").replace("1 SUBM", "${data}1 SUBM").replace("0 @S@", "${note}0 @S@")
             let lines: Vec<u64> = if length == 90 { [] } else { [5] }
-            check_notice_551(mut report, "p. 23 COPR.$tag ($length)", text, .LegacyFieldSize, false, lines)?
+            check_notice_551(mut report, "COPR followed by NOTE ($tag, $length)", text, .LegacyFieldSize, false, lines)?
+            let reversed = legacy_document("").replace("1 SOUR", "${note}1 SOUR").replace("1 SUBM", "${data}1 SUBM")
+            let later: Vec<u64> = if length == 90 { [] } else { [7] }
+            check_notice_551(mut report, "NOTE followed by COPR ($tag, $length)", reversed, .LegacyFieldSize, false, later)?
         }
     }
-    finish_gedcom_report(report, "5.5.1 COPYRIGHT_SOURCE_DATA")
+    finish_gedcom_report(report, "5.5.1 COPYRIGHT_SOURCE_DATA and GEDCOM_CONTENT_DESCRIPTION")
 }
 
 test "5.5.1 pp. 12–14 and 45–48 a literal @@ counts once in DATE_VALUE" {
