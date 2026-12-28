@@ -25,14 +25,14 @@ priv fn check_legacy_value(node: Structure, rule: LegacyRule, records: Records, 
         }
         return
     }
-    let unverified = false
+    let review = DateReview551 { details }
     let error = match primitive {
         "" => "cannot have a value",
         "Y" if node.value != "Y" && node.value != "y" => "permits only Y or no value",
         "Y" => "",
         "AGE_AT_EVENT" | "CHANGE_DATE" | "DATE_LDS_ORD" | "DATE_PERIOD" | "DATE_VALUE" |
         "ENTRY_RECORDING_DATE" | "PUBLICATION_DATE" | "TIME_VALUE" | "TRANSMISSION_DATE" =>
-            legacy_date_error(primitive, node.value, mut unverified),
+            legacy_date_error(primitive, node.value, mut review),
         _ => legacy_value_error(primitive, node.value)
     }
     if !error.is_empty() {
@@ -50,7 +50,11 @@ priv fn check_legacy_value(node: Structure, rule: LegacyRule, records: Records, 
         }
     }
     if details {
-        review_legacy_value(node, primitive, mut notices)
-        if unverified { notices.push(notice(node.line, .LegacyCalendar)) }
+        if node.tag == "DATE" {
+            if !review.size.is_empty() { notices.push(notice_with_detail(node.line, .LegacyFieldSize, "DATE ${review.size}")) }
+            if review.unverified { notices.push(notice(node.line, .LegacyCalendar)) }
+        } else {
+            review_legacy_value(node, primitive, mut notices)
+        }
     }
 }

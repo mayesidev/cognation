@@ -211,6 +211,7 @@ priv fn check_size_boundary_551(mut report: Report, primitive: str, example: str
     let lines: Vec<u64> = []
     for item in notices {
         if item.kind != .LegacyFieldSize { continue }
+        if physical.contains(" DATE ") && !item.message.starts_with("DATE $primitive ") { continue }
         if primitive == "PERMANENT_RECORD_FILE_NUMBER" && item.message.contains("RECORD_IDENTIFIER") { continue }
         if !component_examples_551(primitive).is_empty() && primitive != "PERMANENT_RECORD_FILE_NUMBER" &&
             !item.message.contains(primitive) {
@@ -259,4 +260,45 @@ test "5.5.1 pp. 11, 17 and 23–65 with errata apply field size recommendations 
     }
     finish_gedcom_report(report, "5.5.1 field sizes")
     assert report.rules.len() == 143
+}
+
+test "5.5.1 pp. 45–48 and 65 date components have their own recommended lengths" {
+    let report = Report {}
+    let cases: Vec<(str, str, str, str)> = [
+        ("DATE_VALUE", "1234", "123", "DATE"),
+        ("DATE_VALUE", "ABT 1234567", "ABT 12345678", "YEAR_GREG"),
+        ("DATE_VALUE", "JAN 123", "JAN 12", "YEAR_GREG"),
+        ("DATE_VALUE", "BET 1900 AND 1234567", "BET 1900 AND 12345678", "YEAR_GREG"),
+        ("DATE_VALUE", "BEF 1234", "BEF 123", "DATE_RANGE"),
+        ("DATE_VALUE", "TO 1234", "TO 123", "DATE_PERIOD"),
+        ("DATE_PERIOD", "FROM 1900 TO 1234567", "FROM 1900 TO 12345678", "YEAR_GREG"),
+        ("DATE_LDS_ORD", "INT 1234567 (A)", "INT 12345678 (A)", "YEAR_GREG"),
+        ("ENTRY_RECORDING_DATE", "(${std.text.repeat("a", 33)})", "(${std.text.repeat("a", 34)})", "DATE_VALUE")
+    ]
+    for escape in ["@#DJULIAN@", "@#DHEBREW@", "@#DFRENCH R@"] {
+        cases.push(("DATE_VALUE", "$escape 1234", "$escape 12345", "YEAR"))
+        cases.push(("DATE_VALUE", "$escape 1234", "$escape 123", "DATE_CALENDAR"))
+    }
+    for (field, within, outside, component) in cases {
+        let fixture = value_records_551(field)
+        let line = fixture.split("{value}")[0].lines().len()
+        for date in [within.clone(), outside.clone()] {
+            let text = fixture.replace("{value}", date)
+            let (notices, problems) = record_result_551(text, parse_551(text, true), true)?
+            compare_problem_kinds(mut report, component, text, problems, [])
+            let actual: Vec<u64> = []
+            for item in notices {
+                if item.kind == .LegacyFieldSize {
+                    if item.unverified || !item.message.starts_with("DATE $component ") {
+                        compare_rule(mut report, component, "$field $date warning for $component", item.message)
+                    }
+                    actual.push(item.line)
+                }
+            }
+            let expected: Vec<u64> = if date == outside { [line] } else { [] }
+            compare_rule(mut report, component, "$field $date ${std.json.encode(expected)}",
+                "$field $date ${std.json.encode(actual)}")
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 date component sizes")
 }
