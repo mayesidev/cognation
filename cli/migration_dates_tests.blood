@@ -52,7 +52,7 @@ test "migration guide dual dates choose a valid year and keep the original phras
     let report = Report {}
     let event = "0 @I@ INDI\n1 BIRT\n2 DATE"
     for (value, expected, strict) in [("30 JAN 1648/9", "30 JAN 1649", false), ("30 JAN 1648/49", "30 JAN 1649", true),
-        ("29 FEB 1648/49", "JULIAN 29 FEB 1648", true), ("29 FEB 1647/48", "29 FEB 1648", true)] {
+        ("29 FEB 1648/49", "29 FEB 1648", true), ("29 FEB 1647/48", "29 FEB 1648", true)] {
         let input: GuideInput = if strict { .Valid } else { .InvalidValue { line: 12, tag: "DATE", primitive: "DATE_VALUE" } }
         guide_example(mut report, value, "$event $value\n", "$event $expected\n3 PHRASE $value\n", "Dual year", input)?
     }
@@ -67,13 +67,15 @@ test "migration guide dual dates choose a valid year and keep the original phras
     finish_report(report, "https://gedcom.io/migrate/#dual-dating")
 }
 
-test "GEDCOM 7 section 6.2 dual years retain the explicit Gregorian calendar across leap day" {
+test "GEDCOM 7 section 6.2 dual years retain Gregorian leap days with or without a calendar escape" {
     let report = Report {}
     let event = "0 @I@ INDI\n1 BIRT\n2 DATE"
     for (start, joiner) in [("BET", "AND"), ("FROM", "TO")] {
-        let original = "$start @#DGREGORIAN@ 29 FEB 1648/49 $joiner 1 MAR 1648"
-        let selected = "$start GREGORIAN 29 FEB 1648 $joiner 1 MAR 1648"
-        guide_example(mut report, start, "$event $original\n", "$event $selected\n3 PHRASE $original\n", "Dual year")?
+        for (escape, calendar) in [("", ""), ("@#DGREGORIAN@ ", "GREGORIAN ")] {
+            let original = "$start ${escape}29 FEB 1648/49 $joiner 1 MAR 1648"
+            let selected = "$start ${calendar}29 FEB 1648 $joiner 1 MAR 1648"
+            guide_example(mut report, original, "$event $original\n", "$event $selected\n3 PHRASE $original\n", "Dual year")?
+        }
     }
     finish_report(report, "GEDCOM 5.5.1 p. 45 and GEDCOM 7 §6.2")
 }

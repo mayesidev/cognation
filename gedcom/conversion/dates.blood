@@ -1,7 +1,7 @@
 namespace cognation
 
 // The input calendar and year have already passed the 5.5.1 date grammar.
-priv fn convert_endpoint(text: str, exact: bool) -> str {
+priv fn convert_endpoint(text: str) -> str {
     let date = text.clone()
     let prefix = ""
     if date.starts_with("@#") {
@@ -29,8 +29,7 @@ priv fn convert_endpoint(text: str, exact: bool) -> str {
         let later = "${first + 1}"
         if last == 2 && parts[1] == "FEB" && (std.num.parse_u64(parts[0]) ?? 0) == 29 &&
             day_limit("GREGORIAN", "FEB", later, false) < 29 {
-            // A change of year numbering need not change the calendar (§6.2).
-            if !exact && prefix.is_empty() { prefix = "JULIAN " }
+            // The default calendar is Gregorian even for dual years (5.5.1 p. 45).
             parts[last] = move year
         } else { parts[last] = move later }
         date = std.text.join(parts, " ")
@@ -63,8 +62,8 @@ priv fn migrate_date(node: Structure, i: u64, level: u64, exact: bool, mut out: 
                 if bound.contains("/") && comparable_date_551(bound) is .Some(_) { dual = true }
             }
         }
-        let left = convert_endpoint(pair[0], false)
-        let right = convert_endpoint(pair[1], false)
+        let left = convert_endpoint(pair[0])
+        let right = convert_endpoint(pair[1])
         let order = range_order(left, right, out.calendar_terms)
         if range && order is .Reversed {
             date = "BET $right AND $left"
@@ -86,7 +85,7 @@ priv fn migrate_date(node: Structure, i: u64, level: u64, exact: bool, mut out: 
         if (date.starts_with("BEF ") || date.starts_with("AFT ")) && comparable_date_551(value) is .Some(d) && d.day == 0 {
             report_conversion(mut out, node.line, "Check the boundary of this partial BEF or AFT date. Specify a day if the intended limit is known.")
         }
-        date = "${date[0..start]}${convert_endpoint(value, exact)}"
+        date = "${date[0..start]}${convert_endpoint(value)}"
     }
     // GEDCOM 7 §6.1 forbids epoch markers for HEBREW and FRENCH_R.
     if (custom || date.contains(" BCE")) && !valid_date(date, false, out.calendar_terms, false) {
