@@ -1,0 +1,98 @@
+namespace cognation
+
+// FamilySearch's migration guide distinguishes records, pointers and inline
+// descriptions even when the original tag is the same (gedcom.io/migrate).
+priv fn migrate_structure(doc: LegacyDocument, i: u64, level: u64, mut out: Conversion) {
+    let node = doc.nodes[i]
+    let entry = doc.structures[i]
+    let parent = doc.structures[entry.parent].kind
+    let id = out.ids.get_cloned(node.xref) ?? ""
+    let tag = node.tag.clone()
+    if tag.starts_with("_") {
+        report_conversion(mut out, node.line, "Kept $tag as an extension. Check its meaning with the exporting application.")
+    } else if tag == "SUBN" {
+        tag = "_SUBN"
+        if level == 0 {
+            report_conversion(mut out, node.line, "GEDCOM 7 removed SUBN. Review the submission instructions preserved in _SUBN before sharing.")
+        }
+    } else if (tag == "NOTE" || tag == "SOUR") && (parent == "name-FONE" || parent == "name-ROMN") {
+        tag = "_$tag"
+        report_conversion(mut out, node.line, "TRAN cannot contain ${node.tag}. Review $tag and attach the evidence to NAME if it applies to the whole name.")
+    } else if tag == "NOTE" && parent == "date-value" {
+        tag = "_DATE_NOTE"
+        report_conversion(mut out, node.line, "DATE cannot contain NOTE in GEDCOM 7. Review _DATE_NOTE and move it to the event if appropriate.")
+    } else if tag == "NOTE" && (node.pointer || level == 0) {
+        tag = "SNOTE"
+    }
+    if node.pointer {
+        let target = out.ids.get_cloned(node.value) ?? ""
+        emit_line(mut out, i, level, tag, target, true, id)
+    } else if entry.kind == "inline-object" || entry.kind == "inline-source" {
+        promote_inline(doc, i, level, tag, mut out)
+        return
+    } else if tag == "HEAD" {
+        emit_line(mut out, i, level, tag)
+        if first_child(doc, i, "GEDC") is .Some(gedc) { migrate_structure(doc, gedc, 1, mut out) }
+    } else if tag == "DATE" {
+        migrate_date(node, i, level, mut out)
+    } else if tag == "AGE" {
+        migrate_age(doc, i, level, mut out)
+    } else if tag == "REPO" && level > 0 {
+        emit_line(mut out, i, level, tag, "@VOID@", true)
+        report_conversion(mut out, node.line, "No repository record was supplied. Link REPO to a repository if known.")
+    } else if level == 0 || tag.starts_with("_") {
+        emit_text(mut out, i, level, tag, joined_text(doc, i), id)
+    } else {
+        migrate_value(doc, i, level, mut out)
+    }
+    if tag == "EVEN" && (entry.kind == "event" || entry.kind == "family-event") && first_child(doc, i, "TYPE").is_none() {
+        let label = if node.value.trim().is_empty() { "Unspecified" } else { node.value.clone() }
+        emit_line(mut out, i, level + 1, "TYPE", label)
+        report_conversion(mut out, node.line, "EVEN requires a TYPE in GEDCOM 7. Check the generated classification and supply the event type.")
+    }
+    if tag == "INDI" || tag == "BIRT" || tag == "DEAT" { stillbirth_details(doc, i, level, mut out) }
+    for child in entry.children {
+        let part = doc.nodes[child]
+        if tag == "HEAD" && part.tag == "GEDC" { continue }
+        if part.tag == "CONT" || part.tag == "CONC" || (tag == "HEAD" && part.tag == "CHAR") ||
+            (tag == "GEDC" && part.tag == "FORM") { continue }
+        migrate_structure(doc, child, level + 1, mut out)
+    }
+}
+
+priv fn promote_inline(doc: LegacyDocument, i: u64, level: u64, tag: str, mut out: Conversion) {
+    let id = fresh_id(mut out)
+    emit_line(mut out, i, level, tag, id, true)
+    out.promoted.push((i, move id))
+    let text: Vec<u64> = []
+    for child in doc.structures[i].children {
+        match doc.nodes[child].tag {
+            "FILE" | "TITL" | "CONT" | "CONC" => continue,
+            "TEXT" => text.push(child),
+            _ => migrate_structure(doc, child, level + 1, mut out)
+        }
+    }
+    // A source record allows one TEXT. Preserve multiple excerpts separately
+    // in the citation's DATA, whose TEXT cardinality is 0:M.
+    if text.len() > 1 {
+        emit_line(mut out, i, level + 1, "DATA")
+        for child in text { migrate_structure(doc, child, level + 2, mut out) }
+    }
+}
+
+priv fn write_promoted(doc: LegacyDocument, i: u64, id: str, mut out: Conversion) {
+    let node = doc.nodes[i]
+    emit_line(mut out, i, 0, node.tag, "", false, id)
+    if node.tag == "SOUR" {
+        emit_text(mut out, i, 1, "TITL", joined_text(doc, i))
+        let text = doc.structures[i].children.filter { child => doc.nodes[child].tag == "TEXT" }
+        if text.len() == 1 { migrate_structure(doc, text[0], 1, mut out) }
+        return
+    }
+    let title = first_child(doc, i, "TITL")
+    for child in doc.structures[i].children {
+        if doc.nodes[child].tag != "FILE" { continue }
+        migrate_structure(doc, child, 1, mut out)
+        if title is .Some(index) { migrate_structure(doc, index, 2, mut out) }
+    }
+}

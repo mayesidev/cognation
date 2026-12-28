@@ -26,7 +26,10 @@ priv fn check_usage(mut report: Report, args: Vec<str>, expected_status: u8)
 
 test "usage errors go to stderr" {
     let report = Report {}
-    let cases: Vec<Vec<str>> = [[], ["validate"], ["validate", "--details"], ["validate", "a.ged", "b.ged"], ["unknown", "a.ged"]]
+    let cases: Vec<Vec<str>> = [
+        [], ["convert"], ["convert", "one.ged"], ["convert", "a", "b", "c"],
+        ["validate"], ["validate", "--details"], ["validate", "a.ged", "b.ged"], ["unknown", "a.ged"]
+    ]
     for args in cases { check_usage(mut report, args, 2)? }
     finish_report(report, "invalid arguments")
 }

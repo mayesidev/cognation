@@ -20,6 +20,19 @@ priv fn parse_file_551(bytes: [u8], header: Header551, details: bool) -> Parsed 
 
 priv fn check_records_551(move parsed: Parsed, details: bool, move schema: LegacySchema) -> (Vec<Notice>, Vec<Problem>)
     needs { std.sys.Random } fails { std.sys.IoError } {
+    let document = resolve_551(move parsed, details, move schema)?
+    (move document.notices, move document.problems)
+}
+
+priv struct LegacyDocument {
+    nodes: Vec<Structure>,
+    structures: Vec<Resolved>,
+    notices: Vec<Notice>,
+    problems: Vec<Problem>,
+}
+
+priv fn resolve_551(move parsed: Parsed, details: bool, move schema: LegacySchema) -> LegacyDocument
+    needs { std.sys.Random } fails { std.sys.IoError } {
     let problems = move parsed.problems
     let nodes = parsed.nodes
     let records = index_records(nodes, parsed.last_lost_record != 0, mut problems)?
@@ -36,5 +49,5 @@ priv fn check_records_551(move parsed: Parsed, details: bool, move schema: Legac
         review_birth_order_551(nodes, structures, mut notices)
     }
     notices.sort_by_key() { entry => entry.line }
-    (move notices, move problems)
+    LegacyDocument { nodes: move parsed.nodes, structures: move structures, notices: move notices, problems: move problems }
 }

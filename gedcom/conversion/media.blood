@@ -1,0 +1,47 @@
+namespace cognation
+
+priv fn media_format(value: str) -> str {
+    match std.text.ascii_lower_str(value) {
+        "bmp" => "image/bmp",
+        "gif" => "image/gif",
+        "jpg" => "image/jpeg",
+        "ole" => "application/ole",
+        "pcx" => "image/vnd.zbrush.pcx",
+        "tif" => "image/tiff",
+        "wav" => "audio/wav",
+        _ => value.clone()
+    }
+}
+
+priv fn media_url(node: Structure, mut out: Conversion) -> str {
+    let path = node.value.replace("\\", "/")
+    let colon = scheme_colon(path)
+    if colon < path.len() && colon != 1 {
+        let url = path.replace(" ", "%20")
+        if !valid_file_path(url) {
+            report_conversion(mut out, node.line, "Unsupported media URL. Use a relative filename or a file, https, http or ftp URL.", true)
+        }
+        return move url
+    }
+    let absolute = path.starts_with("/") || (colon == 1 && path.len() > 2 && path.byte(2) == '/')
+    if absolute {
+        report_conversion(mut out, node.line, "Absolute media path. Verify access and remove private directory names before sharing.")
+    } else if out.moved {
+        report_conversion(mut out, node.line, "Relative FILE now resolves from the output directory. Copy the media there or update the path.")
+    }
+    if path.contains("%") {
+        report_conversion(mut out, node.line, "Treated % in FILE as literal filename text. Check whether the original path was already URL-encoded.")
+    }
+    let url = if path.starts_with("//") { "file:" } else if path.starts_with("/") { "file://" }
+        else if absolute { "file:///" } else { "" }
+    let parts = path.split("/")
+    for j in 0..parts.len() {
+        if j > 0 { url.push("/") }
+        if j == 0 && colon == 1 && absolute { url.push(parts[j]) }
+        else { std.url.encode_component(mut url, parts[j]) }
+    }
+    if !valid_file_path(url) {
+        report_conversion(mut out, node.line, "Invalid media path. Move the file under the dataset directory and use a relative path without .. components.", true)
+    }
+    move url
+}

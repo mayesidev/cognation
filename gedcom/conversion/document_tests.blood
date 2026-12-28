@@ -1,0 +1,136 @@
+namespace cognation
+
+// Exercise the complete conversion path. Expected fragments below are based on
+// the examples and recommendations in https://gedcom.io/migrate/.
+priv fn check_migration(mut report: Report, rule: str, source: str, expected: Vec<str>)
+    fails { std.sys.IoError } {
+    provide { std.sys.Random.Fixed, NoImages } {
+        let result = convert_551(source, header_551(source), false) catch {
+            Violations { problems } => {
+                for p in problems { compare_rule(mut report, rule, "valid source", "${p.line} ${p.message}") }
+                return
+            },
+            _ => ?
+        }
+        for issue in result.issues {
+            if issue.blocking { compare_rule(mut report, rule, "convertible", "${issue.line} ${issue.message}") }
+        }
+        let checked = validate(result.text) catch {
+            Violations { problems } => {
+                for p in problems { compare_rule(mut report, rule, "valid output", "${p.line} ${p.message}") }
+                return
+            },
+            _ => ?
+        }
+        compare_rule(mut report, rule, "7.0", checked.version)
+        for fragment in expected {
+            if !result.text.contains(fragment) { compare_rule(mut report, rule, fragment, result.text) }
+        }
+    }
+}
+
+test "GEDCOM 7 sections 1.3 and 3 preserve family links and shared notes across identifier changes" {
+    let report = Report {}
+    let records = "0 @p-1@ INDI\n1 FAMS @F@\n1 NOTE @VOID@\n0 @C1@ INDI\n1 FAMC @F@\n2 PEDI adopted\n1 NOTE @VOID@\n"
+    records.push("0 @F@ FAM\n1 HUSB @p-1@\n1 CHIL @C1@\n0 @VOID@ NOTE mail@@exam\n1 CONC ple.org\n1 CONT @@home\n")
+    check_migration(mut report, "reserved and forward IDs", legacy_document(records), [
+        "0 @C2@ INDI\n1 FAMS @F@\n1 SNOTE @C3@\n", "0 @C1@ INDI\n1 FAMC @F@\n2 PEDI ADOPTED\n1 SNOTE @C3@\n",
+        "0 @F@ FAM\n1 HUSB @C2@\n1 CHIL @C1@\n", "0 @C3@ SNOTE mail@example.org\n1 CONT @@home\n"
+    ])?
+    check_migration(mut report, "literal text resembling a pointer", legacy_document("0 @I@ INDI\n1 NOTE @@I@@\n"),
+        ["1 NOTE @@I@\n"])?
+    finish_report(report, "family and note references")
+}
+
+test "migration guide non-pointer SOUR and OBJE preserve citation details and grouped media" {
+    let report = Report {}
+    let records = "0 @I@ INDI\n1 DEAT\n2 SOUR Letter from Al\n3 CONC ice\n3 TEXT First\n4 CONT Second\n3 QUAY 2\n"
+    records.push("3 OBJE\n4 FILE media/Jo Lee.jpg\n5 FORM jpg\n6 MEDI photo\n4 FILE b.tif\n5 FORM tif\n4 TITL Jo\n")
+    check_migration(mut report, "inline evidence", legacy_document(records), [
+        "2 SOUR @C1@\n3 QUAY 2\n3 OBJE @C2@", "0 @C1@ SOUR\n1 TITL Letter from Alice\n1 TEXT First\n2 CONT Second",
+        "0 @C2@ OBJE\n1 FILE media/Jo%20Lee.jpg\n2 FORM image/jpeg\n3 MEDI PHOTO\n2 TITL Jo\n1 FILE b.tif\n2 FORM image/tiff\n2 TITL Jo"
+    ])?
+    check_migration(mut report, "multiple excerpts", legacy_document("0 @I@ INDI\n1 SOUR Diary\n2 TEXT One\n2 TEXT Two\n"),
+        ["1 SOUR @C1@\n2 DATA\n3 TEXT One\n3 TEXT Two", "0 @C1@ SOUR\n1 TITL Diary\n0 TRLR"])?
+    check_migration(mut report, "shared record", legacy_document("0 @M@ OBJE\n1 FILE d:\\Media\\pic.bmp\n2 FORM bmp\n3 TYPE photo\n"),
+        ["0 @M@ OBJE\n1 FILE file:///d:/Media/pic.bmp\n2 FORM image/bmp\n3 MEDI PHOTO"])?
+    finish_report(report, "source and media migration")
+}
+
+test "migration guide names, roles, external identifiers and submission instructions" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n"
+    let others = "0 @J@ INDI\n1 NAME Jo\n"
+    check_migration(mut report, "RELA", legacy_document("${person}1 ASSO @J@\n2 RELA Witness\n1 ASSO @J@\n2 RELA Honorary uncle\n$others"),
+        ["1 ASSO @J@\n2 ROLE WITN", "1 ASSO @J@\n2 ROLE OTHER\n3 PHRASE Honorary uncle"])?
+    check_migration(mut report, "EXID", legacy_document("${person}1 RIN 123\n1 AFN 456\n1 RFN DB:789\n"),
+        ["1 EXID 123\n2 TYPE https://gedcom.io/terms/v7/RIN#Test", "1 EXID 456\n2 TYPE https://gedcom.io/terms/v7/AFN",
+        "1 EXID 789\n2 TYPE https://gedcom.io/terms/v7/RFN#DB"])?
+    let names = "1 NAME Juan /Hernandez Martinez/\n2 SURN Hernandez, Martinez\n2 TYPE birth\n1 NAME /橘/\n2 ROMN /Tachibana/\n3 TYPE romaji\n2 FONE /たちばな/\n3 TYPE kana\n"
+    check_migration(mut report, "name pieces and scripts", legacy_document("$person$names"),
+        ["2 SURN Hernandez Martinez\n2 TYPE BIRTH", "2 TRAN /Tachibana/\n3 LANG ja-Latn", "2 TRAN /たちばな/\n3 LANG ja-Hrkt"])?
+    let submission = legacy_document("0 @A@ SUBN\n1 SUBM @S@\n1 FAMF Tree\n").replace("1 GEDC", "1 SUBN @A@\n1 LANG English\n1 GEDC")
+    check_migration(mut report, "SUBN", submission, ["1 _SUBN @A@\n1 LANG en", "0 @A@ _SUBN\n1 SUBM @S@\n1 FAMF Tree"])?
+    finish_report(report, "identity mappings")
+}
+
+test "migration guide date ranges, age words, dual years and GEDCOM 7 section 2.4 date phrases" {
+    let report = Report {}
+    let cases: Vec<(str, str)> = [
+        ("(In spring)", "\n3 PHRASE In spring"), ("INT 1900 (circa 1900)", " 1900\n3 PHRASE circa 1900"),
+        ("30 JAN 1648/49", " 30 JAN 1649\n3 PHRASE 30 JAN 1648/49"),
+        ("BET 1900 AND 1880", " BET 1880 AND 1900"), ("AFT JAN 1852", " AFT JAN 1852"),
+        ("@#DJULIAN@ 4 FEB 1711", " JULIAN 4 FEB 1711"), ("@#DROMAN@ 71", " _ROMAN 71"),
+        ("@#DUNKNOWN@ 71", " _UNKNOWN 71"), ("30 B.C.", " 30 BCE")
+    ]
+    for (date, expected) in cases {
+        check_migration(mut report, date, legacy_document("0 @I@ INDI\n1 BIRT\n2 DATE $date\n"), ["2 DATE$expected\n"])?
+    }
+    let ages = "0 @I@ INDI\n1 DEAT\n2 AGE child\n0 @J@ INDI\n1 DEAT\n2 AGE INFANT\n0 @K@ INDI\n1 DEAT\n2 AGE STILLBORN\n"
+    check_migration(mut report, "age words", legacy_document(ages), ["2 AGE < 8y\n3 PHRASE child", "2 AGE < 1y\n3 PHRASE INFANT",
+        "1 BIRT\n2 TYPE Stillborn\n1 DEAT\n2 AGE 0y\n2 NOTE Stillborn"])?
+    finish_report(report, "dates and ages")
+}
+
+test "5.5.1 chapter 2 record and substructure examples produce valid GEDCOM 7" {
+    let report = Report {}
+    let groups = [header_contexts_551(), family_and_individual_contexts_551(), other_record_contexts_551(),
+        submitter_contexts_551(), common_contexts_551(), family_event_contexts_551(), individual_event_contexts_551(),
+        relationship_contexts_551(), ordinance_contexts_551(), media_and_note_contexts_551(), name_and_place_contexts_551(),
+        source_contexts_551(), continuation_contexts_551(), date_value_contexts_551()]
+    for contexts in groups {
+        for fixture in contexts {
+            let body = ""
+            for (_, entries) in example_groups_551(fixture.examples) {
+                for field in entries {
+                    if field.contains(" ADR3 ") { body.push("${field.split(" ")[0]} CONT Three\n") }
+                    if field.contains(" ADR2 ") { body.push("${field.split(" ")[0]} CONT Two\n") }
+                    body.push("$field\n")
+                }
+            }
+            let input = fixture.document.replace("{children}", body)
+            if !input.starts_with("0 HEAD") {
+                if input.contains("0 @S@ SUBM") { input = "${legacy_header_551()}${input}0 TRLR\n" }
+                else { input = legacy_document(input) }
+            }
+            if input.contains("1 ORDI yes") { input = input.replace("1 GEDC", "1 DEST TempleReady\n1 GEDC") }
+            check_migration(mut report, fixture.name, input, [])?
+        }
+    }
+    finish_report(report, "5.5.1 pp. 23–40")
+}
+
+test "GEDCOM 7 section 1.3 a legal null pointer cannot replace a real shared note" {
+    provide { std.sys.Random.Fixed, NoImages } {
+        let input = legacy_document("0 @I@ INDI\n1 NOTE @VOID@\n0 @VOID@ NOTE Evidence\n")
+        let header = header_551(input)
+        let result = convert_551(input, header, false)?
+        assert !result.blocked
+        result.text = result.text.replace("1 SNOTE @C1@", "1 SNOTE @VOID@")
+        let _ = validate(result.text)?
+        let doc = resolve_551(parse_file_551(input, header, false), false, LegacySchema {})?
+        verify_conversion(doc, mut result)?
+        assert result.blocked
+        assert result.issues[0].line == 11 && result.issues[0].message.contains("NOTE link")
+    }
+}

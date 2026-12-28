@@ -1,0 +1,190 @@
+namespace cognation
+
+priv struct ConversionIssue {
+    line: u64,
+    message: str,
+    blocking: bool,
+}
+
+priv struct Conversion {
+    text: str = "\u{FEFF}",
+    origins: Vec<u64> = [],
+    issues: Vec<ConversionIssue> = [],
+    blocked: bool = false,
+    ids: std.SecureMap<str, str>,
+    serial: u64 = 0,
+    promoted: Vec<(u64, str)> = [],
+    system: str = "",
+    moved: bool,
+    birth: Option<u64> = .None,
+    death: Option<u64> = .None,
+}
+
+priv fn report_conversion(mut out: Conversion, line: u64, move message: str, blocking: bool = false) {
+    out.issues.push(ConversionIssue { line, message: move message, blocking })
+    if blocking { out.blocked = true }
+}
+
+priv fn fresh_id(mut out: Conversion) -> str {
+    out.serial += 1
+    while out.ids.contains("@C${out.serial}@") { out.serial += 1 }
+    "@C${out.serial}@"
+}
+
+// Reserve even forward references before allocating IDs for inline records or
+// replacing 5.5.1 identifiers such as @VOID@ that have different meanings in 7.
+priv fn prepare_conversion(doc: LegacyDocument, moved: bool) -> Conversion needs { std.sys.Random } fails { std.sys.IoError } {
+    let out = Conversion { ids: std.SecureMap.new<str, str>()?, moved }
+    for node in doc.nodes {
+        if node.xref.is_empty() { continue }
+        if node.level != 0 {
+            report_conversion(mut out, node.line, "GEDCOM 7 cannot address a substructure. Move the extension to a record and update its pointers.", true)
+        }
+        out.ids.insert(node.xref.clone(), node.xref.clone())
+    }
+    for node in doc.nodes {
+        if node.xref.is_empty() || (valid_reference(node.xref) && node.xref != "@VOID@") { continue }
+        let id = fresh_id(mut out)
+        out.ids.insert(node.xref.clone(), move id)
+    }
+    for child in doc.structures[0].children {
+        if doc.nodes[child].tag == "SOUR" { out.system = doc.nodes[child].value.clone() }
+    }
+    for item in doc.notices {
+        match item.kind {
+            .AddressConflict => report_conversion(mut out, item.line, "Compare the address lines with ADDR and correct the conflicting text."),
+            .FamilyRole | .RepeatedRfn | .RepeatedAfn | .SelfAlias | .RepeatedLink | .BirthOrder | .DateOrderUnknown =>
+                report_conversion(mut out, item.line, "${item.message}. Check the linked records and dates in the original file."),
+            _ => ()
+        }
+    }
+    move out
+}
+
+priv fn emit_line(mut out: Conversion, origin: u64, level: u64, tag: str, value: str = "",
+    pointer: bool = false, id: str = "") {
+    out.origins.push(origin)
+    std.text.push_u64(mut out.text, level)
+    out.text.push(" ")
+    if !id.is_empty() {
+        out.text.push(id)
+        out.text.push(" ")
+    }
+    out.text.push(tag)
+    if !value.is_empty() {
+        out.text.push(" ")
+        if !pointer && value.starts_with("@") { out.text.push("@") }
+        out.text.push(value)
+    }
+    out.text.push("\n")
+}
+
+priv fn first_child(doc: LegacyDocument, i: u64, tag: str) -> Option<u64> {
+    for child in doc.structures[i].children {
+        if doc.nodes[child].tag == tag { return .Some(child) }
+    }
+    .None
+}
+
+priv fn joined_text(doc: LegacyDocument, i: u64) -> str {
+    let value = doc.nodes[i].value.clone()
+    for child in doc.structures[i].children {
+        let part = doc.nodes[child]
+        if part.tag == "CONT" { value.push("\n") }
+        else if part.tag != "CONC" { continue }
+        value.push(part.value)
+    }
+    move value
+}
+
+priv fn emit_text(mut out: Conversion, i: u64, level: u64, tag: str, text: str, id: str = "") {
+    if !text.contains("\n") {
+        emit_line(mut out, i, level, tag, text, false, id)
+        return
+    }
+    let parts = text.split("\n")
+    emit_line(mut out, i, level, tag, parts[0], false, id)
+    for j in 1..parts.len() { emit_line(mut out, i, level + 1, "CONT", parts[j]) }
+}
+
+priv fn convert_551(bytes: [u8], header: Header551, moved: bool) -> Conversion
+    needs { std.sys.Random } fails { Violations, std.sys.IoError } {
+    let doc = resolve_551(parse_file_551(bytes, header, true), true, LegacySchema {})?
+    if !doc.problems.is_empty() { fail violations_in_order(move doc.problems) }
+    let out = prepare_conversion(doc, moved)?
+    if !out.blocked {
+        for i in 0..doc.nodes.len() - 1 {
+            if doc.nodes[i].level == 0 { migrate_structure(doc, i, 0, mut out) }
+        }
+        for j in 0..out.promoted.len() {
+            let (index, id) = out.promoted[j].clone()
+            write_promoted(doc, index, id, mut out)
+        }
+        emit_line(mut out, doc.nodes.len() - 1, 0, "TRLR")
+        verify_conversion(doc, mut out)?
+    }
+    out.issues.sort_by_key() { issue => issue.line }
+    move out
+}
+
+priv fn verify_conversion(doc: LegacyDocument, mut out: Conversion)
+    needs { std.sys.Random } fails { std.sys.IoError } {
+    let parsed = parse_file_7(out.text)
+    // A null pointer passes GEDCOM 7 validation even when it replaced a real link.
+    let kept = Vec.filled<bool>(doc.nodes.len(), false)
+    for node in parsed.nodes {
+        let i = out.origins[node.line - 1]
+        let old = doc.nodes[i]
+        if old.pointer {
+            let .Some(target) = out.ids.get_view(old.value) else { continue }
+            if !node.pointer || node.value == "@VOID@" || node.value != target { continue }
+        }
+        if !old.xref.is_empty() {
+            let .Some(id) = out.ids.get_view(old.xref) else { continue }
+            if node.xref != id { continue }
+        }
+        kept[i] = true
+    }
+    for i in 0..doc.nodes.len() {
+        let source = doc.nodes[i]
+        if source.pointer && !kept[i] {
+            report_conversion(mut out, source.line, "Could not preserve the ${source.tag} link. Check its target record before retrying.", true)
+        } else if !source.xref.is_empty() && !kept[i] {
+            report_conversion(mut out, source.line, "Could not preserve the ${source.tag} record. Check its identifier before retrying.", true)
+        } else if source.tag.starts_with("_") && !kept[i] {
+            report_conversion(mut out, source.line, "The parent of ${source.tag} has no GEDCOM 7 equivalent. Move the extension to a retained structure.", true)
+        }
+    }
+    provide { NoImages } {
+        let assessment = check_records(move parsed, true, .None) catch {
+            Violations { problems } => {
+                for problem in problems {
+                    let origin = doc.nodes[out.origins[problem.line - 1]]
+                    let message = match problem.kind {
+                        .SourceCycle { record_line } => {
+                            let start = doc.nodes[out.origins[record_line - 1]].line
+                            "GEDCOM 7 forbids this citation cycle back to line $start. Revise the source, note or media links to break the cycle."
+                        },
+                        .DuplicateTranslation { first_line } => {
+                            let start = doc.nodes[out.origins[first_line - 1]].line
+                            "This translation duplicates the format on line $start. Check the transcription types and use distinct scripts or combine the variants."
+                        },
+                        _ => "GEDCOM 7: ${problem.message}. Review ${origin.tag} in the original file and retry."
+                    }
+                    report_conversion(mut out, origin.line, move message, true)
+                }
+                return
+            },
+            _ => ?
+        }
+        for notice in assessment.notices {
+            let line = doc.nodes[out.origins[notice.line - 1]].line
+            match notice.kind {
+                .Privacy => report_conversion(mut out, line, "PRIVACY has conflicting interpretations. Confirm access restrictions before sharing."),
+                .AncestryCycle => report_conversion(mut out, line, "Family links make a person their own ancestor. Check the parent and child links."),
+                .MissingSealing | .PlaceTranslation | .MissingPhrase => report_conversion(mut out, line, notice.message.clone()),
+                _ => ()
+            }
+        }
+    }
+}
