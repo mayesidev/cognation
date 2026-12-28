@@ -24,7 +24,8 @@ priv fn observed_notices_551(mut report: Report, rule: str, text: str, details: 
 priv fn check_notice_551(mut report: Report, rule: str, text: str, kind: NoticeKind, unverified: bool,
     lines: Vec<u64>) fails { std.sys.IoError } {
     let notices = observed_notices_551(mut report, rule, text, true)?
-    compare_notices_551(mut report, rule, rule, notices, kind, unverified, lines)
+    let example = if kind == .RecordSize { "${std.text.char_count(text)} characters" } else { std.json.encode(text) }
+    compare_notices_551(mut report, rule, example, notices, kind, unverified, lines)
 }
 
 priv fn compare_notices_551(mut report: Report, rule: str, example: str, notices: Vec<Notice>, kind: NoticeKind,
