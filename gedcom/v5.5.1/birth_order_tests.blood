@@ -56,3 +56,17 @@ test "5.5.1 p. 25 report missing birth order evidence once per family and compar
     expect_record_notice_551(mut report, "one child", "0 @F@ FAM\n1 CHIL @B@\n$second", .BirthOrderUnknown, true, [])?
     finish_gedcom_report(report, "5.5.1 CHIL comparisons")
 }
+
+test "5.5.1 pp. 24–25 compare every CHIL link even when the person appears twice" {
+    let report = Report {}
+    let first = "0 @F@ FAM\n1 CHIL @A@\n"
+    let a = "0 @A@ INDI\n1 FAMC @F@\n"
+    let b = "0 @B@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE 1901\n"
+    let people = "${a}1 BIRT\n2 DATE 1900\n$b"
+    for (links, lines) in [("1 CHIL @B@\n", Vec.new<u64>()), ("1 CHIL @B@\n1 CHIL @A@\n", [13u64])] {
+        check_notice_551(mut report, "CHIL", legacy_document("$first$links$people"), .BirthOrder, false, lines)?
+    }
+    expect_advice_551(mut report, "AAB", "${first}1 CHIL @A@\n1 CHIL @B@\n$people", .BirthOrder, [])?
+    expect_record_notice_551(mut report, "AA", "${first}1 CHIL @A@\n$a", .BirthOrderUnknown, true, [])?
+    finish_gedcom_report(report, "5.5.1 CHIL order")
+}
