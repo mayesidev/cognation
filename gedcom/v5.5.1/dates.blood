@@ -67,6 +67,7 @@ priv fn legacy_phrase_error(text: str) -> str {
 }
 
 priv fn legacy_date_part_error(text: str, ordinance: bool, mut unverified: bool) -> str {
+    if text.starts_with("@@") { return "expected a calendar escape beginning with @#" }
     if !text.starts_with("@#") { return legacy_calendar_error(text, "GREGORIAN", false) }
     let end = text.find_from("@", 2) ?? return "expected a closing @ on the calendar escape"
     let calendar = match text[2..end] {

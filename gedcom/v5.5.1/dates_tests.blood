@@ -84,6 +84,9 @@ test "5.5.1 chapter 1 escape and pp. 45–46 calendar escapes select one date" {
     check_legacy_dates(mut report, "DATE_VALUE", ["@#DJULIAN@29 FEB 1900", "@#djulian@ 29 FEB 1900",
         "BET @#DJULIAN@ 1900 AND @#DHEBREW@ 5784", "ABT @#DFRENCH R@ 3", "@#DROMAN@ IV", "@#DUNKNOWN@ 1900"], "")?
     check_legacy_dates(mut report, "DATE_VALUE", ["@#DMAYAN@ 1900", "@#DFRENCH_R@ 3", "@#DJULIAN 1900"], "escape")?
+    check_legacy_dates(mut report, "DATE_VALUE", ["@@#DJULIAN@@ 29 FEB 1900", "ABT @@#DROMAN@@ IV",
+        "BET 1800 AND @@#DUNKNOWN@@ V", "FROM @@#DHEBREW@@ 5784 TO 2000"], "calendar escape")?
+    check_legacy_dates(mut report, "DATE_VALUE", ["INT @#DJULIAN@ 29 FEB 1900 (see @@#DJULIAN@@)"], "")?
     check_legacy_dates(mut report, "DATE_VALUE", ["@#DROMAN@"], "non-@")?
     check_legacy_dates(mut report, "DATE_VALUE", ["@#DUNKNOWN@ BET 1900", "@#DROMAN@ 1 AND 2"], "calendar date")?
     finish_gedcom_report(report, "5.5.1 calendar escapes")

@@ -1,7 +1,9 @@
 namespace cognation
 
 priv fn review_legacy_value(node: Structure, primitive: str, mut notices: Vec<Notice>) {
-    let size = legacy_value_size_notice(primitive, node.value)
+    let size = if node.tag == "DATE" {
+        legacy_value_size_notice(primitive, node.value.replace("@@", "@"))
+    } else { legacy_value_size_notice(primitive, node.value) }
     if !size.is_empty() {
         notices.push(Notice {
             line: node.line, kind: .LegacyFieldSize, unverified: false, message: "${node.tag} $size"
