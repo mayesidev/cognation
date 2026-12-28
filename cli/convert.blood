@@ -10,6 +10,12 @@ priv fn save_conversion(path: str, text: str) needs { std.sys.Fs } fails { std.s
     std.sys.Fs.close(move fd)?
 }
 
+priv fn media_directory(path: str) -> str needs { std.sys.Fs } {
+    let parent = std.path.parent_in(std.path.host_flavor(), path) ?? "."
+    if parent.is_empty() { parent = "." }
+    std.path.resolve(parent) ?? parent.clone()
+}
+
 priv fn convert_file(input: str, output: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Random }
     fails { std.sys.IoError } {
     let bytes = std.sys.Fs.read(input) catch {
@@ -23,8 +29,8 @@ priv fn convert_file(input: str, output: str) -> u8 needs { std.sys.Fs, std.sys.
         std.sys.Stdio.eprintln("$input: conversion requires a GEDCOM 5.5.1 file. Check HEAD.GEDC.VERS.")
         return 1
     }
-    let source = std.path.normalize(std.path.parent(input) ?? ".")
-    let destination = std.path.normalize(std.path.parent(output) ?? ".")
+    let source = media_directory(input)
+    let destination = media_directory(output)
     let result = convert_551(bytes, header, source != destination, source) catch {
         Violations { problems } => {
             write_problems(input, problems)

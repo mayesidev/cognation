@@ -206,6 +206,44 @@ test "convert reports reviewable changes with original line numbers and remedies
     finish_report(report, "conversion review diagnostics")
 }
 
+test "GEDCOM 7 section 2.12 warns only when a relative FILE changes its base directory" {
+    let report = Report {}
+    provide { std.sys.SystemFs, std.sys.Random.Fixed } {
+        let cwd = std.path.resolve(".")?
+        let temp = std.r#test.TempDir.new_in(cwd, "convert")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let tree = temp.path()
+        let relative = std.path.relative_in(std.path.host_flavor(), cwd, tree)
+        std.sys.Fs.make_dir_all("$tree/other")?
+        let media = "0 @M@ OBJE\n1 FILE media/photo.jpg\n2 FORM jpg\n1 FILE https://example.org/photo.jpg\n2 FORM jpg\n"
+        std.sys.write_text("$tree/in.ged", legacy_document(media))?
+        let bare = "$relative.ged"
+        save_conversion(bare, legacy_document(media))?
+        defer { std.sys.Fs.remove(bare) ?? () }
+        for (input, output, moved) in [
+            (bare.clone(), "$tree.out.ged", false),
+            ("$tree.ged", "$relative.out.ged", false),
+            ("$relative/in.ged", "$tree/absolute.ged", false),
+            ("$tree/in.ged", "$relative/relative.ged", false),
+            ("$relative/in.ged", "$relative/other/../same.ged", false),
+            ("$relative/in.ged", "$tree/other/moved.ged", true)
+        ] {
+            provide { std.sys.Stdio.Capture } {
+                let status = run(["convert", input.clone(), output.clone()])?
+                if status == 0 { std.sys.Fs.remove(output)? }
+                let messages = std.sys.Stdio.Capture.stderr_text()?
+                compare_rule(mut report, output, "0", "$status")
+                if moved {
+                    if messages.lines().len() != 1 || !messages.starts_with("$input:11: review: Relative FILE") {
+                        compare_rule(mut report, output, "one relocation warning on line 11", messages)
+                    }
+                } else { compare_rule(mut report, output, "", messages) }
+            }
+        }
+    }
+    finish_report(report, "GEDCOM 7 §2.12 relative media paths")
+}
+
 test "GEDCOM 7 section 2.12 local media filenames with colons survive URL decoding" {
     let report = Report {}
     for name in ["1900: Smith %20.jpg", "1900: Smith #1.jpg", "Portrait: John.jpg"] {
