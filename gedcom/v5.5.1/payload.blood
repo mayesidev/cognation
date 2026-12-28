@@ -32,13 +32,14 @@ priv fn check_legacy_value(node: Structure, rule: LegacyRule, records: Records, 
         }
         return
     }
+    let unverified = false
     let error = match primitive {
         "" => "cannot have a value",
         "Y" if node.value != "Y" && node.value != "y" => "permits only Y or no value",
         "Y" => "",
         "AGE_AT_EVENT" | "CHANGE_DATE" | "DATE_LDS_ORD" | "DATE_PERIOD" | "DATE_VALUE" |
         "ENTRY_RECORDING_DATE" | "PUBLICATION_DATE" | "TIME_VALUE" | "TRANSMISSION_DATE" =>
-            legacy_date_error(primitive, node.value),
+            legacy_date_error(primitive, node.value, mut unverified),
         _ => legacy_value_error(primitive, node.value)
     }
     if !error.is_empty() {
@@ -46,6 +47,7 @@ priv fn check_legacy_value(node: Structure, rule: LegacyRule, records: Records, 
         problems.push(problem(node.line, .Legacy { rule: "$name $error" }))
     } else if details {
         review_legacy_value(node, primitive, mut notices)
+        if unverified { notices.push(notice(node.line, .LegacyCalendar)) }
     }
 }
 
@@ -62,12 +64,6 @@ priv fn review_legacy_value(node: Structure, primitive: str, mut notices: Vec<No
             line: node.line, kind: .LegacyRegistration, unverified: true,
             message: "cannot verify $primitive against the external registry"
         }),
-        "DATE_VALUE" | "DATE_PERIOD" | "ENTRY_RECORDING_DATE" => {
-            let date = std.text.ascii_upper_str(node.value)
-            if date.contains("@#DROMAN@") || date.contains("@#DUNKNOWN@") {
-                notices.push(notice(node.line, .LegacyCalendar))
-            }
-        },
         "SOURCE_DESCRIPTION" => notices.push(notice(node.line, .LegacySource)),
         _ => ()
     }

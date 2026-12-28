@@ -7,7 +7,8 @@ priv fn check_legacy_dates(mut report: Report, primitive: str, values: Vec<str>,
     let blocked = blocked_value_551(example)?
     for value in values {
         if blocked {
-            let error = legacy_date_error(primitive, value)
+            let unverified = false
+            let error = legacy_date_error(primitive, value, mut unverified)
             compare_rule(mut report, primitive, "$value valid=${reason.is_empty()}", "$value valid=${error.is_empty()}")
             continue
         }
