@@ -114,6 +114,23 @@ priv fn checked_fixture_551(text: str, move parsed: Parsed, details: bool, mut i
     (move notices, move problems)
 }
 
+priv fn check_record_case_551(mut report: Report, rule: str, example: str, text: str, line: u64,
+    expected: Option<ProblemKind>) fails { std.sys.IoError } {
+    let errors: Vec<Problem> = []
+    for error in record_errors_551(text)? {
+        if error.line < line && error.kind is .WrongTarget { .. } { continue }
+        errors.push(error.clone())
+    }
+    let _ = report.rules.insert(rule.clone())
+    if expected is .Some(kind) {
+        if errors.len() == 1 && errors[0].line == line && errors[0].kind == kind { return }
+    } else if errors.is_empty() { return }
+    let actual: Vec<str> = []
+    for error in errors { actual.push("line ${error.line} ${error.message}") }
+    let result = if actual.is_empty() { "accepted" } else { std.text.join(actual, ", ") }
+    report.failures.push_entry(rule.clone(), "$example: $result")
+}
+
 priv fn expect_record_error_551(mut report: Report, rule: str, text: str, line: u64, expected: ProblemKind)
     fails { std.sys.IoError } {
     let errors = record_errors_551(text)?
