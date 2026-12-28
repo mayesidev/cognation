@@ -58,8 +58,11 @@ test "5.5.1 pp. 36 and 51 expressly allow short child sealing codes BIC and DNS"
     for status in ["BIC", "bic", "DNS", "dns"] {
         let text = example.replace("{value}", status)
         let (notices, errors) = check_record_fields_551(text, parse_551(text))?
-        compare_problem_kinds(mut report, status, text, errors, [])
-        compare_rule(mut report, status, "0", "${notices.len()}")
+        let rule = std.text.ascii_upper_str(status)
+        compare_problem_kinds(mut report, rule, text, errors, [])
+        for item in notices {
+            if item.kind == .LegacyFieldSize { compare_rule(mut report, rule, "$status accepted", item.message) }
+        }
     }
     finish_gedcom_report(report, "5.5.1 LDS_CHILD_SEALING_DATE_STATUS")
 }

@@ -4,17 +4,17 @@ priv const VERSION_551: str = "5.5.1"
 
 priv fn assess_551(text: str, details: bool, move encoding: Vec<Problem>) -> Assessment
     needs { std.sys.Random } fails { Violations, std.sys.IoError } {
-    let (notices, problems) = check_transmission_551(text, details, move encoding)?
+    let parsed = parse_551(text)
+    check_document(mut parsed)
+    for error in encoding { parsed.problems.push(error.clone()) }
+    let (notices, problems) = check_records_551(move parsed, details)?
     if !problems.is_empty() { fail violations_in_order(move problems) }
     Assessment { version: VERSION_551, notices: move notices }
 }
 
-priv fn check_transmission_551(text: str, details: bool, move encoding: Vec<Problem>) -> (Vec<Notice>, Vec<Problem>)
+priv fn check_records_551(move parsed: Parsed, details: bool) -> (Vec<Notice>, Vec<Problem>)
     needs { std.sys.Random } fails { std.sys.IoError } {
-    let parsed = parse_551(text)
-    check_document(mut parsed)
     let problems = move parsed.problems
-    for error in encoding { problems.push(error.clone()) }
     let nodes = parsed.nodes
     let records = index_records(nodes, parsed.lost_record, mut problems)?
     let notices: Vec<Notice> = []
