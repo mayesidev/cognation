@@ -14,6 +14,9 @@ test "5.5.1 p. 25 prefers chronological CHIL links when birth dates establish th
         let ordered = "$family$first $earlier\n$second $later\n"
         expect_advice_551(mut report, "CHIL", reversed, .BirthOrder, [3])?
         expect_advice_551(mut report, "CHIL", ordered, .BirthOrder, [])?
+        for text in [ordered, reversed] {
+            expect_record_notice_551(mut report, "comparable", text, .BirthOrderUnknown, true, [])?
+        }
     }
     for repeat in ["1901", "01901", "1901\n1 BIRT\n2 DATE 1901"] {
         let text = "$family$first 1901\n1 BIRT\n2 DATE $repeat\n$second 1900\n"
