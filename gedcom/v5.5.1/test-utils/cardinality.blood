@@ -60,9 +60,10 @@ priv fn check_placements_551(mut report: Report, context: str, parent: str, leve
 
 priv fn terminal_field_551(context: str, parent: str, tag: str) -> bool {
     match tag {
-        "ADDR" | "ASSO" | "AUTH" | "CHAN" | "CHAR" | "CORP" | "DATA" | "FAMC" | "FAMS" | "FONE" |
+        "ADDR" | "ASSO" | "AUTH" | "CHAN" | "CHAR" | "CORP" | "DATA" | "FAMS" | "FONE" |
         "GEDC" | "MAP" | "NOTE" | "OBJE" | "PUBL" | "REFN" | "REPO" | "ROMN" | "SOUR" | "TEXT" |
         "EVEN" | "CALN" => false,
+        "FAMC" => parent == "SLGC",
         "DATE" => parent == "STAT" || context == "HEAD.SOUR.DATA" || context == "SOUR.DATA.EVEN",
         "COPR" | "FILE" => parent == "HEAD",
         "NAME" => parent != "INDI",
