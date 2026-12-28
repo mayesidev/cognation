@@ -170,21 +170,39 @@ test "5.5.1 pp. 16, 23–40 and 64–65 each XREF type requires a matching recor
     let report = Report {}
     let individual = "0 @I@ INDI\n"
     let header = legacy_header_551()
+    let family = "0 @F@ FAM\n"
     let cases: Vec<(str, str, str, str)> = [
         ("FAM", individual.clone(), "FAMC", "FAM\n1 NCHI 1"),
         ("INDI", individual.clone(), "ALIA", "INDI\n1 NAME Jo"),
+        ("INDI", individual.clone(), "ASSO", "INDI\n1 SEX U"),
+        ("INDI", family.clone(), "HUSB", "INDI\n1 SEX U"),
+        ("INDI", family.clone(), "WIFE", "INDI\n1 SEX U"),
+        ("INDI", family.clone(), "CHIL", "INDI\n1 FAMC @F@"),
         ("NOTE", individual.clone(), "NOTE", "NOTE Text"),
         ("OBJE", individual.clone(), "OBJE", "OBJE\n1 FILE a.jpg\n2 FORM jpg"),
         ("REPO", "0 @B@ SOUR\n", "REPO", "REPO\n1 NAME Archive"),
         ("SOUR", individual.clone(), "SOUR", "SOUR\n1 TITL Book"),
         ("SUBM", individual.clone(), "SUBM", "SUBM\n1 NAME Jo"),
+        ("SUBM", individual.clone(), "ANCI", "SUBM\n1 NAME Jo"),
+        ("SUBM", individual.clone(), "DESI", "SUBM\n1 NAME Jo"),
+        ("SUBM", family, "SUBM", "SUBM\n1 NAME Jo"),
+        ("SUBM", "0 @A@ SUBN\n", "SUBM", "SUBM\n1 NAME Jo"),
+        ("SUBM", header.replace("1 SUBM @S@\n", ""), "SUBM", "SUBM\n1 NAME Jo"),
         ("SUBN", header, "SUBN", "SUBN\n1 ANCE 1")
     ]
+    for tag in ["BIRT", "CHR", "ADOP", "SLGC"] {
+        cases.push(("FAM", "${individual}1 $tag\n", "FAMC", "FAM\n1 NCHI 1"))
+    }
     for (target, parent, tag, body) in cases {
-        let rule = "XREF:$target"
-        let prefix = "${parent}1 $tag @T@\n"
-        let support = if target == "SUBN" { SUBMITTER_551 } else { "" }
+        let level = if tag == "FAMC" && parent != individual { 2u64 } else { 1u64 }
+        let prefix = "$parent$level $tag @T@\n"
         let line = prefix.lines().len()
+        let rule = fixture_path_551(prefix, line)
+        if rule == "HEAD.SUBM" && fixture_forbids_551(rule)? { continue }
+        let support = if parent.starts_with("0 HEAD") || parent.starts_with("0 @A@ SUBN") {
+            SUBMITTER_551
+        } else { "" }
+        if tag == "ASSO" { prefix.push("2 RELA Friend\n") }
         expect_valid_records_551(mut report, rule, "${prefix}0 @T@ $body\n$support")?
         expect_record_error_551(mut report, rule, "$prefix$support", line, .UnresolvedPointer { id: "@T@" })?
         expect_record_error_551(mut report, rule, "${prefix}0 @T@ _OTHER Test\n$support", line,
