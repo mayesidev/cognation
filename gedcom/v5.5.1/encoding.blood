@@ -181,6 +181,18 @@ priv fn encoding_551(header: Header551, mut problems: Vec<Problem>) -> str {
     move actual
 }
 
+priv fn decode_line_551(raw: [u8], encoding: str, units: Units551, mut text: str) -> bool {
+    match encoding {
+        "ANSEL" => ansel_line(raw, mut text),
+        "UNICODE" => unicode_line(raw, units, mut text),
+        _ => {
+            let s = std.text.from_utf8_lossy(raw)
+            text.push(s)
+            if encoding == "ASCII" { std.text.is_ascii(s) } else { std.bytes.is_valid_utf8(raw) }
+        }
+    }
+}
+
 priv fn decode_551(bytes: [u8], header: Header551) -> (str, Vec<Problem>) {
     let problems: Vec<Problem> = []
     if (header.bom == 3 && header.units != .Narrow)
@@ -199,15 +211,7 @@ priv fn decode_551(bytes: [u8], header: Header551) -> (str, Vec<Problem>) {
     while start < bytes.len() {
         let (end, next) = line_bounds_551(bytes, start, header.units)
         let raw = bytes[start..end]
-        let valid = match encoding {
-            "ANSEL" => ansel_line(raw, mut text),
-            "UNICODE" => unicode_line(raw, header.units, mut text),
-            _ => {
-                let s = std.text.from_utf8_lossy(raw)
-                text.push(s)
-                if encoding == "ASCII" { std.text.is_ascii(s) } else { std.bytes.is_valid_utf8(raw) }
-            }
-        }
+        let valid = decode_line_551(raw, encoding, header.units, mut text)
         if !valid { problems.push(problem_551(line, .InvalidEncoding { encoding: encoding.clone() })) }
         let i = end
         while i < next {
@@ -220,18 +224,46 @@ priv fn decode_551(bytes: [u8], header: Header551) -> (str, Vec<Problem>) {
     (move text, move problems)
 }
 
-priv fn record_encoding_errors_551(mut parsed: Parsed, errors: Vec<Problem>) {
+priv fn mark_damage_551(mut node: Structure, raw: [u8], encoding: str, units: Units551) {
+    if node.xref.is_empty() {
+        node.damaged_value = true
+        return
+    }
+    let width: u64 = if units == .Narrow { 1 } else { 2 }
+    let opened = false
+    let end: u64 = 0
+    while end + width <= raw.len() {
+        let c = unit_551(raw, end, units)
+        end += width
+        if c != '@' { continue }
+        if opened { break }
+        opened = true
+    }
+    let scratch = ""
+    node.damaged_xref = !decode_line_551(raw[0..end], encoding, units, mut scratch)
+    node.damaged_value = node.damaged_value || !decode_line_551(raw[end..raw.len()], encoding, units, mut scratch)
+}
+
+priv fn record_encoding_errors_551(mut parsed: Parsed, errors: Vec<Problem>, bytes: [u8], header: Header551) {
     let i: u64 = 0
+    let start = header.bom
+    let line: u64 = 1
     for error in errors {
         parsed.problems.push(error.clone())
         let .Legacy { rule: .InvalidEncoding { encoding } } = error.kind else { continue }
         while i < parsed.nodes.len() && parsed.nodes[i].line < error.line { i += 1 }
         if i == parsed.nodes.len() || parsed.nodes[i].line != error.line { continue }
-        let node = parsed.nodes[i]
-        let ascii = encoding == "ASCII"
-        let xref = if ascii { !std.text.is_ascii(node.xref) } else { node.xref.contains("�") }
-        let value = if ascii { !std.text.is_ascii(node.value) } else { node.value.contains("�") }
-        parsed.nodes[i].damaged_xref = xref
-        parsed.nodes[i].damaged_value = value
+        while line < error.line {
+            start = line_bounds_551(bytes, start, header.units).1
+            line += 1
+        }
+        let (end, _) = line_bounds_551(bytes, start, header.units)
+        mark_damage_551(mut parsed.nodes[i], bytes[start..end], encoding, header.units)
+        if parsed.nodes[i].level == 0 && parsed.nodes[i].damaged_xref {
+            for j in i..parsed.nodes.len() {
+                if j > i && parsed.nodes[j].level == 0 { break }
+                if parsed.nodes[j].relative_pointer { parsed.nodes[j].damaged_value = true }
+            }
+        }
     }
 }
