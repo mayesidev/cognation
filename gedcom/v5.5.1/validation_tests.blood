@@ -1,5 +1,12 @@
 namespace cognation
 
+test "5.5.1 pp. 23 and 28 minimum transmission with one submitter" {
+    let report = Report {}
+    let minimal = legacy_document("")
+    compare_problem_kinds(mut report, "minimum transmission", std.json.encode(minimal), violations(minimal)?, [])
+    finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
+}
+
 test "5.5.1 p. 23 requires the trailer at the end of the file" {
     let report = Report {}
     legacy_reject(mut report, "TRLR order", legacy_document("0 TRLR\n"), 10, "last line")?
@@ -47,7 +54,7 @@ test "5.5.1 pp. 23–24 a submission does not satisfy the minimum RECORD count" 
     let report = Report {}
     for submission in ["", "0 @A@ SUBN\n1 ANCE 1\n"] {
         let document = legacy_document(submission)
-        let missing = document.replace("0 @S@ SUBM\n1 NAME Jo\n", "")
+        let missing = document.replace(SUBMITTER_551, "")
         compare_problem_kinds(mut report, "no data record", std.json.encode(missing), case_errors_551(missing)?, [
             .Legacy { rule: .MissingRecord },
             .UnresolvedPointer { id: "@S@" }

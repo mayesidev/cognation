@@ -57,7 +57,7 @@ test "5.5.1 pp. 36 and 51 expressly allow short child sealing codes BIC and DNS"
     let example = value_records_551("LDS_CHILD_SEALING_DATE_STATUS")
     for status in ["BIC", "bic", "DNS", "dns"] {
         let text = example.replace("{value}", status)
-        let (notices, errors) = check_record_fields_551(text, parse_551(text))?
+        let (notices, errors) = record_result_551(text, parse_551(text), true)?
         let rule = std.text.ascii_upper_str(status)
         compare_problem_kinds(mut report, rule, text, errors, [])
         for item in notices {
@@ -69,20 +69,20 @@ test "5.5.1 pp. 36 and 51 expressly allow short child sealing codes BIC and DNS"
 
 priv fn size_example_551(primitive: str) -> str {
     match primitive {
-        "ADDRESS_CITY" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n2 CITY {value}\n",
-        "ADDRESS_COUNTRY" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n2 CTRY {value}\n",
-        "ADDRESS_EMAIL" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n1 EMAIL {value}\n",
-        "ADDRESS_FAX" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n1 FAX {value}\n",
-        "ADDRESS_LINE" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR {value}\n",
-        "ADDRESS_LINE1" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n2 ADR1 {value}\n",
-        "ADDRESS_LINE2" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n2 ADR2 {value}\n",
-        "ADDRESS_LINE3" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n2 ADR3 {value}\n",
-        "ADDRESS_POSTAL_CODE" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n2 POST {value}\n",
-        "ADDRESS_STATE" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n2 STAE {value}\n",
-        "ADDRESS_WEB_PAGE" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n1 WWW {value}\n",
+        "ADDRESS_CITY" => "${SUBMITTER_551}1 ADDR Street\n2 CITY {value}\n",
+        "ADDRESS_COUNTRY" => "${SUBMITTER_551}1 ADDR Street\n2 CTRY {value}\n",
+        "ADDRESS_EMAIL" => "${SUBMITTER_551}1 ADDR Street\n1 EMAIL {value}\n",
+        "ADDRESS_FAX" => "${SUBMITTER_551}1 ADDR Street\n1 FAX {value}\n",
+        "ADDRESS_LINE" => "${SUBMITTER_551}1 ADDR {value}\n",
+        "ADDRESS_LINE1" => "${SUBMITTER_551}1 ADDR Street\n2 ADR1 {value}\n",
+        "ADDRESS_LINE2" => "${SUBMITTER_551}1 ADDR Street\n2 ADR2 {value}\n",
+        "ADDRESS_LINE3" => "${SUBMITTER_551}1 ADDR Street\n2 ADR3 {value}\n",
+        "ADDRESS_POSTAL_CODE" => "${SUBMITTER_551}1 ADDR Street\n2 POST {value}\n",
+        "ADDRESS_STATE" => "${SUBMITTER_551}1 ADDR Street\n2 STAE {value}\n",
+        "ADDRESS_WEB_PAGE" => "${SUBMITTER_551}1 ADDR Street\n1 WWW {value}\n",
         "ANCESTRAL_FILE_NUMBER" => "0 @I@ INDI\n1 AFN {value}\n",
         "ATTRIBUTE_DESCRIPTOR" => "0 @I@ INDI\n1 FACT {value}\n2 TYPE Other\n",
-        "AUTOMATED_RECORD_ID" => "0 @S@ SUBM\n1 NAME Jo\n1 RIN {value}\n",
+        "AUTOMATED_RECORD_ID" => "${SUBMITTER_551}1 RIN {value}\n",
         "CASTE_NAME" => "0 @I@ INDI\n1 CAST {value}\n",
         "CAUSE_OF_EVENT" => "0 @I@ INDI\n1 DEAT\n2 CAUS {value}\n",
         "COPYRIGHT_GEDCOM_FILE" => legacy_document("").replace("1 SUBM", "1 COPR {value}\n1 SUBM"),
@@ -90,7 +90,7 @@ priv fn size_example_551(primitive: str) -> str {
         "EVENT_DESCRIPTOR" => "0 @I@ INDI\n1 EVEN {value}\n2 TYPE Award\n",
         "EVENT_OR_FACT_CLASSIFICATION" => "0 @I@ INDI\n1 EVEN\n2 TYPE {value}\n",
         "NAME_OF_BUSINESS" => legacy_document("").replace("1 SUBM", "2 CORP {value}\n1 SUBM"),
-        "NAME_OF_FAMILY_FILE" => "0 @A@ SUBN\n1 FAMF {value}\n0 @S@ SUBM\n1 NAME Jo\n",
+        "NAME_OF_FAMILY_FILE" => "0 @A@ SUBN\n1 FAMF {value}\n${SUBMITTER_551}",
         "NAME_OF_REPOSITORY" => "0 @R@ REPO\n1 NAME {value}\n",
         "NAME_OF_SOURCE_DATA" => legacy_document("").replace("1 SUBM", "2 DATA {value}\n1 SUBM"),
         "NAME_PIECE_GIVEN" => "0 @I@ INDI\n1 NAME Jo\n2 GIVN {value}\n",
@@ -103,7 +103,7 @@ priv fn size_example_551(primitive: str) -> str {
         "NATIONAL_OR_TRIBAL_ORIGIN" => "0 @I@ INDI\n1 NATI {value}\n",
         "NOBILITY_TYPE_TITLE" => "0 @I@ INDI\n1 TITL {value}\n",
         "OCCUPATION" => "0 @I@ INDI\n1 OCCU {value}\n",
-        "PHONE_NUMBER" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n1 PHON {value}\n",
+        "PHONE_NUMBER" => "${SUBMITTER_551}1 ADDR Street\n1 PHON {value}\n",
         "PLACE_HIERARCHY" => "0 @I@ INDI\n1 BIRT\n2 PLAC Rome\n3 FORM {value}\n",
         "PLACE_LIVING_ORDINANCE" => "0 @I@ INDI\n1 BAPL\n2 PLAC {value}\n",
         "PLACE_NAME" => "0 @I@ INDI\n1 BIRT\n2 PLAC {value}\n",
@@ -117,7 +117,7 @@ priv fn size_example_551(primitive: str) -> str {
         "SOURCE_FILED_BY_ENTRY" => "0 @B@ SOUR\n1 ABBR {value}\n",
         "SOURCE_JURISDICTION_PLACE" => "0 @B@ SOUR\n1 DATA\n2 EVEN BIRT\n3 PLAC {value}\n",
         "SUBMITTER_NAME" => "0 @S@ SUBM\n1 NAME {value}\n",
-        "TEMPLE_CODE" => "0 @A@ SUBN\n1 TEMP {value}\n0 @S@ SUBM\n1 NAME Jo\n",
+        "TEMPLE_CODE" => "0 @A@ SUBN\n1 TEMP {value}\n${SUBMITTER_551}",
         "USER_REFERENCE_NUMBER" => "0 @I@ INDI\n1 REFN {value}\n",
         "USER_REFERENCE_TYPE" => "0 @I@ INDI\n1 REFN A\n2 TYPE {value}\n",
         "VERSION_NUMBER" => legacy_document("").replace("1 SUBM", "2 VERS {value}\n1 SUBM"),
@@ -171,7 +171,7 @@ priv fn check_size_boundary_551(mut report: Report, primitive: str, example: str
         return
     }
     parsed.nodes[line - 1].value = move value
-    let (notices, errors) = check_record_fields_551(example, move parsed)?
+    let (notices, errors) = record_result_551(example, move parsed, true)?
     let label = "$length characters"
     if !errors.is_empty() {
         compare_rule(mut report, primitive, "$label accepted", "${errors[0].message}\n${std.json.encode(example)}")

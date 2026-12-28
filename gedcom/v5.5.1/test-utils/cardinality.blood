@@ -30,12 +30,13 @@ priv fn check_placements_551(mut report: Report, context: str, parent: str, leve
         forbidden.push(tag.clone())
     }
     text.push(suffix)
-    let errors = violations(text)?
-    let surrounding: Vec<Problem> = []
+    let errors = record_errors_551(text)?
+    let blocked = false
     let found = Set.new<u64>()
     for error in errors {
         if error.line < first || error.line - first >= forbidden.len() {
-            surrounding.push(error.clone())
+            if error.line == first - 1 && error.kind is .ForbiddenChild { .. } { blocked = true }
+            compare_rule(mut report, context, "valid surrounding records", "line ${error.line}: ${error.message}")
             continue
         }
         let tag = forbidden[error.line - first]
@@ -44,46 +45,28 @@ priv fn check_placements_551(mut report: Report, context: str, parent: str, leve
         compare_rule(mut report, "$context.$tag (Appendix A, p. 83)", "one placement error",
             "unexpected error on line ${error.line}: ${error.message}")
     }
-    if !surrounding.is_empty() {
-        let blocked = false
-        for error in surrounding {
-            if error.line == first - 1 && error.kind is .ForbiddenChild { .. } { blocked = true }
-        }
-        for error in independent_errors_551(text, move surrounding)? {
-            compare_rule(mut report, context, "valid surrounding records", "line ${error.line}: ${error.message}")
-        }
-        if blocked { return }
-    }
+    if blocked { return }
     for i in 0..forbidden.len() {
         let rule = "$context.${forbidden[i]} (Appendix A, p. 83)"
         let _ = report.rules.insert(rule.clone())
         if found.contains(first + i) { continue }
         let single = "$prefix$level ${forbidden[i]} x\n$suffix"
-        let isolated = case_errors_551(single)?
+        let isolated = record_errors_551(single)?
         let result = if isolated.is_empty() { "accepted" } else { isolated[0].message.clone() }
         compare_rule(mut report, rule, "placement error at line ${first + i} in the group",
             "no placement error in the group, isolated result $result\n${std.json.encode(single)}")
     }
 }
 
-priv fn check_required_551(mut report: Report, rule: str, text: str, line: u64, parent: str, tag: str)
+priv fn check_occurrence_551(mut report: Report, rule: str, text: str, line: u64, expected: ProblemKind)
     fails { std.sys.IoError } {
-    let problems = if tag == "GEDC" || (tag == "VERS" && parent == "GEDC") {
-        provide { std.sys.Random.Fixed } {
-            try {
-                let _ = assess_551(text, false, [])?
-                []
-            } catch {
-                Violations { problems } => move problems,
-                _ => ?
-            }
-        }
-    } else { violations(text)? }
-    let errors = independent_errors_551(text, move problems)?
-    compare_problem_kinds(mut report, rule, std.json.encode(text), errors, [
-        .MissingChild { parent: parent.clone(), tag: parent.clone(), child: tag.clone() }
-    ])
+    let errors = record_errors_551(text)?
+    compare_problem_kinds(mut report, rule, std.json.encode(text), errors, [expected.clone()])
     if errors.len() == 1 { compare_rule(mut report, rule, "line $line", "line ${errors[0].line}") }
+}
+
+priv fn allow_occurrence_551(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {
+    compare_problem_kinds(mut report, rule, std.json.encode(text), record_errors_551(text)?, [])
 }
 
 priv fn terminal_field_551(context: str, parent: str, tag: str) -> bool {
@@ -149,14 +132,15 @@ priv fn check_children_551(mut report: Report, context: str, document: str, exam
     for field_text in examples.required { base.push("$field_text\n") }
     for field_text in examples.one_or_more { base.push("$field_text\n") }
     let suffix = parts[1]
-    legacy_accept(mut report, "$context minimum", "$base$suffix")?
+    allow_occurrence_551(mut report, "$context minimum", "$base$suffix")?
     let allowed = Set.new<str>()
     let groups: Vec<(str, Vec<str>)> = [
         ("1:1", examples.required.clone()), ("0:1", examples.optional.clone()),
         ("0:M", examples.repeatable.clone()), ("0:3", examples.up_to_three.clone()),
         ("1:M", examples.one_or_more.clone())
     ]
-    if fixture_forbids_551(context)? {
+    let shared = document.contains(" SUBM\n")
+    if shared && fixture_forbids_551(context)? {
         isolated_counts_551(mut report, context, groups)
         return
     }
@@ -164,24 +148,25 @@ priv fn check_children_551(mut report: Report, context: str, document: str, exam
         for entry in entries {
             let tag = entry.lines()[0].split(" ")[1].clone()
             let _ = allowed.insert(tag.clone())
-            if count == "1:1" && fixture_forbids_551("$context.$tag")? { continue }
+            if shared && count == "1:1" && fixture_forbids_551("$context.$tag")? { continue }
             let rule = "$context.$tag {$count}"
             let prefix = base.clone()
             let valid_parent = !report.failures.contains("$context minimum")
             if count == "1:1" || count == "1:M" {
                 let absent = base.replace("$entry\n", "")
-                check_required_551(mut report, rule, "$absent$suffix", lines.len(), parent, tag)?
+                let missing = ProblemKind.MissingChild { parent: parent.clone(), tag: parent.clone(), child: tag.clone() }
+                check_occurrence_551(mut report, rule, "$absent$suffix", lines.len(), missing)?
                 if count == "1:M" && !examples.optional.is_empty() {
                     let sibling = examples.optional[0]
                     absent.push("$sibling\n")
                     prefix.push("$sibling\n")
-                    check_required_551(mut report, rule, "$absent$suffix", lines.len(), parent, tag)?
-                    legacy_accept(mut report, rule, "$prefix$suffix")?
+                    check_occurrence_551(mut report, rule, "$absent$suffix", lines.len(), missing)?
+                    allow_occurrence_551(mut report, rule, "$prefix$suffix")?
                 }
             } else {
                 if count == "0:3" && tag != "CONT" && tag != "LANG" { prefix.push("$level ADDR Street\n") }
                 prefix.push("$entry\n")
-                legacy_accept(mut report, rule, "$prefix$suffix")?
+                allow_occurrence_551(mut report, rule, "$prefix$suffix")?
                 valid_parent = !report.failures.contains(rule)
             }
             if valid_parent && !entry.contains("\n") && terminal_field_551(context, parent, tag) {
@@ -191,15 +176,16 @@ priv fn check_children_551(mut report: Report, context: str, document: str, exam
             let second = if tag == "RIN" { "$level RIN second" } else { entry.clone() }
             let twice = "$prefix$second\n"
             if count == "0:1" || count == "1:1" {
-                legacy_reject(mut report, rule, "$twice$suffix", prefix.lines().len() + 1, "duplicate $tag")?
+                check_occurrence_551(mut report, rule, "$twice$suffix", prefix.lines().len() + 1,
+                    .DuplicateChild { parent: parent.clone(), child: tag.clone() })?
             } else {
-                legacy_accept(mut report, rule, "$twice$suffix")?
+                allow_occurrence_551(mut report, rule, "$twice$suffix")?
                 if count == "0:M" || count == "1:M" {
-                    legacy_accept(mut report, rule, "$twice$entry\n$entry\n$suffix")?
+                    allow_occurrence_551(mut report, rule, "$twice$entry\n$entry\n$suffix")?
                 } else {
-                    legacy_accept(mut report, rule, "$twice$entry\n$suffix")?
-                    legacy_reject(mut report, rule, "$twice$entry\n$entry\n$suffix",
-                        twice.lines().len() + 2, "three $tag")?
+                    allow_occurrence_551(mut report, rule, "$twice$entry\n$suffix")?
+                    check_occurrence_551(mut report, rule, "$twice$entry\n$entry\n$suffix", twice.lines().len() + 2,
+                        .Legacy { rule: .TooManyChildren { parent: parent.clone(), tag: tag.clone() } })?
                 }
             }
         }
