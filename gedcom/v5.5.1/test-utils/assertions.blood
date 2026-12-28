@@ -1,7 +1,19 @@
 namespace cognation
 
 priv fn case_errors_551(text: str) -> Vec<Problem> fails { std.sys.IoError } {
-    independent_errors_551(text, violations(text)?)?
+    file_problems_551(text, violations(text)?)?
+}
+
+priv fn file_problems_551(bytes: [u8], move errors: Vec<Problem>) -> Vec<Problem> fails { std.sys.IoError } {
+    if isolated_schema_551(errors) is .Some(schema) {
+        let parsed = parse_file_551(bytes, header_551(bytes), false)
+        let (_, isolated) = provide { std.sys.Random.Fixed } {
+            check_records_551(move parsed, false, move schema)?
+        }
+        isolated.sort_by_key() { error => error.line }
+        errors = move isolated
+    }
+    independent_errors_551(std.text.from_utf8_lossy(bytes), move errors)?
 }
 
 priv fn independent_errors_551(text: str, move errors: Vec<Problem>) -> Vec<Problem> fails { std.sys.IoError } {

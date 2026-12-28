@@ -72,7 +72,7 @@ priv fn file_errors_551(bytes: [u8]) -> Vec<Problem> fails { std.sys.IoError, st
             let _ = assess_bytes(bytes, false)?
             []
         } catch {
-            Violations { problems } => independent_errors_551(std.text.from_utf8_lossy(bytes), move problems)?,
+            Violations { problems } => file_problems_551(bytes, move problems)?,
             _ => ?
         }
     }
@@ -104,7 +104,7 @@ test "5.5.1 pp. 44 and 77–79 validate and inspect enforce ASCII across the tra
                     let _ = if details { inspect(text)? } else { validate(text)? }
                     []
                 } catch {
-                    Violations { problems } => independent_errors_551(text, move problems)?,
+                    Violations { problems } => file_problems_551(text, move problems)?,
                     _ => ?
                 }
             }

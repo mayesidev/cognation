@@ -4,13 +4,18 @@ priv const VERSION_551: str = "5.5.1"
 
 priv fn assess_551(bytes: [u8], header: Header551, details: bool) -> Assessment
     needs { std.sys.Random } fails { Violations, std.sys.IoError } {
+    let parsed = parse_file_551(bytes, header, details)
+    let (notices, problems) = check_records_551(move parsed, details, LegacySchema {})?
+    if !problems.is_empty() { fail violations_in_order(move problems) }
+    Assessment { version: VERSION_551, notices: move notices }
+}
+
+priv fn parse_file_551(bytes: [u8], header: Header551, details: bool) -> Parsed {
     let (text, encoding) = decode_551(bytes, header)
     let parsed = parse_551(text, details)
     check_document(mut parsed)
     record_encoding_errors_551(mut parsed, encoding, bytes, header)
-    let (notices, problems) = check_records_551(move parsed, details, LegacySchema {})?
-    if !problems.is_empty() { fail violations_in_order(move problems) }
-    Assessment { version: VERSION_551, notices: move notices }
+    move parsed
 }
 
 priv fn check_records_551(move parsed: Parsed, details: bool, move schema: LegacySchema) -> (Vec<Notice>, Vec<Problem>)
