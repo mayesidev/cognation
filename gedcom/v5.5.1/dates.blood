@@ -4,6 +4,7 @@ priv struct DateReview551 {
     details: bool = false,
     unverified: bool = false,
     has_day: bool = false,
+    reversed: bool = false,
     size: str = "",
 }
 
@@ -55,19 +56,13 @@ priv fn legacy_date_value_error(primitive: str, text: str, mut review: DateRevie
     if text.starts_with("FROM ") {
         let dates = text[5..text.len()].clone().split(" TO ")
         if dates.len() > 2 { return "expected FROM date with at most one TO date" }
-        for date in dates {
-            let error = legacy_date_part_error(date, ordinance, mut review)
-            if !error.is_empty() { return error }
-        }
-        return ""
+        return date_endpoints_551(dates, ordinance, mut review)
     }
     if primitive == "DATE_PERIOD" { return "expected FROM date, TO date or FROM date TO date" }
     if text.starts_with("BET ") {
         let dates = text[4..text.len()].clone().split(" AND ")
         if dates.len() != 2 { return "expected BET date AND date" }
-        let error = legacy_date_part_error(dates[0], ordinance, mut review)
-        if !error.is_empty() { return error }
-        return legacy_date_part_error(dates[1], ordinance, mut review)
+        return date_endpoints_551(dates, ordinance, mut review)
     }
     if text.starts_with("INT ") {
         let phrase = text.find(" (") ?? return "expected INT date followed by a parenthesized phrase"
@@ -172,4 +167,42 @@ priv fn legacy_calendar_error(text: str, calendar: str, exact: bool, mut review:
         return "expected a day from 1 to $limit for $month $year"
     }
     ""
+}
+
+priv fn date_endpoints_551(dates: Vec<str>, ordinance: bool, mut review: DateReview551) -> str {
+    for date in dates {
+        let error = legacy_date_part_error(date, ordinance, mut review)
+        if !error.is_empty() { return error }
+    }
+    if review.details && dates.len() == 2 && comparable_date_551(dates[0]) is .Some(start) &&
+        comparable_date_551(dates[1]) is .Some(end) && start.calendar == end.calendar {
+        review.reversed = date_before(end, start)
+    }
+    ""
+}
+
+priv fn comparable_date_551(value: str) -> Option<CalendarDate> {
+    let text = std.text.ascii_upper_str(value)
+    let calendar = "GREGORIAN"
+    if text.starts_with("@#") {
+        let end = text.find_from("@", 2) ?? return .None
+        calendar = calendar_name_551(text[2..end])
+        if calendar.is_empty() || calendar == "FUTURE" { return .None }
+        text = text[end + 1..text.len()].clone().trim().clone()
+    }
+    let bce = text.ends_with("B.C.")
+    if bce { text = text[0..text.len() - 4].clone().trim().clone() }
+    let parts = text.split(" ")
+    if parts.len() > 3 { return .None }
+    let year = parts[parts.len() - 1]
+    if !digits(year) { return .None }
+    let start: u64 = 0
+    while start + 1 < year.len() && year.byte(start) == '0' { start += 1 }
+    let date = CalendarDate { calendar: calendar.clone(), year: year[start..year.len()].clone(), bce }
+    if parts.len() > 1 {
+        date.month = month_number(calendar, parts[parts.len() - 2])
+        if date.month == 0 { return .None }
+    }
+    if parts.len() == 3 { date.day = std.num.parse_u64(parts[0]) ?? return .None }
+    .Some(move date)
 }

@@ -24,6 +24,7 @@ priv fn review_legacy_value(node: Structure, primitive: str, mut notices: Vec<No
 
 priv fn review_date_551(node: Structure, review: DateReview551, mut notices: Vec<Notice>) {
     if !review.size.is_empty() { notices.push(notice_with_detail(node.line, .LegacyFieldSize, "DATE ${review.size}")) }
+    if review.reversed { notices.push(notice(node.line, .ReversedDates)) }
     if review.unverified { notices.push(notice(node.line, .LegacyCalendar)) }
     if review.has_day && std.text.ascii_upper_str(node.value).starts_with("ABT ") {
         notices.push(notice(node.line, .ApproximateDay))
@@ -59,6 +60,32 @@ priv fn review_contexts_551(nodes: Vec<Structure>, structures: Vec<Resolved>, mu
             },
             "PLAC-FORM" => notices.push(notice(node.line, .LocalPlaceFormat)),
             _ => ()
+        }
+    }
+}
+
+priv fn review_individual_links_551(nodes: Vec<Structure>, structures: Vec<Resolved>, mut notices: Vec<Notice>)
+    needs { std.sys.Random } fails { std.sys.IoError } {
+    let numbers = std.SecureMap.new<str, u64>()?
+    let sexes = Map.new<u64, u64>()
+    for i in 0..nodes.len() {
+        let parent = structures[i].parent
+        if structures[parent].kind != "record-INDI" || structures[i].invalid || nodes[i].damaged_value { continue }
+        let node = nodes[i]
+        if node.tag == "SEX" { sexes.insert(parent, i) }
+        if node.tag != "AFN" { continue }
+        if numbers.get_cloned(node.value) is .Some(first) {
+            notices.push(notice_with_detail(node.line, .RepeatedAfn, "$first"))
+        } else { numbers.insert(node.value.clone(), node.line) }
+    }
+    for i in 0..nodes.len() {
+        let node = nodes[i]
+        if node.tag != "HUSB" && node.tag != "WIFE" { continue }
+        let .Some(person) = structures[i].target else { continue }
+        let .Some(index) = sexes.get_cloned(person) else { continue }
+        let sex = std.text.ascii_upper_str(nodes[index].value)
+        if (node.tag == "HUSB" && sex == "F") || (node.tag == "WIFE" && sex == "M") {
+            notices.push(notice_with_detail(node.line, .FamilyRole, "${node.tag} with SEX $sex on line ${nodes[index].line}"))
         }
     }
 }
