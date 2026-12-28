@@ -1,0 +1,80 @@
+namespace cognation
+
+test "5.5.1 pp. 20, 23–24 and Appendix A header placement and occurrences" {
+    let report = Report {}
+    check_contexts_551(mut report, header_contexts_551())?
+    finish_gedcom_report(report, "5.5.1 HEADER")
+}
+
+test "5.5.1 pp. 24–26 and 32–36 family and individual record placement and occurrences" {
+    let report = Report {}
+    check_contexts_551(mut report, family_and_individual_contexts_551())?
+    finish_gedcom_report(report, "5.5.1 FAM_RECORD and INDIVIDUAL_RECORD")
+}
+
+test "5.5.1 pp. 26–28 and 31 other lineage-linked records and their allowed children" {
+    let report = Report {}
+    check_contexts_551(mut report, other_record_contexts_551())?
+    finish_gedcom_report(report, "5.5.1 pp. 26–28")
+}
+
+test "5.5.1 p. 28 submitter occurrences" {
+    let report = Report {}
+    check_contexts_551(mut report, submitter_contexts_551())?
+    finish_gedcom_report(report, "5.5.1 SUBMITTER_RECORD")
+}
+
+test "5.5.1 pp. 23–28 and 31 address, reference, change date and transmission time substructures" {
+    let report = Report {}
+    check_contexts_551(mut report, common_contexts_551())?
+    finish_gedcom_report(report, "5.5.1 HEAD.DATE, ADDRESS_STRUCTURE, REFN and CHANGE_DATE")
+}
+
+test "5.5.1 pp. 23–24, 27–28 and 39–40 text continuations in headers, sources and citations" {
+    let report = Report {}
+    check_contexts_551(mut report, continuation_contexts_551())?
+    finish_gedcom_report(report, "5.5.1 CONC and CONT")
+}
+
+test "5.5.1 pp. 46–48 allow the original date phrase in a NOTE under DATE_VALUE" {
+    let report = Report {}
+    check_contexts_551(mut report, date_value_contexts_551())?
+    finish_gedcom_report(report, "5.5.1 DATE_VALUE")
+}
+
+test "5.5.1 pp. 31–35 event detail occurrences for family events, individual events and attributes" {
+    let report = Report {}
+    check_contexts_551(mut report, family_event_contexts_551())?
+    check_contexts_551(mut report, individual_event_contexts_551())?
+    finish_gedcom_report(report, "5.5.1 EVENT_DETAIL")
+}
+
+test "5.5.1 pp. 31–32, 34 and 40 distinguish associations, pedigree, event and spouse links" {
+    let report = Report {}
+    check_contexts_551(mut report, relationship_contexts_551())?
+    finish_gedcom_report(report, "5.5.1 ASSO, FAMC and FAMS")
+}
+
+test "5.5.1 pp. 36–37 individual and spouse ordinance children and status dates" {
+    let report = Report {}
+    check_contexts_551(mut report, ordinance_contexts_551())?
+    finish_gedcom_report(report, "5.5.1 LDS_INDIVIDUAL_ORDINANCE and LDS_SPOUSE_SEALING")
+}
+
+test "5.5.1 pp. 26–27 and 37 distinguish linked and inline notes and multimedia" {
+    let report = Report {}
+    check_contexts_551(mut report, media_and_note_contexts_551())?
+    finish_gedcom_report(report, "5.5.1 MULTIMEDIA_LINK and NOTE_STRUCTURE")
+}
+
+test "5.5.1 pp. 37–39 personal name pieces, variations and place coordinates" {
+    let report = Report {}
+    check_contexts_551(mut report, name_and_place_contexts_551())?
+    finish_gedcom_report(report, "5.5.1 PERSONAL_NAME_STRUCTURE and PLACE_STRUCTURE")
+}
+
+test "5.5.1 pp. 27–28 and 39–40 source records, repositories and citation alternatives" {
+    let report = Report {}
+    check_contexts_551(mut report, source_contexts_551())?
+    finish_gedcom_report(report, "5.5.1 SOURCE_RECORD, SOURCE_REPOSITORY_CITATION and SOURCE_CITATION")
+}

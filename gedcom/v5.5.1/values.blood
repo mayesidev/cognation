@@ -1,0 +1,121 @@
+namespace cognation
+
+priv fn legacy_choices(primitive: str) -> str {
+    match primitive {
+        "ADOPTED_BY_WHICH_PARENT" => "HUSB WIFE BOTH",
+        "CERTAINTY_ASSESSMENT" => "0 1 2 3",
+        "CHARACTER_SET" => "ANSEL UTF-8 UNICODE ASCII",
+        "CHILD_LINKAGE_STATUS" => "CHALLENGED DISPROVEN PROVEN",
+        "GEDCOM_FORM" => "LINEAGE-LINKED",
+        "LDS_BAPTISM_DATE_STATUS" | "LDS_ENDOWMENT_DATE_STATUS" =>
+            "CHILD COMPLETED EXCLUDED PRE-1970 STILLBORN SUBMITTED UNCLEARED",
+        "LDS_CHILD_SEALING_DATE_STATUS" => "BIC COMPLETED EXCLUDED DNS PRE-1970 STILLBORN SUBMITTED UNCLEARED",
+        "LDS_SPOUSE_SEALING_DATE_STATUS" => "CANCELED COMPLETED DNS EXCLUDED DNS/CAN PRE-1970 SUBMITTED UNCLEARED",
+        "MULTIMEDIA_FORMAT" => "BMP GIF JPG OLE PCX TIF WAV",
+        "ORDINANCE_PROCESS_FLAG" => "YES NO",
+        "PEDIGREE_LINKAGE_TYPE" => "ADOPTED BIRTH FOSTER SEALING",
+        "RESTRICTION_NOTICE" => "CONFIDENTIAL LOCKED PRIVACY",
+        "SEX_VALUE" => "M F U",
+        "SOURCE_MEDIA_TYPE" => "AUDIO BOOK CARD ELECTRONIC FICHE FILM MAGAZINE MANUSCRIPT MAP NEWSPAPER PHOTO TOMBSTONE VIDEO",
+        _ => ""
+    }
+}
+
+priv fn legacy_language(value: str) -> bool {
+    let name = std.text.ascii_upper_str(value)
+    match name {
+        "AFRIKAANS" | "ALBANIAN" | "ANGLO-SAXON" | "CATALAN" | "CATALAN_SPN" | "CZECH" | "DANISH" |
+        "DUTCH" | "ENGLISH" | "ESPERANTO" | "ESTONIAN" | "FAROESE" | "FINNISH" | "FRENCH" |
+        "GERMAN" | "HAWAIIAN" | "HUNGARIAN" | "ICELANDIC" | "INDONESIAN" | "ITALIAN" | "LATVIAN" |
+        "LITHUANIAN" | "NAVAHO" | "NORWEGIAN" | "POLISH" | "PORTUGUESE" | "ROMANIAN" | "SERBO_CROA" |
+        "SLOVAK" | "SLOVENE" | "SPANISH" | "SWEDISH" | "TURKISH" | "WENDIC" => true,
+        "AMHARIC" | "ARABIC" | "ARMENIAN" | "ASSAMESE" | "BELORUSIAN" | "BENGALI" | "BRAJ" |
+        "BULGARIAN" | "BURMESE" | "CANTONESE" | "CHURCH-SLAVIC" | "DOGRI" | "GEORGIAN" | "GREEK" |
+        "GUJARATI" | "HEBREW" | "HINDI" | "JAPANESE" | "KANNADA" | "KHMER" | "KONKANI" | "KOREAN" |
+        "LAHNDA" | "LAO" | "MACEDONIAN" | "MAITHILI" | "MALAYALAM" | "MANDRIN" | "MANDARIN" |
+        "MANIPURI" | "MARATHI" | "MEWARI" | "NEPALI" | "ORIYA" | "PAHARI" | "PALI" | "PANJABI" |
+        "PERSIAN" | "PRAKRIT" | "PUSTO" | "RAJASTHANI" | "RUSSIAN" | "SANSKRIT" | "SERB" |
+        "TAGALOG" | "TAMIL" | "TELUGU" | "THAI" | "TIBETAN" | "UKRAINIAN" | "URDU" |
+        "VIETNAMESE" | "YIDDISH" => true,
+        _ => false
+    }
+}
+
+priv fn legacy_role(value: str) -> bool {
+    if contains_token("CHIL HUSB WIFE MOTH FATH SPOU", std.text.ascii_upper_str(value)) { return true }
+    if !value.starts_with("(") || !value.ends_with(")") { return false }
+    let descriptor = value[1..value.len() - 1].clone()
+    let depth: u64 = 0
+    for c in descriptor.chars() {
+        if c == '(' { depth += 1 }
+        if c == ')' {
+            if depth == 0 { return false }
+            depth -= 1
+        }
+    }
+    depth == 0 && !descriptor.trim().is_empty()
+}
+
+priv fn legacy_value_error(primitive: str, value: str) -> str {
+    let choices = legacy_choices(primitive)
+    if !choices.is_empty() {
+        if contains_token(choices, std.text.ascii_upper_str(value)) { return "" }
+        return "expected ${choices.replace(" ", ", ")}"
+    }
+    match primitive {
+        "EVENT_OR_FACT_CLASSIFICATION" | "PHONETIC_TYPE" | "ROMANIZED_TYPE" => {
+            if value.trim().is_empty() { return "expected a descriptive word or phrase" }
+        },
+        "LANGUAGE_OF_TEXT" | "LANGUAGE_PREFERENCE" => {
+            if !legacy_language(value) { return "expected a GEDCOM 5.5.1 language name from pages 50–51" }
+        },
+        "ROLE_IN_EVENT" => {
+            if !legacy_role(value) { return "expected CHIL, HUSB, WIFE, MOTH, FATH, SPOU or a role in parentheses" }
+        },
+        "APPROVED_SYSTEM_ID" => {
+            if std.text.char_count(value) > 40 { return "use at most 40 characters for the registered system name" }
+            if value.contains(" ") { return "replace spaces in the system name with underscores" }
+        },
+        "COUNT_OF_CHILDREN" | "COUNT_OF_MARRIAGES" | "GENERATIONS_OF_ANCESTORS" |
+        "GENERATIONS_OF_DESCENDANTS" => {
+            if !digits(value) { return "expected a nonnegative whole number using digits 0 to 9" }
+        },
+        "EVENT_TYPE_CITED_FROM" => {
+            if value.contains(",") || value.trim().is_empty() { return "expected a single event or attribute type" }
+        },
+        "EVENTS_RECORDED" => {
+            for item in value.split(",") {
+                if item.trim().is_empty() { return "separate nonempty event or attribute types with commas" }
+            }
+        },
+        "FILE_NAME" => {
+            if value.ends_with(".") { return "include the file extension after the final dot" }
+        },
+        "NAME_PERSONAL" | "NAME_PHONETIC_VARIATION" | "NAME_ROMANIZED_VARIATION" => return legacy_name_error(value),
+        "NAME_PIECE_GIVEN" | "NAME_PIECE_NICKNAME" | "NAME_PIECE_PREFIX" | "NAME_PIECE_SUFFIX" |
+        "NAME_PIECE_SURNAME" | "NAME_PIECE_SURNAME_PREFIX" => {
+            for piece in value.split(",") {
+                if piece.trim().is_empty() { return "separate nonempty name pieces with commas" }
+            }
+        },
+        "PERMANENT_RECORD_FILE_NUMBER" => {
+            let parts = value.split(":")
+            if parts.len() != 2 || parts[0].trim().is_empty() || parts[1].trim().is_empty() {
+                return "separate the registered resource and record identifiers with a single colon"
+            }
+        },
+        "PLACE_LATITUDE" => {
+            if !coordinate(value, true, .None) { return "expected N or S followed by degrees from 0 to 90" }
+        },
+        "PLACE_LONGITUDE" => {
+            if !coordinate(value, false, .None) { return "expected E or W followed by degrees from 0 to 180" }
+        },
+        "SOCIAL_SECURITY_NUMBER" => {
+            for group in value.replace("-", " ").split(" ") {
+                if !digits(group) { return "expected digits optionally grouped with spaces or hyphens" }
+            }
+        },
+        _ => ()
+    }
+    ""
+}

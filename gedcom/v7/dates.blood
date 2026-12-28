@@ -7,14 +7,6 @@ priv fn calendar_date(s: str, extensions: std.SecureMap<str, str>, mode: DateMod
     parse_calendar_date(s, extensions, mode) is .Some(_)
 }
 
-priv struct CalendarDate {
-    calendar: str,
-    year: str,
-    bce: bool,
-    month: u64 = 0,
-    day: u64 = 0,
-}
-
 priv fn possible_calendar_term(tag: str) -> bool {
     valid_tag(tag) && !contains_token("FROM TO BET AND AFT BEF ABT CAL EST", tag)
 }
@@ -88,34 +80,6 @@ priv fn valid_date(s: str, period_only: bool, extensions: std.SecureMap<str, str
     calendar_date(s, extensions, mode)
 }
 
-priv fn valid_time(s: str) -> bool {
-    let end = if s.ends_with("Z") { s.len() - 1 } else { s.len() }
-    let parts = s[0..end].clone().split(":")
-    if parts.len() < 2 || parts.len() > 3 { return false }
-    if parts[0].len() > 2 || !digits(parts[0]) || (std.num.parse_u64(parts[0]) ?? 24) >= 24 { return false }
-    if parts[1].len() != 2 || !digits(parts[1]) || parts[1].byte(0) > '5' { return false }
-    if parts.len() == 2 { return true }
-    let seconds = parts[2].split(".")
-    seconds.len() <= 2 && seconds[0].len() == 2 && digits(seconds[0]) &&
-        seconds[0].byte(0) <= '5' && (seconds.len() == 1 || digits(seconds[1]))
-}
-
-priv fn valid_age(s: str) -> bool {
-    if s.is_empty() { return true }
-    let start: u64 = if s.starts_with("< ") || s.starts_with("> ") { 2 } else { 0 }
-    let previous: u64 = 0
-    for part in s[start..s.len()].clone().split(" ") {
-        if part.len() < 2 { return false }
-        let last = part.len() - 1
-        let unit: u64 = match part.byte(last) {
-            'y' => 1, 'm' => 2, 'w' => 3, 'd' => 4, _ => 0
-        }
-        if unit <= previous || !digits(part[0..last]) { return false }
-        previous = unit
-    }
-    previous > 0
-}
-
 priv fn review_date(mut notices: Vec<Notice>, node: Structure, kind: str, owner: str,
     extensions: std.SecureMap<str, str>) {
     if node.value.is_empty() { return }
@@ -148,4 +112,8 @@ priv fn review_date(mut notices: Vec<Notice>, node: Structure, kind: str, owner:
     if contains_token("BAPL CONL ENDL INIL SLGC SLGS", owner) && (non_gregorian || (!qualified && early)) {
         notices.push(notice(node.line, .OrdinanceDate))
     }
+}
+
+priv fn standard_calendar(tag: str) -> bool {
+    contains_token("GREGORIAN JULIAN HEBREW FRENCH_R", tag)
 }

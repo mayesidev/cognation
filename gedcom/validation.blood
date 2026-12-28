@@ -1,11 +1,11 @@
 namespace cognation
 
 pub fn validate(text: str) -> Assessment needs { std.sys.Random, Images } fails { Violations, std.sys.IoError } {
-    assess(text, false, .None)?
+    assess_text(text, false)?
 }
 
 pub fn inspect(text: str) -> Assessment needs { std.sys.Random, Images } fails { Violations, std.sys.IoError } {
-    assess(text, true, .None)?
+    assess_text(text, true)?
 }
 
 pub struct Assessment {
@@ -18,80 +18,45 @@ pub struct Violations {
     pub problems: Vec<Problem>,
 }
 
-priv fn assess(text: str, details: bool, files: Option<view PackagedFiles>) -> Assessment needs { std.sys.Random, Images }
+priv fn assess_text(text: str, details: bool) -> Assessment needs { std.sys.Random, Images }
     fails { Violations, std.sys.IoError } {
-    let parsed = parse(text)
-    if !parsed.lost_record { check_document(parsed.nodes, mut parsed.problems) }
-    let result = check_records(move parsed, details, files)?
-    if details {
-        review_encoding(mut result.notices, text)
-        result.notices.sort_by_key() { entry => entry.line }
-    }
-    move result
+    let header = header_551(text)
+    if header.declared { return assess_551(text, header, details)? }
+    assess_7(text, details, .None)?
 }
 
-priv fn check_document(nodes: Vec<Structure>, mut problems: Vec<Problem>) {
-    if nodes.is_empty() || nodes[0].tag != "HEAD" {
-        problems.push(problem(1, .MissingHeader))
-        if nodes.is_empty() { return }
+priv fn assess_bytes(bytes: [u8], details: bool) -> Assessment needs { std.sys.Random, Images }
+    fails { std.Malformed, Violations, std.sys.IoError } {
+    let header = header_551(bytes)
+    if header.declared { return assess_551(bytes, header, details)? }
+    let text = std.text.from_utf8_slice(bytes)?
+    if details { inspect(text)? } else { validate(text)? }
+}
+
+priv fn check_document(mut parsed: Parsed) {
+    let nodes = parsed.nodes
+    if !parsed.lost_first_record && (nodes.is_empty() || nodes[0].tag != "HEAD") {
+        parsed.problems.push(problem(1, .MissingHeader))
     }
     let trailer = false
     for i in 0..nodes.len() {
         let node = nodes[i]
         if node.level != 0 { continue }
         if node.tag == "HEAD" && i != 0 {
-            problems.push(problem(node.line, .RepeatedHeader))
+            parsed.problems.push(problem(node.line, .RepeatedHeader))
         }
         if node.tag != "TRLR" { continue }
         trailer = true
-        if i + 1 != nodes.len() {
-            problems.push(problem(node.line, .MisplacedTrailer))
+        if i + 1 != nodes.len() || parsed.last_lost_record > node.line {
+            parsed.problems.push(problem(node.line, .MisplacedTrailer))
         }
     }
-    let last = nodes[nodes.len() - 1]
-    if !trailer {
-        problems.push(problem(last.line, .MissingTrailer))
+    if !trailer && !nodes.is_empty() && parsed.last_lost_record < nodes[nodes.len() - 1].line {
+        parsed.problems.push(problem(nodes[nodes.len() - 1].line, .MissingTrailer))
     }
 }
 
 priv fn violations_in_order(move problems: Vec<Problem>) -> Violations {
     problems.sort_by_key() { entry => entry.line }
     Violations { problems: move problems }
-}
-
-priv fn check_records(move parsed: Parsed, details: bool, files: Option<view PackagedFiles>) -> Assessment
-    needs { std.sys.Random, Images } fails { Violations, std.sys.IoError } {
-    let nodes = parsed.nodes
-    let problems = move parsed.problems
-    let (version, extensions) = try {
-        (header_version(nodes)?, index_extensions(nodes)?)
-    } catch {
-        Problem { line, kind, message } => {
-            problems.push(Problem { line, kind: move kind, message: move message })
-            fail violations_in_order(move problems)
-        },
-        _ => ?
-    }
-    let records = index_records(nodes, parsed.lost_record, mut problems)?
-    let structures = check_structures(nodes, records, extensions, version, mut problems)
-    check_places(nodes, structures, mut problems)
-    check_uids(nodes, structures, mut problems)?
-    check_html_payloads(nodes, structures, mut problems)
-    check_translations(nodes, structures, mut problems)?
-    check_reciprocal_family_links(nodes, structures, records, mut problems)
-    let notices: Vec<Notice> = []
-    check_record_cycles(nodes, structures, extensions, details, mut notices, mut problems)
-    if files is .Some(index) {
-        check_packaged_files(nodes, structures, index, details, mut notices, mut problems)
-    }
-    check_crops(nodes, structures, details, mut notices, mut problems)
-    if !problems.is_empty() {
-        fail violations_in_order(move problems)
-    }
-    if details {
-        review_records(nodes, structures, extensions, mut notices)?
-        review_birth_order(nodes, structures, extensions, mut notices)
-    }
-    if version.newer { notices.push(notice(version.line, .NewerVersion)) }
-    Assessment { version: move version.value, notices: move notices }
 }

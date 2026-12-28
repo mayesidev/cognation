@@ -1,0 +1,42 @@
+namespace cognation
+
+priv fn observed_notices_551(mut report: Report, rule: str, text: str, details: bool) -> Vec<Notice>
+    fails { std.sys.IoError } {
+    provide { std.sys.Random.Fixed, NoImages } {
+        try {
+            let assessment = if details { inspect(text)? } else { validate(text)? }
+            move assessment.notices
+        } catch {
+            Violations { problems } => {
+                let errors = file_problems_551(text, move problems, [])?
+                if !errors.is_empty() {
+                    compare_rule(mut report, rule, "valid", "line ${errors[0].line}: ${errors[0].message}")
+                    return []
+                }
+                let (isolated, _) = record_result_551(text, parse_551(text, details), details)?
+                move isolated
+            },
+            _ => ?
+        }
+    }
+}
+
+priv fn check_notice_551(mut report: Report, rule: str, text: str, kind: NoticeKind, unverified: bool,
+    lines: Vec<u64>) fails { std.sys.IoError } {
+    let notices = observed_notices_551(mut report, rule, text, true)?
+    let example = if kind == .RecordSize { "${std.text.char_count(text)} characters" } else { std.json.encode(text) }
+    compare_notice_lines(mut report, rule, example, notices, kind, unverified, lines)
+}
+
+priv fn expect_record_notice_551(mut report: Report, rule: str, text: str, kind: NoticeKind, unverified: bool,
+    lines: Vec<u64>) fails { std.sys.IoError } {
+    let (notices, errors) = record_result_551(text, parse_551(text, true), true)?
+    let example = if kind == .RecordSize { "${std.text.char_count(text)} characters" } else { std.json.encode(text) }
+    compare_problem_kinds(mut report, rule, example, errors, [])
+    compare_notice_lines(mut report, rule, example, notices, kind, unverified, lines)
+}
+
+priv fn expect_advice_551(mut report: Report, rule: str, text: str, kind: NoticeKind, lines: Vec<u64>)
+    fails { std.sys.IoError } {
+    expect_record_notice_551(mut report, rule, text, kind, false, lines)?
+}

@@ -1,0 +1,165 @@
+namespace cognation
+
+priv fn alphanum_551(b: u8) -> bool {
+    std.text.is_ascii_alnum(b) || b == '_'
+}
+
+priv fn reference_551(s: str) -> bool {
+    s.len() >= 3 && s.starts_with("@") && s.ends_with("@") && alphanum_551(s.byte(1))
+        && !s[1..s.len() - 1].contains("@") && !s.contains(":") && std.text.char_count(s) <= 22
+}
+
+priv fn identifier_551(raw: str, mut start: u64, line: u64) -> str fails { Problem } {
+    if start >= raw.len() || raw.byte(start) != '@' { return "" }
+    let end = raw.find_from("@", start + 1) ?? raw.len()
+    if end == raw.len() || !reference_551(raw[start..end + 1])
+        || (end + 1 < raw.len() && raw.byte(end + 1) != ' ') {
+        fail problem_551(line, .InvalidIdentifier)
+    }
+    let id = raw[start..end + 1].clone()
+    start = end + 2
+    move id
+}
+
+priv fn decode_text_551(value: str, line: u64, preserve_escapes: bool, mut missing_space: bool) -> str fails { Problem } {
+    let i: u64 = 0
+    let escape: Option<u64> = .None
+    let decoded = ""
+    let start: u64 = 0
+    while i < value.len() {
+        let at = value.find_from("@", i) ?? value.len()
+        if at == value.len() { break }
+        i = at + 1
+        if i < value.len() && value.byte(i) == '@' {
+            decoded.push(value[start..i])
+            if preserve_escapes { decoded.push("@") }
+            i += 1
+            start = i
+        } else if escape is .Some(open) {
+            if at == open || i == value.len() {
+                fail problem_551(line, .InvalidEscape)
+            }
+            if value.byte(i) != ' ' { missing_space = true }
+            escape = .None
+        } else if i < value.len() && value.byte(i) == '#' {
+            i += 1
+            escape = .Some(i)
+        } else {
+            fail problem_551(line, .UnescapedAt)
+        }
+    }
+    if escape.is_some() { fail problem_551(line, .UnterminatedEscape) }
+    decoded.push(value[start..value.len()])
+    move decoded
+}
+
+priv fn pointer_prefix_551(value: str) -> bool {
+    value.starts_with("@") && !value.starts_with("@@") && !value.starts_with("@#")
+}
+
+priv fn value_551(raw: str, end: u64, tag: str, line: u64, record: str, mut missing_space: bool)
+    -> (str, bool) fails { Problem } {
+    if end == raw.len() { return ("", false) }
+    let value = raw[end + 1..raw.len()]
+    for c in value.chars() {
+        if c < 32 || c == 127 { fail problem(line, .ForbiddenCharacter) }
+    }
+    if value.is_empty() { fail problem(line, .MissingValue { tag: tag.clone() }) }
+    if pointer_prefix_551(value) {
+        let pointer = if value.starts_with("@!") && value.len() > 3 && !record.is_empty() {
+            "${record[0..record.len() - 1]}${value[1..value.len()]}"
+        } else { raw[end + 1..raw.len()].clone() }
+        if !reference_551(pointer) { fail problem(line, .InvalidPointer { tag: tag.clone() }) }
+        return (move pointer, true)
+    }
+    (decode_text_551(value, line, tag == "DATE", mut missing_space)?, false)
+}
+
+priv fn parse_line_551(raw: str, line: u64, record: str, mut missing_space: bool,
+    mut problems: Vec<Problem>) -> Structure fails { Problem } {
+    let prefix = level_delimiter(raw, 0)
+    if prefix > 2 && digits(raw[0..prefix]) {
+        fail problem_551(line, .InvalidLevel)
+    }
+    let level = parse_level(raw[0..prefix], line)?
+    if prefix < raw.len() && raw.byte(prefix) == '\t' { fail problem(line, .TabAfterLevel) }
+    let start = prefix + 1
+    let xref = identifier_551(raw, mut start, line)?
+    if start >= raw.len() { fail problem(line, .MissingTag) }
+    let end = raw.find_from(" ", start) ?? raw.len()
+    let tag = raw[start..end]
+    for c in raw[prefix..end].chars() {
+        if c < 32 || c == 127 { fail problem(line, .ForbiddenCharacter) }
+    }
+    if tag.is_empty() { fail problem(line, .InvalidTag) }
+    if tag.len() > 31 || !tag_chars(tag) {
+        fail problem_551(line, .InvalidTag)
+    }
+    let (value, pointer) = value_551(raw, end, tag, line, if level == 0 { xref } else { record }, mut missing_space) catch {
+        Problem { kind, .. } => {
+            problems.push(problem(line, kind.clone()))
+            let pointer = end < raw.len() && pointer_prefix_551(raw[end + 1..raw.len()])
+            return Structure { line, level, xref: move xref, tag: raw[start..end].clone(), value: "", pointer, damaged_value: true }
+        }
+    }
+    let relative_pointer = pointer && raw[end + 1..raw.len()].starts_with("@!")
+    Structure { line, level, xref: move xref, tag: raw[start..end].clone(), value: move value, pointer, relative_pointer }
+}
+
+priv fn parse_551(text: str, details: bool) -> Parsed {
+    let parsed = Parsed {}
+    let resume: Option<u64> = .None
+    let line: u64 = 1
+    let record = ""
+    let record_line: u64 = 1
+    let record_size: u64 = 0
+    let record_limit: u64 = 32 * 1024
+    let start: u64 = if text.starts_with("\u{FEFF}") { 3 } else { 0 }
+    while start < text.len() {
+        let (end, next) = line_bounds_551(text, start, .Narrow)
+        let physical = text[start..end]
+        let raw = physical[level_start(physical)..physical.len()]
+        if details && (raw.is_empty() || raw.len() != physical.len()) {
+            parsed.notices.push(notice(line, .TransmissionWhitespace))
+        }
+        if !raw.is_empty() {
+            if end == next { parsed.problems.push(problem(line, .MissingTerminator)) }
+            let length = std.text.char_count(raw) + (next - end)
+            if length > 255 {
+                parsed.problems.push(problem_551(line, .LineTooLong))
+            }
+            let result = try {
+                let missing_space = false
+                let node = parse_line_551(raw, line, record, mut missing_space, mut parsed.problems)?
+                if node.level == 0 {
+                    record = node.xref.clone()
+                    record_line = line
+                    record_size = 0
+                }
+                if details {
+                    if missing_space { parsed.notices.push(notice(line, .EscapeSpace)) }
+                    if record_size < record_limit && record_size + length >= record_limit {
+                        parsed.notices.push(notice(record_line, .RecordSize))
+                    }
+                    record_size += length
+                }
+                if resume is .None || (resume is .Some(level) && node.level <= level) {
+                    let count = parsed.nodes.len()
+                    if node.level > 0 && (count == 0 || node.level > parsed.nodes[count - 1].level + 1) {
+                        fail problem(line, .SkippedParent)
+                    }
+                    node.after_recovery = resume.is_some()
+                    parsed.nodes.push(move node)
+                    resume = .None
+                }
+            }
+            if result is .Err(error) {
+                parsed.problems.push(error.clone())
+                resume = .Some(recovery_level(mut parsed, raw, line, resume))
+            }
+        }
+        start = next
+        line += 1
+    }
+    move parsed
+}

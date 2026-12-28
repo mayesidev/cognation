@@ -8,6 +8,7 @@ pub struct Problem {
 
 @derive(Eq)
 pub enum ProblemKind {
+    Legacy { rule: Problem551 },
     ForbiddenCharacter,
     BlankLine,
     IndentedLine,
@@ -69,6 +70,7 @@ priv fn problem(line: u64, move kind: ProblemKind) -> Problem {
 
 priv fn problem_message(kind: ProblemKind) -> str {
     match kind {
+        .Legacy { rule } => "GEDCOM $VERSION_551: ${message_551(rule)}",
         .ForbiddenCharacter => "forbidden character in GEDCOM line",
         .BlankLine => "blank lines are not allowed",
         .IndentedLine => "the level must start in column 1 without indentation",
@@ -112,7 +114,7 @@ priv fn problem_message(kind: ProblemKind) -> str {
         .HtmlEntity { entity } => "replace $entity with ${html_replacement(entity)} in exported HTML",
         .EmptyStructure { tag } => "$tag needs a value or a child structure",
         .MalformedVersion => "expected a numeric GEDCOM major.minor version with an optional patch",
-        .UnsupportedVersion => "unsupported GEDCOM major version, expected ${GEDCOM_RELEASE.split(".")[0]}",
+        .UnsupportedVersion => "expected GEDCOM 5.5.1 or 7.x for .ged files, or 7.x for GEDZIP",
         .InvalidPayload { structure, tag } => payload_message(structure, tag),
 
         .LocalFileUrl => "local file URLs are forbidden in GEDZIP, use a relative path",
@@ -129,60 +131,5 @@ priv fn problem_message(kind: ProblemKind) -> str {
         .WrongTarget { tag, target, expected } => "$tag points to $target, expected $expected",
         .MissingFamilyLink { person, required, family_line } =>
             "$person needs a $required link to the family on line $family_line"
-    }
-}
-
-priv fn html_replacement(entity: str) -> str {
-    let code = match entity {
-        "&LT;" => '<',
-        "&GT;" => '>',
-        "&AMP;" => '&',
-        "&QUOT;" => '"',
-        "&copy;" | "&COPY;" => 169,
-        "&nbsp;" | "&NonBreakingSpace;" => 160,
-        _ if entity.starts_with("&#x") || entity.starts_with("&#X") =>
-            std.num.parse_u64_radix(entity[3..entity.len() - 1], 16) ?? 0,
-        _ if entity.starts_with("&#") => std.num.parse_u64(entity[2..entity.len() - 1]) ?? 0,
-        _ => 0
-    }
-    match code {
-        '<' => "&lt;",
-        '>' => "&gt;",
-        '&' => "&amp;",
-        '"' => "&quot;",
-        '\'' => "&apos;",
-        169 => "©",
-        160 => "U+00A0",
-        _ => "its Unicode character"
-    }
-}
-
-priv fn payload_message(structure: str, tag: str) -> str {
-    if structure == "MIME" { return "$tag requires a registered or extension text media type such as text/plain" }
-    if structure == "ADDR" { return "$tag requires a formatted address" }
-    let expected = payload_type(structure)
-    match expected {
-        "None" => "$tag cannot have a value",
-        "Y" => "$tag permits only Y or no value",
-        "Enum" => "expected one of ${choices(structure)} or an extension for $tag",
-        "nonNegativeInteger" => "$tag requires a non-negative integer",
-        "Date" => "invalid date in $tag (for example, 1 JAN 1900)",
-        "Date#period" => "$tag requires a date period (for example, FROM 1900 TO 1905)",
-        "Date#exact" => "$tag requires a full Gregorian date (for example, 1 JAN 1900)",
-        "FilePath" => "$tag requires a relative media path or a supported URL",
-        "anyURI" => "$tag requires a URI reference",
-        "TagDef" => "$tag requires an extension tag followed by a URI reference",
-        "Language" => "$tag requires a valid BCP 47 tag with registered subtags or a private-use tag",
-        "MediaType" => "$tag requires a registered or extension media type such as image/jpeg",
-        "List#Enum" if structure == "DATA-EVEN" =>
-            "$tag requires a comma-separated list of event or attribute tags such as BIRT, DEAT",
-        "List#Enum" => "$tag requires a comma-separated list of restriction values or extension tags",
-        "List#Text" => "$tag list items cannot start or end with a space",
-        "Age" => "invalid age in $tag (for example, 35y 2m)",
-        "Time" => "invalid time in $tag (for example, 16:30 or 16:30:00Z)",
-        "Latitude" => "$tag requires N or S followed by degrees from 0 to 90",
-        "Longitude" => "$tag requires E or W followed by degrees from 0 to 180",
-        "Name" => "$tag requires a name with zero or two surname delimiters (/)",
-        _ => "invalid $expected payload for $tag"
     }
 }

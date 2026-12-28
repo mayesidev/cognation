@@ -47,8 +47,10 @@ the affected rules untested.
 through the entry point responsible for enforcing it. A helper can
 apply a rule correctly even when the validator never calls it.
 
-Use the [published specification](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
-and the [reviewed release](gedcom/release.blood).
+Use the [GEDCOM 5.5.1 specification with errata](https://gedcom.io/specifications/ged551-with-inline-errata.html).
+For [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html),
+use the [reviewed release](gedcom/v7/release.blood).
+
 Identify the rule in the test name, a comment or the failure report so
 another contributor can verify the expectation.
 
@@ -67,7 +69,7 @@ Treat a mandatory violation as an error. Keep recommendations separate
 from errors, and report missing evidence when a check depends on data
 that is unavailable.
 
-Use the [upstream workflow](.github/workflows/gedcom.yml) to review GEDCOM
+Use the [upstream workflow](.github/workflows/gedcom.yml) to review GEDCOM 7
 changes or refresh IANA registrations. A new GEDCOM change fails the run
 once. Later runs can pass while the change still needs review. Read the
 run summary before updating the release pin.

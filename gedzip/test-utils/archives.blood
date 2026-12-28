@@ -1,0 +1,23 @@
+namespace cognation
+
+priv fn write_gedzip(path: str, data: [u8]) needs { std.sys.Fs } fails { zip.Error, std.sys.IoError } {
+    let archive = zip.Archive.new()
+    archive.put("gedcom.ged", data, .Deflated)?
+    std.sys.Fs.write(path, archive.to_bytes())?
+}
+
+priv fn dataset_problems(text: str, format: str) -> Vec<Problem>
+    fails { zip.Error, std.sys.IoError, GedzipError, std.Malformed } {
+    if format == "GEDCOM" { return violations(text)? }
+    let archive = zip.Archive.new()
+    archive.put("gedcom.ged", text, .Deflated)?
+    provide { std.sys.Random.Fixed } {
+        try {
+            let _ = validate_gedzip(archive.to_bytes(), false)?
+            []
+        } catch {
+            Violations { problems } => move problems,
+            _ => ?
+        }
+    }
+}

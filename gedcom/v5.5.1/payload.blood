@@ -1,0 +1,59 @@
+namespace cognation
+
+priv fn has_literal_551(node: Structure) -> bool {
+    !node.pointer && !node.damaged_value && !node.value.is_empty()
+}
+
+priv fn check_legacy_value(node: Structure, rule: LegacyRule, records: Records, nodes: Vec<Structure>,
+    details: bool, mut resolved: Resolved, mut notices: Vec<Notice>, mut problems: Vec<Problem>) {
+    let primitive = rule.primitive
+    if node.pointer {
+        match try check_legacy_pointer(node, primitive, records, nodes) {
+            .Ok(target) => resolved.target = target,
+            .Err(error) => problems.push(error.clone())
+        }
+        return
+    }
+    if primitive.starts_with("@") {
+        if rule.context != "repository" || !node.value.is_empty() {
+            problems.push(problem(node.line, .RequiredPointer {
+                tag: node.tag.clone(), expected: primitive[1..primitive.len()].clone()
+            }))
+        }
+        return
+    }
+    if node.value.is_empty() {
+        if primitive != "" && primitive != "Y" && primitive != "EVENT_DESCRIPTOR" &&
+            rule.context != "inline-note" {
+            problems.push(problem_551(node.line, .MissingValue { tag: node.tag.clone(), primitive: primitive.clone() }))
+        }
+        return
+    }
+    let review = DateReview551 { details }
+    let error = match primitive {
+        "" => "cannot have a value",
+        "Y" if node.value != "Y" && node.value != "y" => "permits only Y or no value",
+        "Y" => "",
+        "VERSION_NUMBER" if nodes[resolved.parent].tag == "GEDC" && node.value != VERSION_551 =>
+            "expected $VERSION_551 after a single space",
+        "EVENT_DESCRIPTOR" if node.value == "N" || node.value == "n" =>
+            "cannot use N as a negative assertion that an event did not occur",
+        "AGE_AT_EVENT" | "CHANGE_DATE" | "DATE_LDS_ORD" | "DATE_PERIOD" | "DATE_VALUE" |
+        "ENTRY_RECORDING_DATE" | "PUBLICATION_DATE" | "TIME_VALUE" | "TRANSMISSION_DATE" =>
+            legacy_date_error(primitive, node.value, mut review),
+        _ => legacy_value_error(primitive, node.value)
+    }
+    if !error.is_empty() {
+        problems.push(problem_551(node.line, .InvalidValue {
+            tag: node.tag.clone(), primitive: primitive.clone(), reason: move error
+        }))
+        return
+    }
+    if details {
+        if node.tag == "DATE" {
+            review_date_551(node, review, mut notices)
+        } else {
+            review_legacy_value(node, primitive, mut notices)
+        }
+    }
+}

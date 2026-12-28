@@ -1,0 +1,382 @@
+namespace cognation
+
+priv struct Context551 {
+    name: str,
+    kind: str,
+    document: str,
+    examples: Examples551,
+}
+
+priv fn add_context_551(mut contexts: Vec<Context551>, name: str, kind: str, document: str, examples: Examples551) {
+    contexts.push(Context551 {
+        name: name.clone(), kind: kind.clone(), document: document.clone(), examples: examples.clone()
+    })
+}
+
+priv fn header_contexts_551() -> Vec<Context551> {
+    let contexts: Vec<Context551> = []
+    let base = legacy_document("")
+    add_context_551(mut contexts, "HEAD", "HEAD", "0 HEAD\n{children}0 @A@ SUBN\n1 ANCE 1\n${SUBMITTER_551}0 TRLR\n",
+        Examples551 {
+            required: ["1 SOUR Test", "1 SUBM @S@", "1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED", "1 CHAR UTF-8"],
+            optional: ["1 DEST App", "1 DATE 2 MAY 1900", "1 SUBN @A@", "1 FILE tree.ged", "1 COPR Author",
+                "1 LANG English", "1 PLAC\n2 FORM City", "1 NOTE Text"]
+        })
+    let before_submitter = "{children}1 SUBM"
+    add_context_551(mut contexts, "HEAD.SOUR", "HEAD-SOUR", base.replace("1 SUBM", before_submitter),
+        Examples551 { optional: ["2 VERS 1", "2 NAME App", "2 CORP Publisher", "2 DATA Register"] })
+    add_context_551(mut contexts, "HEAD.SOUR.CORP", "CORP", base.replace("1 SUBM", "2 CORP Publisher\n$before_submitter"),
+        Examples551 { optional: ["3 ADDR Street"], up_to_three: ["3 PHON 1", "3 EMAIL a@@b", "3 FAX 1", "3 WWW x"] })
+    add_context_551(mut contexts, "HEAD.SOUR.DATA", "HEAD-DATA", base.replace("1 SUBM", "2 DATA Register\n$before_submitter"),
+        Examples551 { optional: ["3 DATE 1 MAY 1900", "3 COPR Author"] })
+    add_context_551(mut contexts, "HEAD.GEDC", "GEDC", base.replace("2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n", "{children}"),
+        Examples551 { required: ["2 VERS 5.5.1", "2 FORM LINEAGE-LINKED"] })
+    add_context_551(mut contexts, "HEAD.CHAR", "CHAR", base.replace("0 @S@", "{children}0 @S@"),
+        Examples551 { optional: ["2 VERS 1"] })
+    add_context_551(mut contexts, "HEAD.PLAC", "HEAD-PLAC", base.replace("0 @S@", "1 PLAC\n{children}0 @S@"),
+        Examples551 { required: ["2 FORM City"] })
+    move contexts
+}
+
+priv fn family_and_individual_contexts_551() -> Vec<Context551> {
+    let contexts: Vec<Context551> = []
+    let family = "${SUBMITTER_551}0 @F@ FAM\n{children}0 @I@ INDI\n1 FAMS @F@\n0 @C@ INDI\n1 FAMC @F@\n"
+    let events: Vec<str> = ["1 CHIL @C@", "1 SUBM @S@", "1 SLGS\n2 DATE 1900", "1 REFN A", "1 NOTE Text",
+        "1 SOUR Book", "1 OBJE\n2 FILE photo.jpg\n3 FORM jpg"]
+    for tag in family_events_551() { events.push("1 $tag\n2 DATE 1900") }
+    add_context_551(mut contexts, "FAM", "record-FAM", family, Examples551 {
+        optional: ["1 RESN privacy", "1 HUSB @I@", "1 WIFE @I@", "1 NCHI 2", "1 RIN a", "1 CHAN\n2 DATE 1 MAY 1900"],
+        repeatable: move events
+    })
+    let person = "${SUBMITTER_551}0 @I@ INDI\n{children}0 @F@ FAM\n1 NCHI 1\n0 @B@ INDI\n1 NAME Bob\n"
+    let facts: Vec<str> = ["1 NAME Jo", "1 BAPL\n2 DATE 1900", "1 CONL\n2 DATE 1900", "1 ENDL\n2 DATE 1900",
+        "1 SLGC\n2 FAMC @F@", "1 FAMC @F@", "1 FAMS @F@", "1 SUBM @S@", "1 ASSO @B@\n2 RELA Friend",
+        "1 ALIA @B@", "1 ANCI @S@", "1 DESI @S@", "1 REFN A", "1 NOTE Text", "1 SOUR Book",
+        "1 OBJE\n2 FILE photo.jpg\n3 FORM jpg"]
+    for tag in individual_events_551() { facts.push("1 $tag\n2 DATE 1900") }
+    for tag in attributes_551() { facts.push("1 $tag 1\n2 TYPE Custom") }
+    add_context_551(mut contexts, "INDI", "record-INDI", person, Examples551 {
+        optional: ["1 RESN privacy", "1 SEX U", "1 RFN DB:123", "1 AFN 123", "1 RIN a", "1 CHAN\n2 DATE 1 MAY 1900"],
+        repeatable: move facts
+    })
+    move contexts
+}
+
+priv fn other_record_contexts_551() -> Vec<Context551> {
+    let contexts: Vec<Context551> = []
+    let change = "1 CHAN\n2 DATE 1 MAY 1900"
+    add_context_551(mut contexts, "OBJE", "record-OBJE", "0 @M@ OBJE\n{children}", Examples551 {
+        one_or_more: ["1 FILE a.jpg\n2 FORM jpg"], optional: ["1 RIN a", change.clone()],
+        repeatable: ["1 REFN A", "1 NOTE Text", "1 SOUR Book"]
+    })
+    add_context_551(mut contexts, "NOTE", "record-NOTE", "0 @N@ NOTE Text\n{children}", Examples551 {
+        optional: ["1 RIN a", change.clone()], repeatable: ["1 CONC text", "1 CONT More", "1 REFN A", "1 SOUR Book"]
+    })
+    let contacts: Vec<str> = ["1 PHON 1", "1 EMAIL a@@b", "1 FAX 1", "1 WWW x"]
+    add_context_551(mut contexts, "REPO", "record-REPO", "0 @R@ REPO\n{children}", Examples551 {
+        required: ["1 NAME Archive"], optional: ["1 ADDR Street", "1 RIN a", change.clone()],
+        up_to_three: move contacts, repeatable: ["1 NOTE Text", "1 REFN A"]
+    })
+    add_context_551(mut contexts, "SOUR", "record-SOUR", "0 @B@ SOUR\n{children}0 @R@ REPO\n1 NAME Archive\n",
+        Examples551 {
+            optional: ["1 DATA\n2 AGNC Archive", "1 AUTH Jo", "1 TITL Book", "1 ABBR B", "1 PUBL Press",
+                "1 TEXT Entry", "1 RIN a", change.clone()],
+            repeatable: ["1 REPO @R@", "1 REPO\n2 NOTE Family library", "1 REFN A", "1 NOTE Text",
+                "1 OBJE\n2 FILE photo.jpg\n3 FORM jpg"]
+        })
+    add_context_551(mut contexts, "SUBN", "record-SUBN", "${SUBMITTER_551}0 @A@ SUBN\n{children}", Examples551 {
+        optional: ["1 SUBM @S@", "1 FAMF Family", "1 TEMP ABC", "1 ANCE 2", "1 DESC 1", "1 ORDI yes",
+            "1 RIN a", change.clone()], repeatable: ["1 NOTE Text"]
+    })
+    move contexts
+}
+
+priv fn submitter_contexts_551() -> Vec<Context551> {
+    let contexts: Vec<Context551> = []
+    let change = "1 CHAN\n2 DATE 1 MAY 1900"
+    let contacts: Vec<str> = ["1 PHON 1", "1 EMAIL a@@b", "1 FAX 1", "1 WWW x", "1 LANG English"]
+    add_context_551(mut contexts, "SUBM", "record-SUBM", "0 @S@ SUBM\n{children}", Examples551 {
+        required: ["1 NAME Sam"], optional: ["1 ADDR Street", "1 RFN 123", "1 RIN a", move change],
+        up_to_three: move contacts, repeatable: ["1 OBJE\n2 FILE photo.jpg\n3 FORM jpg", "1 NOTE Text"]
+    })
+    move contexts
+}
+
+priv fn common_contexts_551() -> Vec<Context551> {
+    let contexts: Vec<Context551> = []
+    add_context_551(mut contexts, "HEAD.DATE", "exact-date",
+        legacy_document("").replace("1 SUBM", "1 DATE 2 MAY 1900\n{children}1 SUBM"),
+        Examples551 { optional: ["2 TIME 12:30"] })
+    let records: Vec<(str, str)> = [
+        ("INDI", ""), ("FAM", ""), ("NOTE", " Text"), ("OBJE", "\n1 FILE a.jpg\n2 FORM jpg"),
+        ("REPO", "\n1 NAME Archive"), ("SOUR", ""), ("SUBM", "\n1 NAME Jo"), ("SUBN", "")
+    ]
+    for (tag, content) in records {
+        let extra = if tag == "SUBN" { SUBMITTER_551 } else { "" }
+        let start = "${extra}0 @A@ $tag$content\n"
+        if tag != "SUBM" && tag != "SUBN" {
+            add_context_551(mut contexts, "$tag.REFN", "REFN", "${start}1 REFN A\n{children}",
+                Examples551 { optional: ["2 TYPE Local"] })
+        }
+        add_context_551(mut contexts, "$tag.CHAN", "CHAN", "${start}1 CHAN\n{children}",
+            Examples551 { required: ["2 DATE 1 JAN 2000"], repeatable: ["2 NOTE Text"] })
+        add_context_551(mut contexts, "$tag.CHAN.DATE", "exact-date", "${start}1 CHAN\n2 DATE 1 JAN 2000\n{children}",
+            Examples551 { optional: ["3 TIME 12:30"] })
+    }
+    let addresses: Vec<(str, str, u64)> = [
+        ("SUBM", "${SUBMITTER_551}1 ADDR Street\n{children}", 2),
+        ("REPO", "0 @R@ REPO\n1 NAME Archive\n1 ADDR Street\n{children}", 2),
+        ("HEAD.SOUR.CORP", legacy_document("").replace("1 SUBM", "2 CORP Test\n3 ADDR Street\n{children}1 SUBM"), 4),
+        ("INDI.BIRT", "0 @I@ INDI\n1 BIRT\n2 ADDR Street\n{children}", 3),
+        ("FAM.MARR", "0 @F@ FAM\n1 MARR\n2 ADDR Street\n{children}", 3)
+    ]
+    for (context, document, level) in addresses {
+        add_context_551(mut contexts, "$context.ADDR", "ADDR", document, Examples551 {
+            up_to_three: ["$level CONT Text"],
+            optional: ["$level ADR1 Street", "$level ADR2 Two", "$level ADR3 Three", "$level CITY Paris",
+                "$level STAE Region", "$level POST 12345", "$level CTRY France"]
+        })
+    }
+    move contexts
+}
+
+priv fn add_event_551(mut contexts: Vec<Context551>, record: str, tag: str, value: str) {
+    let kind = match tag {
+        _ if record == "FAM" => "family-event",
+        "BIRT" | "CHR" => "birth",
+        "ADOP" => "adoption",
+        "DSCR" => "description",
+        "IDNO" | "FACT" => "classified",
+        _ if !value.is_empty() => "attribute",
+        _ => "event"
+    }
+    let required: Vec<str> = []
+    let optional: Vec<str> = ["2 DATE 1900", "2 PLAC Paris", "2 ADDR Street", "2 AGNC Archive",
+        "2 RELI Catholic", "2 CAUS Illness", "2 RESN privacy"]
+    let repeatable: Vec<str> = ["2 NOTE Text", "2 SOUR Book", "2 OBJE\n3 FILE a.jpg\n4 FORM jpg"]
+    if tag == "IDNO" || tag == "FACT" { required.push("2 TYPE Custom") }
+    else { optional.push("2 TYPE Custom") }
+    if record == "FAM" {
+        optional.push("2 HUSB\n3 AGE 20y")
+        optional.push("2 WIFE\n3 AGE 24y")
+    } else {
+        optional.push("2 AGE 10y")
+    }
+    let targets = ""
+    if tag == "BIRT" || tag == "CHR" || tag == "ADOP" {
+        optional.push("2 FAMC @F@")
+        targets = "0 @F@ FAM\n1 NCHI 1\n"
+    }
+    if tag == "DSCR" {
+        repeatable.push("2 CONC text")
+        repeatable.push("2 CONT More")
+    }
+    let document = "0 @A@ $record\n1 $tag$value\n{children}$targets"
+    add_context_551(mut contexts, "$record.$tag", kind, document, Examples551 {
+        declaration: "EVENT_DETAIL", required: move required, optional: move optional, repeatable: move repeatable,
+        up_to_three: ["2 PHON 1", "2 EMAIL a@@b", "2 FAX 1", "2 WWW x"]
+    })
+}
+
+priv fn event_value_cases_551(fixture: Context551) -> Vec<(str, str, str, str)> {
+    if fixture.kind == "spouse-age" {
+        return [("AGE", "3 AGE oops", "AGE_AT_EVENT", "FAMILY_EVENT_DETAIL.AGE")]
+    }
+    if fixture.examples.declaration != "EVENT_DETAIL" { return [] }
+    let cases: Vec<(str, str, str, str)> = [
+        ("DATE", "2 DATE 31 APR 1999", "DATE_VALUE", "EVENT_DETAIL.DATE"),
+        ("RESN", "2 RESN limited", "RESTRICTION_NOTICE", "EVENT_DETAIL.RESN")
+    ]
+    if fixture.name.starts_with("INDI.") {
+        cases.push(("AGE", "2 AGE oops", "AGE_AT_EVENT", "INDIVIDUAL_EVENT_DETAIL.AGE"))
+    }
+    move cases
+}
+
+priv fn family_event_contexts_551() -> Vec<Context551> {
+    let contexts: Vec<Context551> = []
+    for tag in family_events_551() {
+        add_event_551(mut contexts, "FAM", tag, "")
+        for spouse in ["HUSB", "WIFE"] {
+            let document = "0 @F@ FAM\n1 $tag\n2 $spouse\n{children}"
+            add_context_551(mut contexts, "FAM.$tag.$spouse", "spouse-age", document, Examples551 { required: ["3 AGE 20y"] })
+        }
+    }
+    move contexts
+}
+
+priv fn individual_event_contexts_551() -> Vec<Context551> {
+    let contexts: Vec<Context551> = []
+    for tag in individual_events_551() { add_event_551(mut contexts, "INDI", tag, "") }
+    for tag in attributes_551() { add_event_551(mut contexts, "INDI", tag, " 1") }
+    move contexts
+}
+
+priv fn relationship_contexts_551() -> Vec<Context551> {
+    let contexts: Vec<Context551> = []
+    let person = "0 @I@ INDI\n"
+    let family = "0 @F@ FAM\n1 NCHI 1\n"
+    add_context_551(mut contexts, "ASSO", "ASSO", "${person}1 ASSO @J@\n{children}0 @J@ INDI\n1 NAME Jo\n",
+        Examples551 { required: ["2 RELA Friend"], repeatable: ["2 SOUR Book", "2 NOTE Text"] })
+    add_context_551(mut contexts, "INDI.FAMC", "INDI-FAMC", "${person}1 FAMC @F@\n{children}$family",
+        Examples551 { optional: ["2 PEDI birth", "2 STAT proven"], repeatable: ["2 NOTE Text"] })
+    add_context_551(mut contexts, "INDI.FAMS", "FAMS", "${person}1 FAMS @F@\n{children}$family",
+        Examples551 { repeatable: ["2 NOTE Text"] })
+    for tag in ["BIRT", "CHR", "ADOP"] {
+        let link = "${person}1 $tag\n2 FAMC @F@\n{children}$family"
+        let kind = if tag == "ADOP" { "ADOP-FAMC" } else { "" }
+        let fields = Examples551 {}
+        if tag == "ADOP" { fields.optional.push("3 ADOP BOTH") }
+        add_context_551(mut contexts, "INDI.$tag.FAMC", kind, link, fields)
+    }
+    move contexts
+}
+
+priv fn ordinance_contexts_551() -> Vec<Context551> {
+    let contexts: Vec<Context551> = []
+    for tag in ["BAPL", "CONL", "ENDL", "SLGC", "SLGS"] {
+        let kind = if tag == "CONL" { "BAPL" } else { tag.clone() }
+        let record = if tag == "SLGS" { "FAM" } else { "INDI" }
+        let start = "0 @A@ $record\n1 $tag\n"
+        let required: Vec<str> = []
+        let family = ""
+        let link = ""
+        if tag == "SLGC" {
+            required.push("2 FAMC @F@")
+            family = "0 @F@ FAM\n1 NCHI 1\n"
+            link = "2 FAMC @F@\n"
+        }
+        add_context_551(mut contexts, tag, kind, "$start{children}$family", Examples551 {
+            declaration: "LDS ordinances", required: move required,
+            optional: ["2 DATE 1900", "2 TEMP ABC", "2 PLAC City", "2 STAT COMPLETED\n3 DATE 1 JAN 1900"],
+            repeatable: ["2 NOTE Text", "2 SOUR Book"]
+        })
+        let status = "$start${link}2 STAT COMPLETED\n{children}$family"
+        add_context_551(mut contexts, "$tag.STAT", "ordinance-status", status, Examples551 { required: ["3 DATE 1 JAN 1900"] })
+    }
+    move contexts
+}
+
+priv fn media_and_note_contexts_551() -> Vec<Context551> {
+    let contexts: Vec<Context551> = []
+    let person = "0 @I@ INDI\n"
+    let media = "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n"
+    add_context_551(mut contexts, "OBJE.FILE", "OBJE-FILE", "0 @M@ OBJE\n1 FILE a.jpg\n{children}",
+        Examples551 { required: ["2 FORM jpg"], optional: ["2 TITL Photo"] })
+    add_context_551(mut contexts, "OBJE.FILE.FORM", "OBJE-FILE-FORM", "$media{children}",
+        Examples551 { optional: ["3 TYPE photo"] })
+    add_context_551(mut contexts, "linked OBJE", "object-link", "${person}1 OBJE @M@\n{children}$media",
+        Examples551 {})
+    let inline = "${person}1 OBJE\n"
+    add_context_551(mut contexts, "inline OBJE", "inline-object", "$inline{children}",
+        Examples551 { one_or_more: ["2 FILE a.jpg\n3 FORM jpg"], optional: ["2 TITL Photo"] })
+    add_context_551(mut contexts, "inline OBJE.FILE", "inline-file", "${inline}2 FILE a.jpg\n{children}",
+        Examples551 { required: ["3 FORM jpg"] })
+    add_context_551(mut contexts, "inline OBJE.FILE.FORM", "inline-format", "${inline}2 FILE a.jpg\n3 FORM jpg\n{children}",
+        Examples551 { optional: ["4 MEDI photo"] })
+    add_context_551(mut contexts, "linked NOTE", "note-link", "${person}1 NOTE @N@\n{children}0 @N@ NOTE Text\n",
+        Examples551 {})
+    add_context_551(mut contexts, "inline NOTE", "inline-note", "${person}1 NOTE Text\n{children}",
+        Examples551 { repeatable: ["2 CONC text", "2 CONT More"] })
+    move contexts
+}
+
+priv fn name_and_place_contexts_551() -> Vec<Context551> {
+    let contexts: Vec<Context551> = []
+    let name = "0 @I@ INDI\n1 NAME Jo\n"
+    let place = "0 @I@ INDI\n1 BIRT\n2 PLAC Rome\n"
+    let pieces = Examples551 {
+        optional: ["2 TYPE birth", "2 NPFX Dr", "2 GIVN Jo", "2 NICK Joe", "2 SPFX de", "2 SURN Lee", "2 NSFX Jr"],
+        repeatable: ["2 NOTE Text", "2 SOUR Book", "2 FONE Jo\n3 TYPE kana", "2 ROMN Jo\n3 TYPE romaji"]
+    }
+    add_context_551(mut contexts, "NAME", "name", "$name{children}", pieces)
+    add_context_551(mut contexts, "PLAC", "PLAC", "$place{children}", Examples551 {
+        optional: ["3 FORM City", "3 MAP\n4 LATI N1.23\n4 LONG E1.23"],
+        repeatable: ["3 FONE Rome\n4 TYPE kana", "3 ROMN Rome\n4 TYPE romaji", "3 NOTE Text"]
+    })
+    for tag in ["FONE", "ROMN"] {
+        let method = if tag == "FONE" { "kana" } else { "romaji" }
+        add_context_551(mut contexts, "NAME.$tag", "name-$tag", "${name}2 $tag Jo\n{children}", Examples551 {
+            required: ["3 TYPE $method"],
+            optional: ["3 NPFX Dr", "3 GIVN Jo", "3 NICK Joe", "3 SPFX de", "3 SURN Lee", "3 NSFX Jr"],
+            repeatable: ["3 NOTE Text", "3 SOUR Book"]
+        })
+        add_context_551(mut contexts, "PLAC.$tag", "place-$tag", "${place}3 $tag Rome\n{children}",
+            Examples551 { required: ["4 TYPE $method"] })
+    }
+    add_context_551(mut contexts, "PLAC.MAP", "MAP", "${place}3 MAP\n{children}",
+        Examples551 { required: ["4 LATI N1.23", "4 LONG E1.23"] })
+    move contexts
+}
+
+priv fn citation_value_tag_551(kind: str) -> str {
+    match kind {
+        "citation" | "inline-source" => "QUAY",
+        "CALN" => "MEDI",
+        _ => ""
+    }
+}
+
+priv fn source_contexts_551() -> Vec<Context551> {
+    let contexts: Vec<Context551> = []
+    let book = "0 @B@ SOUR\n"
+    add_context_551(mut contexts, "SOUR.DATA", "source-data", "${book}1 DATA\n{children}",
+        Examples551 { optional: ["2 AGNC Archive"], repeatable: ["2 EVEN BIRT", "2 NOTE Text"] })
+    add_context_551(mut contexts, "SOUR.DATA.EVEN", "recorded-event", "${book}1 DATA\n2 EVEN BIRT\n{children}",
+        Examples551 { optional: ["3 DATE FROM 1900", "3 PLAC Rome"] })
+    for repo in ["1 REPO @R@", "1 REPO"] {
+        let start = "0 @R@ REPO\n1 NAME Archive\n$book$repo\n"
+        add_context_551(mut contexts, "SOUR $repo", "repository", "$start{children}",
+            Examples551 { repeatable: ["2 NOTE Archive", "2 CALN 123"] })
+        add_context_551(mut contexts, "SOUR $repo.CALN", "CALN", "${start}2 CALN 123\n{children}",
+            Examples551 { optional: ["3 MEDI film"] })
+    }
+    let linked = "${book}1 TITL Book\n0 @I@ INDI\n1 SOUR @B@\n"
+    add_context_551(mut contexts, "linked SOUR", "citation", "$linked{children}", Examples551 {
+        optional: ["2 PAGE 1", "2 EVEN BIRT", "2 DATA\n3 TEXT Details", "2 QUAY 2"],
+        repeatable: ["2 OBJE\n3 FILE a.jpg\n4 FORM jpg", "2 NOTE Text"]
+    })
+    add_context_551(mut contexts, "linked SOUR.EVEN", "cited-event", "${linked}2 EVEN BIRT\n{children}",
+        Examples551 { optional: ["3 ROLE CHIL"] })
+    add_context_551(mut contexts, "linked SOUR.DATA", "citation-data", "${linked}2 DATA\n{children}",
+        Examples551 { optional: ["3 DATE 1900"], repeatable: ["3 TEXT Text"] })
+    let inline = "0 @I@ INDI\n1 SOUR Book\n"
+    add_context_551(mut contexts, "inline SOUR", "inline-source", "$inline{children}", Examples551 {
+        optional: ["2 QUAY 2"],
+        repeatable: ["2 CONC text", "2 CONT More", "2 TEXT Details", "2 OBJE\n3 FILE a.jpg\n4 FORM jpg", "2 NOTE Text"]
+    })
+    move contexts
+}
+
+priv fn continuation_contexts_551() -> Vec<Context551> {
+    let contexts: Vec<Context551> = []
+    let base = legacy_document("")
+    add_context_551(mut contexts, "HEAD.SOUR.DATA.COPR", "continued",
+        base.replace("1 SUBM", "2 DATA Register\n3 COPR Author\n{children}1 SUBM"),
+        Examples551 { repeatable: ["4 CONT More", "4 CONC text"] })
+    add_context_551(mut contexts, "HEAD.NOTE", "continued", base.replace("0 @S@", "1 NOTE Text\n{children}0 @S@"),
+        Examples551 { repeatable: ["2 CONC text", "2 CONT More"] })
+    let book = "0 @B@ SOUR\n"
+    let continued = Examples551 { repeatable: ["2 CONC text", "2 CONT More"] }
+    for tag in ["AUTH", "TITL", "PUBL", "TEXT"] {
+        add_context_551(mut contexts, "SOUR.$tag", "continued", "${book}1 $tag Book\n{children}", continued)
+    }
+    let linked = "${book}1 TITL Book\n0 @I@ INDI\n1 SOUR @B@\n"
+    add_context_551(mut contexts, "linked SOUR.DATA.TEXT", "continued", "${linked}2 DATA\n3 TEXT Text\n{children}",
+        Examples551 { repeatable: ["4 CONC text", "4 CONT More"] })
+    let inline = "0 @I@ INDI\n1 SOUR Book\n"
+    add_context_551(mut contexts, "inline SOUR.TEXT", "continued", "${inline}2 TEXT Text\n{children}",
+        Examples551 { repeatable: ["3 CONC text", "3 CONT More"] })
+    move contexts
+}
+
+priv fn date_value_contexts_551() -> Vec<Context551> {
+    let contexts: Vec<Context551> = []
+    for primitive in ["DATE_VALUE", "DATE_LDS_ORD", "ENTRY_RECORDING_DATE"] {
+        let example = value_records_551(primitive).replace("{value}", "ABT 1900")
+        let level: u64 = if primitive == "ENTRY_RECORDING_DATE" { 4 } else { 3 }
+        add_context_551(mut contexts, primitive, "date-value", "$example{children}",
+            Examples551 { repeatable: ["$level NOTE Shortly after the harvest"] })
+    }
+    move contexts
+}

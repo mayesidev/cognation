@@ -1,0 +1,220 @@
+namespace cognation
+
+priv struct DateReview551 {
+    details: bool = false,
+    unverified: bool = false,
+    has_day: bool = false,
+    reversed: bool = false,
+    order_unknown: bool = false,
+    size: str = "",
+}
+
+priv fn review_date_size_551(mut review: DateReview551, primitive: str, value: str) {
+    if !review.details || !review.size.is_empty() { return }
+    let size = legacy_value_size_notice(primitive, value)
+    if !size.is_empty() { review.size = "$primitive $size" }
+}
+
+priv fn legacy_date_error(primitive: str, value: str, mut review: DateReview551) -> str {
+    if primitive == "TIME_VALUE" {
+        if value.len() >= 5 && value.byte(2) == ':' && !value.ends_with("Z") && valid_time(value) { return "" }
+        return "expected a 24-hour time hh:mm with optional seconds and decimal fraction, as in 23:59:59.5"
+    }
+    if primitive == "AGE_AT_EVENT" { return legacy_age_error(std.text.ascii_lower_str(value)) }
+    if review.details { review_date_size_551(mut review, primitive, value.replace("@@", "@")) }
+    let text = std.text.ascii_upper_str(value)
+    match primitive {
+        "CHANGE_DATE" | "PUBLICATION_DATE" | "TRANSMISSION_DATE" =>
+            legacy_calendar_error(text, "GREGORIAN", true, mut review),
+        "DATE_PERIOD" | "DATE_VALUE" | "ENTRY_RECORDING_DATE" | "DATE_LDS_ORD" =>
+            legacy_date_value_error(primitive, text, mut review),
+        _ => "unrecognized date primitive"
+    }
+}
+
+priv fn legacy_age_error(text: str) -> str {
+    let start: u64 = 0
+    if text.starts_with("<") || text.starts_with(">") {
+        start = if text.len() > 1 && text.byte(1) == ' ' { 2 } else { 1 }
+    }
+    let age = text[start..text.len()].clone()
+    if contains_token("child infant stillborn", age) { return "" }
+    if !age.is_empty() && std.text.is_ascii_digit(age.byte(0)) && !age.contains("w") && valid_age(age) { return "" }
+    "expected CHILD, INFANT, STILLBORN or an age in years, months and days in order, as in 4y 8m 10d"
+}
+
+priv fn legacy_date_value_error(primitive: str, text: str, mut review: DateReview551) -> str {
+    let ordinance = primitive == "DATE_LDS_ORD"
+    if review.details && primitive == "ENTRY_RECORDING_DATE" {
+        review_date_size_551(mut review, "DATE_VALUE", text.replace("@@", "@"))
+    }
+    if text.starts_with("TO ") || text.starts_with("FROM ") {
+        review_date_size_551(mut review, "DATE_PERIOD", text)
+    } else if text.starts_with("BEF ") || text.starts_with("AFT ") || text.starts_with("BET ") {
+        review_date_size_551(mut review, "DATE_RANGE", text)
+    }
+    if text.starts_with("TO ") { return legacy_date_part_error(text[3..text.len()], ordinance, mut review) }
+    if text.starts_with("FROM ") {
+        let dates = text[5..text.len()].clone().split(" TO ")
+        if dates.len() > 2 { return "expected FROM date with at most one TO date" }
+        return date_endpoints_551(dates, ordinance, mut review)
+    }
+    if primitive == "DATE_PERIOD" { return "expected FROM date, TO date or FROM date TO date" }
+    if text.starts_with("BET ") {
+        let dates = text[4..text.len()].clone().split(" AND ")
+        if dates.len() != 2 { return "expected BET date AND date" }
+        return date_endpoints_551(dates, ordinance, mut review)
+    }
+    if text.starts_with("INT ") {
+        let phrase = text.find(" (") ?? return "expected INT date followed by a parenthesized phrase"
+        if phrase <= 4 { return "expected a date after INT" }
+        let error = legacy_date_part_error(text[4..phrase], ordinance, mut review)
+        if !error.is_empty() { return error }
+        return legacy_phrase_error(text[phrase + 1..text.len()])
+    }
+    if text.starts_with("(") { return legacy_phrase_error(text) }
+    if text.len() > 3 && text.byte(3) == ' ' && contains_token("ABT CAL EST AFT BEF", text[0..3]) {
+        return legacy_date_part_error(text[4..text.len()], ordinance, mut review)
+    }
+    legacy_date_part_error(text, ordinance, mut review)
+}
+
+priv fn legacy_phrase_error(text: str) -> str {
+    if text.len() > 2 && text.ends_with(")") { return "" }
+    "expected a nonempty date phrase enclosed in parentheses"
+}
+
+priv fn calendar_name_551(escape: str) -> str {
+    match escape {
+        "DGREGORIAN" => "GREGORIAN",
+        "DJULIAN" => "JULIAN",
+        "DHEBREW" => "HEBREW",
+        "DFRENCH R" => "FRENCH_R",
+        "DROMAN" | "DUNKNOWN" => "FUTURE",
+        _ => ""
+    }
+}
+
+priv fn legacy_date_part_error(text: str, ordinance: bool, mut review: DateReview551) -> str {
+    review_date_size_551(mut review, "DATE", text)
+    if text.starts_with("@@") { return "expected a calendar escape beginning with @#" }
+    if !text.starts_with("@#") { return legacy_calendar_error(text, "GREGORIAN", false, mut review) }
+    let end = text.find_from("@", 2) ?? return "expected a closing @ on the calendar escape"
+    let calendar = calendar_name_551(text[2..end])
+    if calendar.is_empty() { return "expected a GEDCOM 5.5.1 calendar escape" }
+    if ordinance && calendar != "GREGORIAN" { return "ordinance dates require the Gregorian calendar" }
+    let start = end + 1
+    if start < text.len() && text.byte(start) == ' ' { start += 1 }
+    let date = text[start..text.len()].clone()
+    if calendar == "FUTURE" { review.unverified = true }
+    review_date_size_551(mut review, "DATE_CALENDAR", date)
+    legacy_calendar_error(date, calendar, false, mut review)
+}
+
+priv fn legacy_calendar_error(text: str, calendar: str, exact: bool, mut review: DateReview551) -> str {
+    let end = text.len()
+    let bc = calendar != "FUTURE" && text.ends_with("B.C.")
+    if bc {
+        end -= 4
+        if end > 0 && text.byte(end - 1) == ' ' { end -= 1 }
+    }
+    let parts = text[0..end].clone().split(" ")
+    if exact && (parts.len() != 3 || bc || text.starts_with("(") || text.starts_with("@")) {
+        return "expected an exact Gregorian date, as in 2 OCT 1837"
+    }
+    if text.starts_with(" ") || text.ends_with(" ") || text.contains("  ") {
+        return "expected single spaces between date components"
+    }
+    for word in parts {
+        if word.contains("@#") || contains_token("FROM TO BEF AFT BET AND ABT EST CAL INT", word) {
+            return "expected a calendar date without reserved date keywords"
+        }
+    }
+    if calendar == "FUTURE" {
+        if text.is_empty() { return "expected a calendar date" }
+        return ""
+    }
+    if bc && parts.len() != 1 { return "B.C. may only be appended to a year alone" }
+    if parts.len() > 3 { return "expected a year, optionally preceded by a month or day and month" }
+    let year_text = parts[parts.len() - 1]
+    let year_type = if calendar == "GREGORIAN" { "YEAR_GREG" } else { "YEAR" }
+    review_date_size_551(mut review, year_type, year_text)
+    let years = year_text.split("/")
+    let year = years[0]
+    let first = std.num.parse_u64(year) ?? std.u64.MAX
+    if !digits(year) || first == 0 { return "expected a positive numeric year" }
+    let double = years.len() > 1
+    if double {
+        if calendar != "GREGORIAN" || years.len() != 2 || years[1].len() != 2 || !digits(years[1]) {
+            return "only a Gregorian year may have a slash followed by two digits"
+        }
+        if first >= 1752 || (std.num.parse_u64(years[1]) ?? 100) != (first + 1) % 100 {
+            return "expected a pre-1752 double year ending in the following year's last two digits, as in 1699/00"
+        }
+    }
+    if parts.len() == 1 { return "" }
+    let month = parts[parts.len() - 2]
+    if month_number(calendar, month) == 0 { return "expected a month in the $calendar calendar" }
+    if month == "ADS" && !hebrew_leap_year(year_remainder(year, 19)) { return "Adar Sheni requires a Hebrew leap year" }
+    if parts.len() == 2 { return "" }
+    let day = std.num.parse_u64(parts[0]) ?? 0
+    review.has_day = true
+    if calendar == "FRENCH_R" && month == "COMP" && day == 6 && first > 13 { review.unverified = true }
+    let limit = day_limit(calendar, month, year, false)
+    if double && month == "FEB" {
+        limit = std.num.max(limit, day_limit(calendar, month, "${first + 1}", false))
+    }
+    if parts[0].len() > 2 || !digits(parts[0]) || day == 0 || day > limit {
+        return "expected a day from 1 to $limit for $month $year"
+    }
+    ""
+}
+
+priv fn date_endpoints_551(dates: Vec<str>, ordinance: bool, mut review: DateReview551) -> str {
+    for date in dates {
+        let error = legacy_date_part_error(date, ordinance, mut review)
+        if !error.is_empty() { return error }
+    }
+    if review.details && dates.len() == 2 && comparable_date_551(dates[0]) is .Some(start) &&
+        comparable_date_551(dates[1]) is .Some(end) {
+        review.reversed = start.calendar == end.calendar && date_before(end, start)
+        review.order_unknown = start.calendar != end.calendar ||
+            (start != end && !review.reversed && !date_before(start, end))
+    }
+    ""
+}
+
+priv fn comparable_date_551(value: str) -> Option<CalendarDate> {
+    let text = std.text.ascii_upper_str(value)
+    let calendar = "GREGORIAN"
+    if text.starts_with("@#") {
+        let end = text.find_from("@", 2) ?? return .None
+        calendar = calendar_name_551(text[2..end])
+        if calendar.is_empty() || calendar == "FUTURE" { return .None }
+        text = text[end + 1..text.len()].clone().trim().clone()
+    }
+    let bce = text.ends_with("B.C.")
+    if bce { text = text[0..text.len() - 4].clone().trim().clone() }
+    let parts = text.split(" ")
+    if parts.len() > 3 { return .None }
+    let years = parts[parts.len() - 1].split("/")
+    let year = years[0]
+    if !digits(year) { return .None }
+    let start: u64 = 0
+    while start + 1 < year.len() && year.byte(start) == '0' { start += 1 }
+    let date = CalendarDate { calendar: calendar.clone(), year: year[start..year.len()].clone(), bce }
+    if years.len() == 2 {
+        let first = std.num.parse_u64(year) ?? return .None
+        date.alternate_year = "${first + 1}"
+    }
+    if parts.len() > 1 {
+        date.month = month_number(calendar, parts[parts.len() - 2])
+        if date.month == 0 { return .None }
+    }
+    if parts.len() == 3 { date.day = std.num.parse_u64(parts[0]) ?? return .None }
+    if !date.alternate_year.is_empty() && date.month == 2 && date.day == 29 {
+        if day_limit(calendar, "FEB", date.year, false) < date.day { date.year = date.alternate_year.clone() }
+        date.alternate_year = ""
+    }
+    .Some(move date)
+}

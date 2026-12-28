@@ -66,3 +66,120 @@ test "validation locates syntax and alias errors on their physical lines" {
     expect_cli_field(mut report, "alias", document("${incompatible_sex_alias()}1 NAME A/\n"), .Location, ["7", "8"])?
     finish_gedcom_report(report, "§§1.3, 1.5.1 and 2.3 locations in GEDCOM and GEDZIP")
 }
+
+test "validate locates a mistyped pointer and names the actual and expected record types" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let records = "0 @S@ SOUR\n1 TITL Census\n2 CONT Returns\n0 FAM\n1 HUSB @S@\n"
+        std.sys.write_text("bad.ged", document(records))?
+        assert run(["validate", "bad.ged"])? == 1
+        let error = std.sys.Stdio.Capture.stderr_text()?
+        assert error.starts_with("bad.ged:8:")
+        assert error.contains("HUSB") && error.contains("SOUR") && error.contains("expected INDI")
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
+}
+
+test "validate reports the byte offset of invalid UTF-8" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let bytes = std.bytes.of_str("0 NOTE É")
+        bytes.push(255)
+        std.sys.Fs.write("bytes.ged", bytes)?
+        assert run(["validate", "bytes.ged"])? == 1
+        assert std.sys.Stdio.Capture.stderr_text()?.trim() == "bytes.ged: invalid UTF-8 at byte offset 9"
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
+}
+
+test "validate reports independent errors in physical line order without cascading through invalid parents" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let records = "0 INDI\n1 NAME A/\n1 BIRT\n2 DATE 31 FEB 1900\n1 EVEN Event\n2 DATE invalid\n"
+        let more = "1 BAD\n2 SOUR @UNKNOWN@\n1 NOTE Line\n2 CONT Text\n0 FAM\n1 CHIL @MISSING@\n"
+        std.sys.write_text("bad.ged", document("$records$more"))?
+        assert run(["validate", "--details", "bad.ged"])? == 1
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+        let errors = std.sys.Stdio.Capture.stderr_text()?.lines()
+        assert errors.len() == 6
+        assert errors[0].starts_with("bad.ged:5:") && errors[0].contains("NAME")
+        assert errors[1].starts_with("bad.ged:7:") && errors[1].contains("DATE")
+        assert errors[2].starts_with("bad.ged:8:") && errors[2].contains("requires TYPE")
+        assert errors[3].starts_with("bad.ged:9:") && errors[3].contains("DATE")
+        assert errors[4].starts_with("bad.ged:10:") && errors[4].contains("BAD")
+        assert errors[5].starts_with("bad.ged:15:") && errors[5].contains("unresolved pointer @MISSING@")
+    }
+}
+
+priv fn fixture_diagnostics_551(text: str) -> str fails { std.sys.IoError } {
+    let diagnostics = ""
+    for error in violations(text)? {
+        diagnostics.push("tree.ged:${error.line}: ${error.message}\n")
+    }
+    move diagnostics
+}
+
+priv fn independent_diagnostics_551(text: str, diagnostics: str, expected: Vec<(u64, str)>)
+    -> str fails { std.sys.IoError, std.Malformed } {
+    if diagnostics != fixture_diagnostics_551(text)? { return diagnostics.clone() }
+    let parsed = parse_file_551(text, header_551(text), true)
+    let isolation = Isolation551 {}
+    for (line, _) in expected { isolation.tested_lines.push(line) }
+    let (_, errors, changed) = provide { std.sys.Random.Fixed } {
+        recheck_551(parsed, true, ([], violations(text)?), mut isolation)?
+    }
+    if !changed { return diagnostics.clone() }
+    provide { std.sys.Stdio.Capture } {
+        write_problems("tree.ged", errors)
+        std.sys.Stdio.Capture.stderr_text()?
+    }
+}
+
+priv fn check_diagnostics_551(text: str, diagnostics: str, expected: Vec<(u64, str)>)
+    needs { std.r#test.Asserts } fails { std.sys.IoError, std.Malformed } {
+    let report = Report {}
+    let previous: u64 = 0
+    let ordered = true
+    for diagnostic in diagnostics.lines() {
+        let fields = diagnostic.split(":")
+        let line = std.num.parse_u64(fields.get_cloned(1) ?? "") ?? 0
+        if line == 0 || line < previous { ordered = false }
+        previous = line
+    }
+    compare_rule(mut report, "CLI file order", "ascending line numbers",
+        if ordered { "ascending line numbers" } else { diagnostics.clone() })
+    let lines = independent_diagnostics_551(text, diagnostics, expected)?.lines()
+    compare_rule(mut report, "diagnostic count", "${expected.len()}", "${lines.len()}")
+    for (line, reason) in expected {
+        let actual = for diagnostic in lines {
+            if diagnostic.starts_with("tree.ged:$line:") { break diagnostic.clone() }
+        } else { "missing" }
+        compare_rule(mut report, "line $line", reason, if actual.contains(reason) { reason.clone() } else { actual.clone() })
+    }
+    finish_report(report, "5.5.1 diagnostic locations")
+}
+
+test "validate reports independent 5.5.1 violations in file order through damaged records (pp. 11–17, 25–27, 31, 48, 61)" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let person = "0 @I@ INDI\n1 ASSO @J@\n1 CHR\n2 DATE 31 APR 1900\n1 BAD-\n2 DATE hidden\n1 SEX X\n1 FAMS @F@\n"
+        let text = legacy_document("${person}0 @R@ REPO\n1 RIN abc\n0 @J@ INDI\n1 SEX U\n")
+        std.sys.write_text("tree.ged", text)?
+        assert run(["validate", "--details", "tree.ged"])? == 1
+        check_diagnostics_551(text, std.sys.Stdio.Capture.stderr_text()?, [
+            (11, "requires RELA"), (13, "DATE_VALUE"), (14, "invalid tag"), (16, "SEX_VALUE"),
+            (17, "unresolved pointer @F@"), (18, "requires NAME")
+        ])?
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
+}
+
+test "GEDCOM 5.5.1 chapter 3 encoding errors precede independent violations in CLI output" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let file = legacy_document("0 @N@ NOTE Café\n0 @I@ INDI\n1 SEX X\n").replace("UTF-8", "ASCII")
+        std.sys.write_text("tree.ged", file)?
+        assert run(["validate", "tree.ged"])? == 1
+        let diagnostics = std.sys.Stdio.Capture.stderr_text()?
+        assert diagnostics == fixture_diagnostics_551(file)?
+        let lines = independent_diagnostics_551(file, diagnostics, [(10, "invalid ASCII"), (12, "SEX_VALUE")])?.lines()
+        assert lines.len() == 2
+        assert lines[0].starts_with("tree.ged:") && lines[0].contains("invalid ASCII")
+        assert lines[1].starts_with("tree.ged:12:") && lines[1].contains("SEX_VALUE")
+    }
+}

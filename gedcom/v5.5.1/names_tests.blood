@@ -1,0 +1,111 @@
+namespace cognation
+
+test "GEDCOM 5.5.1 pp. 54–56 personal names and their variants have five surname forms" {
+    let report = Report {}
+    for primitive in ["NAME_PERSONAL", "NAME_PHONETIC_VARIATION", "NAME_ROMANIZED_VARIATION"] {
+        for value in ["William Lee", "/Parry/", "William Lee /Parry/", "/Parry/ Lee", "William /Lee/ Parry",
+                      "William Lee /Mac Parry/", "William Lee /Pa.../", "Joe/Williams/"] {
+            expect_legacy_value(mut report, primitive, value, true)?
+        }
+        for value in ["William /Parry", "William Parry/", "William //", "/ /", "/Lee/ /Parry/", "William /Lee//"] {
+            expect_legacy_value(mut report, primitive, value, false)?
+        }
+    }
+    finish_report(report, "GEDCOM 5.5.1 surname delimiters")
+}
+
+test "GEDCOM 5.5.1 pp. 54–56 and 69 allow diacritics and ellipses but remove quoted nicknames" {
+    let report = Report {}
+    for primitive in ["NAME_PERSONAL", "NAME_PHONETIC_VARIATION", "NAME_ROMANIZED_VARIATION"] {
+        for value in ["Élodie", "E\u{301}lodie", "A\u{301}nn", "A\u{323}\u{301}nn", "किरण", "か゛", "が", "が", "A˚ke",
+                      "A\u{1ABE}nn", "A\u{1CD3}nn", "A\u{A92E}nn",
+                      "Anne-Marie", "O’Neil", "O'Neil", "山田", "Pa..."] {
+            expect_legacy_value(mut report, primitive, value, true)?
+        }
+        for value in ["Lee, William", "William 2", "William ２", "Ann Ⅳ", "Ⓐnn",
+                      "Jo\u{0D4E}2Lee", "Jo\u{0D4E},Lee",
+                      "A\u{1F3FB}nn", "A\u{20E3}nn", "A\u{FE0F}nn", "William + Lee", "William@@Lee",
+                      "William \"Will", "Edward \"Ted\" /Hill/"] {
+            expect_legacy_value(mut report, primitive, value, false)?
+        }
+    }
+    expect_legacy_value(mut report, "NAME_PERSONAL", "William /Lee2/", false)?
+    expect_legacy_value(mut report, "NAME_PERSONAL", "William /Lee/ 2", false)?
+    expect_valid_field_551(mut report, "NICK", "0 @I@ INDI\n1 NAME Edward /Hill/\n2 NICK Ted\n", 3)?
+    finish_report(report, "GEDCOM 5.5.1 name text")
+}
+
+test "5.5.1 pp. 37–38 and 55–56 require nonempty comma-separated pieces in each name form" {
+    let report = Report {}
+    let forms: Vec<(str, str)> = [
+        ("NAME", ""), ("FONE", "2 FONE Jo\n3 TYPE kana\n"), ("ROMN", "2 ROMN Jo\n3 TYPE romaji\n")
+    ]
+    for (form, variation) in forms {
+        let name = "0 @I@ INDI\n1 NAME Jo\n$variation"
+        let level: u64 = if form == "NAME" { 2 } else { 3 }
+        for tag in NAME_PIECES_551.split(" ") {
+            let rule = fixture_primitive_551(tag)
+            let prefix = "$name$level $tag"
+            for value in ["de", "de, la", "de,la"] {
+                check_record_case_551(mut report, rule, "$form $value", "$prefix $value\n", name.lines().len() + 1, .None)?
+            }
+            for value in [",de", "de,", "de,,la", "de, ,la"] {
+                expect_invalid_value_551(mut report, rule, "$prefix $value\n",
+                    1 + name.lines().len(), tag, rule)?
+            }
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 PERSONAL_NAME_PIECES")
+}
+
+priv fn unicode_property_551(path: str, digest: str, properties: str) -> Vec<bool>
+    needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, FixtureError } {
+    let directory = "gedcom/testdata/unicode-18.0.0"
+    std.sys.Fs.make_dir_all(directory)?
+    let name = path.replace("extracted/", "")
+    let text = verified_text_asset("$directory/$name.txt", "https://www.unicode.org/Public/18.0.0/ucd/$path.txt", digest)?
+    let selected = Vec.filled<bool>(0x110000, false)
+    for line in text.lines() {
+        let fields = line.split("#")[0].split(";")
+        if fields.len() != 2 || !contains_token(properties, fields[1].trim()) { continue }
+        let range = fields[0].trim().split("..")
+        let first = std.num.parse_u64_radix(range[0], 16) ?? fail FixtureError { message: line.clone() }
+        let last = std.num.parse_u64_radix(range[range.len() - 1], 16) ?? fail FixtureError { message: line.clone() }
+        for i in first..=last { selected[i] = true }
+    }
+    move selected
+}
+
+test "5.5.1 pp. 54–56 and 99 NAME_TEXT at Unicode 18.0.0 diacritic, number and symbol boundaries" {
+    let report = Report {}
+    let (alphabetic, diacritic, excluded) = provide { std.sys.SystemFs, std.sys.SystemProcess } {
+        let alphabetic = unicode_property_551("DerivedCoreProperties",
+            "09c928886a178fcafd93c29e4bd59073a058e5a100b716d425cb563ab50f68c9", "Alphabetic")?
+        let diacritic = unicode_property_551("PropList",
+            "f438f532e8737bb8a2702126cdf9c4af5e357c58c7acf9d9eb2fc7c1a1d955d6", "Diacritic")?
+        let categories = "d6b151d2d40ee9b1876d26f417980f45ffae47b6055ccf7203cb31f07a030f94"
+        let excluded = unicode_property_551("extracted/DerivedGeneralCategory", categories, "Nl So")?
+        (move alphabetic, move diacritic, move excluded)
+    }
+    let boundary = Set.new<u64>()
+    let before = false
+    for i in 1..alphabetic.len() {
+        let inside = (alphabetic[i] && excluded[i]) || (!alphabetic[i] && diacritic[i])
+        if inside != before {
+            let _ = boundary.insert(i - 1)
+            let _ = boundary.insert(i)
+        }
+        before = inside
+    }
+    assert !boundary.is_empty()
+    for scalar in boundary.items_view() {
+        let value = "A"
+        std.text.push_scalar(mut value, scalar.to_u32())
+        value.push("nn")
+        let valid = scalar == 0xB7 || (alphabetic[scalar] && !excluded[scalar]) || diacritic[scalar]
+        for primitive in ["NAME_PERSONAL", "NAME_PHONETIC_VARIATION", "NAME_ROMANIZED_VARIATION"] {
+            expect_legacy_value(mut report, primitive, value, valid)?
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 NAME_TEXT and Unicode 18.0.0")
+}

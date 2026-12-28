@@ -36,6 +36,7 @@ test "section 3.2.2 warns when a person is their own ancestor" {
 
     let shared = "0 @F@ FAM\n1 HUSB @A@\n1 WIFE @B@\n0 @G@ FAM\n1 CHIL @A@\n1 CHIL @B@\n"
     let siblings = "0 @A@ INDI\n1 FAMS @F@\n1 FAMC @G@\n1 BIRT\n2 FAMC @F@\n0 @B@ INDI\n1 FAMS @F@\n1 FAMC @G@\n"
-    expect_notices(mut report, "shared ancestry and event links", "\u{FEFF}${document("$shared$siblings")}", [])?
+    expect_notice_lines(mut report, "shared ancestry and event links", "\u{FEFF}${document("$shared$siblings")}",
+        .AncestryCycle, false, [])?
     finish_gedcom_report(report, "§3.2.2 ancestry cycles")
 }

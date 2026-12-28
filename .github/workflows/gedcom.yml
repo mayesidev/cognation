@@ -29,7 +29,7 @@ jobs:
         id: compare
         shell: bash
         run: |
-          version=$(sed -n 's/^priv const GEDCOM_RELEASE: str = "\([^"]*\)"/\1/p' gedcom/release.blood)
+          version=$(sed -n 's/^priv const GEDCOM_RELEASE: str = "\([^"]*\)"/\1/p' gedcom/v7/release.blood)
           cd tools/drift
           if ! blood run -- "v$version" "$RUNNER_TEMP/fingerprint" >> "$GITHUB_STEP_SUMMARY"; then
             echo "Comparison incomplete. See the log for the failed check and retry." >> "$GITHUB_STEP_SUMMARY"
@@ -81,4 +81,4 @@ jobs:
           blood test
           blood run
       - name: Check for new registrations
-        run: git diff --exit-code -- gedcom/iana.blood
+        run: git diff --exit-code -- gedcom/v7/iana.blood

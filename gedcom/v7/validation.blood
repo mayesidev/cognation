@@ -1,0 +1,50 @@
+namespace cognation
+
+priv fn assess_7(text: str, details: bool, files: Option<view PackagedFiles>) -> Assessment
+    needs { std.sys.Random, Images } fails { Violations, std.sys.IoError } {
+    let parsed = parse(text)
+    check_document(mut parsed)
+    let result = check_records(move parsed, details, files)?
+    if details {
+        review_encoding(mut result.notices, text)
+        result.notices.sort_by_key() { entry => entry.line }
+    }
+    move result
+}
+
+priv fn check_records(move parsed: Parsed, details: bool, files: Option<view PackagedFiles>) -> Assessment
+    needs { std.sys.Random, Images } fails { Violations, std.sys.IoError } {
+    let nodes = parsed.nodes
+    let problems = move parsed.problems
+    let (version, extensions) = try {
+        (header_version(nodes)?, index_extensions(nodes)?)
+    } catch {
+        Problem { line, kind, message } => {
+            problems.push(Problem { line, kind: move kind, message: move message })
+            fail violations_in_order(move problems)
+        },
+        _ => ?
+    }
+    let records = index_records(nodes, parsed.last_lost_record != 0, mut problems)?
+    let structures = check_structures(nodes, records, extensions, version, mut problems)
+    check_places(nodes, structures, mut problems)
+    check_uids(nodes, structures, mut problems)?
+    check_html_payloads(nodes, structures, mut problems)
+    check_translations(nodes, structures, mut problems)?
+    check_reciprocal_family_links(nodes, structures, records, mut problems)
+    let notices: Vec<Notice> = []
+    check_record_cycles(nodes, structures, extensions, details, mut notices, mut problems)
+    if files is .Some(index) {
+        check_packaged_files(nodes, structures, index, details, mut notices, mut problems)
+    }
+    check_crops(nodes, structures, details, mut notices, mut problems)
+    if !problems.is_empty() {
+        fail violations_in_order(move problems)
+    }
+    if details {
+        review_records(nodes, structures, extensions, mut notices)?
+        review_birth_order(nodes, structures, extensions, mut notices)
+    }
+    if version.newer { notices.push(notice(version.line, .NewerVersion)) }
+    Assessment { version: move version.value, notices: move notices }
+}

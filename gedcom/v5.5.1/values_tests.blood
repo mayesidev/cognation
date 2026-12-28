@@ -1,0 +1,198 @@
+namespace cognation
+
+priv fn check_legacy_choices(mut report: Report, primitive: str, choices: str) fails { std.sys.IoError } {
+    for choice in choices.split(" ") {
+        let lower = std.text.ascii_lower_str(choice)
+        let upper = std.text.ascii_upper_str(choice)
+        expect_legacy_value(mut report, primitive, choice, true)?
+        if lower != choice { expect_legacy_value(mut report, primitive, lower, true)? }
+        if upper != choice { expect_legacy_value(mut report, primitive, upper, true)? }
+        expect_legacy_value(mut report, primitive, "${choice}X", false)?
+    }
+    if choices.contains(" ") { expect_legacy_value(mut report, primitive, choices.replace(" ", ","), false)? }
+    expect_legacy_value(mut report, primitive, "_OTHER", false)?
+}
+
+test "GEDCOM 5.5.1 pp. 42–62 controlled choices with errata on pp. 51–52 ignore case per p. 21" {
+    let report = Report {}
+    check_legacy_choices(mut report, "ADOPTED_BY_WHICH_PARENT", "HUSB WIFE BOTH")?
+    check_legacy_choices(mut report, "CHARACTER_SET", "ANSEL UTF-8 UNICODE ASCII")?
+    check_legacy_choices(mut report, "CHILD_LINKAGE_STATUS", "challenged disproven proven")?
+    check_legacy_choices(mut report, "GEDCOM_FORM", "LINEAGE-LINKED")?
+    expect_legacy_value(mut report, "GEDCOM_FORM", "Lineage-Linked", true)?
+    expect_legacy_value(mut report, "GEDCOM_FORM", "other", false)?
+    expect_legacy_value(mut report, "ADOPTED_BY_WHICH_PARENT", "neither", false)?
+    expect_legacy_value(mut report, "CHILD_LINKAGE_STATUS", "unknown", false)?
+    for language in ["LANGUAGE_OF_TEXT", "LANGUAGE_PREFERENCE"] {
+        check_legacy_choices(mut report, language,
+            "Afrikaans Albanian Anglo-Saxon Catalan Catalan_Spn Czech Danish Dutch English Esperanto")?
+        check_legacy_choices(mut report, language,
+            "Estonian Faroese Finnish French German Hawaiian Hungarian Icelandic Indonesian Italian")?
+        check_legacy_choices(mut report, language,
+            "Latvian Lithuanian Navaho Norwegian Polish Portuguese Romanian Serbo_Croa Slovak Slovene")?
+        check_legacy_choices(mut report, language,
+            "Spanish Swedish Turkish Wendic Amharic Arabic Armenian Assamese Belorusian Bengali Braj")?
+        check_legacy_choices(mut report, language,
+            "Bulgarian Burmese Cantonese Church-Slavic Dogri Georgian Greek Gujarati Hebrew Hindi")?
+        check_legacy_choices(mut report, language,
+            "Japanese Kannada Khmer Konkani Korean Lahnda Lao Macedonian Maithili Malayalam Mandrin")?
+        check_legacy_choices(mut report, language,
+            "Mandarin Manipuri Marathi Mewari Nepali Oriya Pahari Pali Panjabi Persian Prakrit Pusto")?
+        check_legacy_choices(mut report, language,
+            "Rajasthani Russian Sanskrit Serb Tagalog Tamil Telugu Thai Tibetan Ukrainian Urdu")?
+        check_legacy_choices(mut report, language,
+            "Vietnamese Yiddish")?
+        expect_legacy_value(mut report, language, "en-US", false)?
+    }
+    check_legacy_choices(mut report, "LDS_BAPTISM_DATE_STATUS",
+        "CHILD COMPLETED EXCLUDED PRE-1970 STILLBORN SUBMITTED UNCLEARED")?
+    check_legacy_choices(mut report, "LDS_CHILD_SEALING_DATE_STATUS",
+        "BIC COMPLETED EXCLUDED DNS PRE-1970 STILLBORN SUBMITTED UNCLEARED")?
+    check_legacy_choices(mut report, "LDS_ENDOWMENT_DATE_STATUS",
+        "CHILD COMPLETED EXCLUDED PRE-1970 STILLBORN SUBMITTED UNCLEARED")?
+    check_legacy_choices(mut report, "LDS_SPOUSE_SEALING_DATE_STATUS",
+        "CANCELED COMPLETED DNS EXCLUDED DNS/CAN PRE-1970 SUBMITTED UNCLEARED")?
+    check_legacy_choices(mut report, "MULTIMEDIA_FORMAT", "bmp gif jpg ole pcx tif wav")?
+    check_legacy_choices(mut report, "ORDINANCE_PROCESS_FLAG", "yes no")?
+    check_legacy_choices(mut report, "PEDIGREE_LINKAGE_TYPE", "adopted birth foster sealing")?
+    check_legacy_choices(mut report, "RESTRICTION_NOTICE", "confidential locked privacy")?
+    check_legacy_choices(mut report, "ROLE_IN_EVENT", "CHIL HUSB WIFE MOTH FATH SPOU")?
+    check_legacy_choices(mut report, "SEX_VALUE", "M F U")?
+    check_legacy_choices(mut report, "SOURCE_MEDIA_TYPE",
+        "audio book card electronic fiche film magazine manuscript map newspaper photo tombstone video")?
+    expect_legacy_value(mut report, "CHARACTER_SET", "IBMPC", false)?
+    expect_legacy_value(mut report, "SEX_VALUE", "X", false)?
+    expect_legacy_value(mut report, "MULTIMEDIA_FORMAT", "jpeg", false)?
+    expect_legacy_value(mut report, "MULTIMEDIA_FORMAT", "image/jpeg", false)?
+    expect_legacy_value(mut report, "ORDINANCE_PROCESS_FLAG", "Y", false)?
+    expect_legacy_value(mut report, "PEDIGREE_LINKAGE_TYPE", "other", false)?
+    expect_legacy_value(mut report, "RESTRICTION_NOTICE", "limited", false)?
+    expect_legacy_value(mut report, "SOURCE_MEDIA_TYPE", "jpg", false)?
+    expect_legacy_value(mut report, "RESTRICTION_NOTICE", "locked privacy", false)?
+    expect_legacy_value(mut report, "LDS_BAPTISM_DATE_STATUS", "DNS", false)?
+    expect_legacy_value(mut report, "LDS_ENDOWMENT_DATE_STATUS", "BIC", false)?
+    expect_legacy_value(mut report, "LDS_SPOUSE_SEALING_DATE_STATUS", "CHILD", false)?
+    expect_legacy_value(mut report, "LDS_BAPTISM_DATE_STATUS", "BIC", false)?
+    expect_legacy_value(mut report, "LDS_CHILD_SEALING_DATE_STATUS", "CHILD", false)?
+    expect_legacy_value(mut report, "LDS_ENDOWMENT_DATE_STATUS", "INFANT", false)?
+    expect_legacy_value(mut report, "LDS_SPOUSE_SEALING_DATE_STATUS", "STILLBORN", false)?
+    finish_report(report, "GEDCOM 5.5.1 controlled choices")
+}
+
+test "5.5.1 pp. 39–40 and 43 limit QUAY to 0, 1, 2 or 3 on both kinds of citation" {
+    let report = Report {}
+    for fixture in source_contexts_551() {
+        if citation_value_tag_551(fixture.kind) != "QUAY" { continue }
+        let prefix = fixture.document.replace("{children}", "2 QUAY")
+        let line = prefix.lines().len()
+        for value in ["0", "1", "2", "3"] {
+            expect_valid_field_551(mut report, "QUAY", "$prefix $value\n", line)?
+        }
+        for value in ["4", "0X", "1X", "2X", "3X", "0,1,2,3", "_OTHER"] {
+            expect_invalid_value_551(mut report, "QUAY", "$prefix $value\n", line, "QUAY", "CERTAINTY_ASSESSMENT")?
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 CERTAINTY_ASSESSMENT")
+}
+
+test "GEDCOM 5.5.1 p. 61 custom roles require a descriptor inside matching parentheses" {
+    let report = Report {}
+    for value in ["(witness)", "(marriage witness)", "(witness (civil))"] {
+        expect_legacy_value(mut report, "ROLE_IN_EVENT", value, true)?
+    }
+    for value in ["witness", "()", "( )", "(witness", "witness)", "(witness))", "(witness)(civil)"] {
+        expect_legacy_value(mut report, "ROLE_IN_EVENT", value, false)?
+    }
+    finish_report(report, "GEDCOM 5.5.1 custom roles")
+}
+
+test "GEDCOM 5.5.1 pp. 42–43 and 81 system names use underscores for spaces and allow up to 40 characters" {
+    let report = Report {}
+    expect_legacy_value(mut report, "APPROVED_SYSTEM_ID", "Family_Tree", true)?
+    expect_legacy_value(mut report, "APPROVED_SYSTEM_ID", "Family Tree", false)?
+    for character in ["a", "界"] {
+        expect_legacy_value(mut report, "APPROVED_SYSTEM_ID", std.text.repeat(character, 40), true)?
+        expect_legacy_value(mut report, "APPROVED_SYSTEM_ID", std.text.repeat(character, 41), false)?
+        expect_legacy_value(mut report, "NAME_OF_PRODUCT", std.text.repeat(character, 41), true)?
+    }
+    expect_legacy_value(mut report, "NAME_OF_PRODUCT", "Family Tree", true)?
+    finish_report(report, "GEDCOM 5.5.1 system name")
+}
+
+test "GEDCOM 5.5.1 pp. 44, 48, 50, 57 counts and generations use decimal digits" {
+    let report = Report {}
+    for primitive in ["COUNT_OF_CHILDREN", "COUNT_OF_MARRIAGES", "GENERATIONS_OF_ANCESTORS",
+                      "GENERATIONS_OF_DESCENDANTS"] {
+        for value in ["0", "12", "12345"] { expect_legacy_value(mut report, primitive, value, true)? }
+        for value in ["-1", "-3", "+1", "1.2", "1a", "two", "1 2", "١"] { expect_legacy_value(mut report, primitive, value, false)? }
+    }
+    finish_report(report, "GEDCOM 5.5.1 numbers")
+}
+
+test "GEDCOM 5.5.1 pp. 48–50 a citation names one event and a source can list several" {
+    let report = Report {}
+    for primitive in ["EVENT_TYPE_CITED_FROM", "EVENTS_RECORDED"] {
+        for value in ["BIRT", "MARR", "CAST", "School census"] {
+            expect_legacy_value(mut report, primitive, value, true)?
+        }
+        for value in ["BIRT, DEAT", "BIRT, DEAT, MARR", "BIRT,School census"] {
+            expect_legacy_value(mut report, primitive, value, primitive == "EVENTS_RECORDED")?
+        }
+        for value in [",BIRT", "BIRT,", "BIRT,,MARR", "BIRT, ,MARR"] {
+            expect_legacy_value(mut report, primitive, value, false)?
+        }
+    }
+    finish_report(report, "GEDCOM 5.5.1 source event types")
+}
+
+test "GEDCOM 5.5.1 p. 50 file names may omit the extension" {
+    let report = Report {}
+    expect_legacy_value(mut report, "FILE_NAME", "Smith", true)?
+    expect_legacy_value(mut report, "FILE_NAME", "Smith.ged", true)?
+    expect_legacy_value(mut report, "FILE_NAME", "Smith.", false)?
+    finish_report(report, "GEDCOM 5.5.1 file names")
+}
+
+test "GEDCOM 5.5.1 p. 57 a permanent record file number has a resource and record identifier" {
+    let report = Report {}
+    expect_legacy_value(mut report, "PERMANENT_RECORD_FILE_NUMBER", "DB:I23", true)?
+    for value in ["I23", "123", ":I23", "DB:", "DB::I23", "DB:I23:45"] {
+        expect_legacy_value(mut report, "PERMANENT_RECORD_FILE_NUMBER", value, false)?
+    }
+    expect_legacy_value(mut report, "SUBMITTER_REGISTERED_RFN", "I23", true)?
+    finish_report(report, "GEDCOM 5.5.1 permanent record file numbers")
+}
+
+test "GEDCOM 5.5.1 p. 61 Social Security numbers are numeric" {
+    let report = Report {}
+    for value in ["123456789", "123-45-6789", "123 45 6789"] {
+        expect_legacy_value(mut report, "SOCIAL_SECURITY_NUMBER", value, true)?
+    }
+    for value in ["123-45-678X", "-123456789", "123--456789"] {
+        expect_legacy_value(mut report, "SOCIAL_SECURITY_NUMBER", value, false)?
+    }
+    finish_report(report, "GEDCOM 5.5.1 Social Security numbers")
+}
+
+test "GEDCOM 5.5.1 pp. 41, 54, 56–58, 61 open values and field sizes permit user text" {
+    let report = Report {}
+    expect_legacy_value(mut report, "MULTIMEDIA_FILE_REFERENCE", "https://example.org/a-long-family-photo-name.jpg", true)?
+    let text = std.text.repeat("あ", 245)
+    expect_valid_field_551(mut report, "pp. 27, 41 continued text", "0 @N@ NOTE Text\n1 CONC $text\n1 CONC More\n", 2)?
+    expect_legacy_value(mut report, "NAME_TYPE", "chosen", true)?
+    expect_legacy_value(mut report, "PHONETIC_TYPE", "local reading", true)?
+    expect_legacy_value(mut report, "ROMANIZED_TYPE", "local convention", true)?
+    finish_report(report, "GEDCOM 5.5.1 open values and size guidance")
+}
+
+test "5.5.1 p. 62 SOURCE_MEDIA_TYPE takes film even though the p. 76 sample uses Microfilm" {
+    let report = Report {}
+    for fixture in source_contexts_551() {
+        if citation_value_tag_551(fixture.kind) != "MEDI" { continue }
+        let file = fixture.document.replace("{children}", "3 MEDI film\n")
+        let line = file.lines().len()
+        expect_valid_field_551(mut report, "film", file, line)?
+        expect_invalid_value_551(mut report, "film", file.replace("MEDI film", "MEDI Microfilm"), line, "MEDI", "SOURCE_MEDIA_TYPE")?
+    }
+    finish_gedcom_report(report, "5.5.1 repository citation")
+}

@@ -5,32 +5,6 @@ priv fn valid_enum(kind: str, value: str, newer: bool) -> bool {
     is_extension(value) || contains_token(choices(kind), value)
 }
 
-priv fn coordinate(value: str, latitude: bool) -> bool {
-    if value.len() < 2 { return false }
-    let direction = value.byte(0)
-    if latitude {
-        if direction != 'N' && direction != 'S' && direction != 'n' && direction != 's' { return false }
-    } else if direction != 'E' && direction != 'W' && direction != 'e' && direction != 'w' {
-        return false
-    }
-    let parts = value[1..value.len()].clone().split(".")
-    let width: u64 = if latitude { 2 } else { 3 }
-    let limit: u64 = if latitude { 90 } else { 180 }
-    if parts.len() > 2 || !digits(parts[0]) || parts[0].len() > width { return false }
-    let degrees = std.num.parse_u64(parts[0]) ?? 181
-    if degrees > limit { return false }
-    if parts.len() == 2 {
-        if !digits(parts[1]) { return false }
-        // Floating-point rounding can turn an out-of-range coordinate into exactly 90 or 180.
-        if degrees == limit {
-            for c in parts[1].chars() {
-                if c != '0' { return false }
-            }
-        }
-    }
-    true
-}
-
 priv fn check_text_payload(node: Structure, kind: str, extensions: std.SecureMap<str, str>, newer: bool) fails { Problem } {
     let datatype = payload_type(kind)
     if datatype.starts_with("@") {
@@ -95,8 +69,8 @@ priv fn valid_payload(expected: str, kind: str, value: str, newer: bool) -> bool
         },
         "Age" => valid_age(value),
         "Time" => valid_time(value),
-        "Latitude" => coordinate(value, true),
-        "Longitude" => coordinate(value, false),
+        "Latitude" => coordinate(value, true, .Some(2)),
+        "Longitude" => coordinate(value, false, .Some(3)),
         "Text" => kind != "ADDR" || !value.is_empty(),
         "List#Text" => valid_text_list(value),
         _ => false

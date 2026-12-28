@@ -1,0 +1,40 @@
+namespace cognation
+
+priv const VERSION_551: str = "5.5.1"
+
+priv fn assess_551(bytes: [u8], header: Header551, details: bool) -> Assessment
+    needs { std.sys.Random } fails { Violations, std.sys.IoError } {
+    let parsed = parse_file_551(bytes, header, details)
+    let (notices, problems) = check_records_551(move parsed, details, LegacySchema {})?
+    if !problems.is_empty() { fail violations_in_order(move problems) }
+    Assessment { version: VERSION_551, notices: move notices }
+}
+
+priv fn parse_file_551(bytes: [u8], header: Header551, details: bool) -> Parsed {
+    let (text, encoding) = decode_551(bytes, header)
+    let parsed = parse_551(text, details)
+    check_document(mut parsed)
+    record_encoding_errors_551(mut parsed, encoding, bytes, header)
+    move parsed
+}
+
+priv fn check_records_551(move parsed: Parsed, details: bool, move schema: LegacySchema) -> (Vec<Notice>, Vec<Problem>)
+    needs { std.sys.Random } fails { std.sys.IoError } {
+    let problems = move parsed.problems
+    let nodes = parsed.nodes
+    let records = index_records(nodes, parsed.last_lost_record != 0, mut problems)?
+    let notices = move parsed.notices
+    let structures = legacy_structures(nodes, records, details, move schema, mut notices, mut problems)
+    check_addresses_551(nodes, structures, details, mut notices, mut problems)
+    check_places_551(nodes, structures, mut problems)
+    check_reciprocal_family_links(nodes, structures, records, mut problems)
+    check_legacy_identifiers(nodes, structures, mut problems)?
+    check_submission_551(nodes, structures, mut problems)
+    if details {
+        review_contexts_551(nodes, structures, mut notices)
+        review_individual_links_551(nodes, structures, mut notices)?
+        review_birth_order_551(nodes, structures, mut notices)
+    }
+    notices.sort_by_key() { entry => entry.line }
+    (move notices, move problems)
+}

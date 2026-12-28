@@ -1,0 +1,40 @@
+namespace cognation
+
+priv fn check_legacy_pointer(node: Structure, primitive: str, records: Records, nodes: Vec<Structure>)
+    -> Option<u64> fails { Problem } {
+    if !primitive.starts_with("@") {
+        fail problem(node.line, .UnexpectedPointer { tag: node.tag.clone() })
+    }
+    let target = resolve_pointer(node, primitive, records, nodes)?
+    if target is .Some(index) && nodes[index].level != 0 {
+        let expected = primitive[1..primitive.len()]
+        fail problem_551(node.line, .NestedTarget {
+            tag: node.tag.clone(), line: nodes[index].line, expected: expected.clone()
+        })
+    }
+    target
+}
+
+priv fn check_submission_551(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>) {
+    if structures.is_empty() || structures[0].kind != "HEAD" { return }
+    let destination = ""
+    let submitter: Option<u64> = .None
+    for child in structures[0].children {
+        if nodes[child].tag == "DEST" { destination = std.text.ascii_upper_str(nodes[child].value) }
+        if nodes[child].tag == "SUBM" { submitter = structures[child].target }
+    }
+    if destination != "TEMPLEREADY" && !nodes[0].incomplete {
+        for i in 0..nodes.len() {
+            if nodes[i].tag == "ORDI" && structures[structures[i].parent].kind == "record-SUBN" &&
+                std.text.ascii_upper_str(nodes[i].value) == "YES" {
+                problems.push(problem_551(nodes[i].line, .OrdinanceDestination))
+            }
+        }
+    }
+    let .Some(index) = submitter else { return }
+    if destination != "ANSTFILE" || nodes[index].incomplete { return }
+    for child in structures[index].children {
+        if contains_token("ADDR PHON EMAIL FAX WWW", nodes[child].tag) { return }
+    }
+    problems.push(problem_551(nodes[index].line, .MissingSubmitterAddress))
+}

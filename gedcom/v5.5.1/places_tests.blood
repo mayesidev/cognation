@@ -1,0 +1,132 @@
+namespace cognation
+
+test "5.5.1 pp. 38–39 and 58 PLAC.FORM overrides the header only for this place" {
+    let report = Report {}
+    let base = legacy_document("0 @I@ INDI\n1 RESI\n2 PLAC A\n")
+    let file = base.replace("1 CHAR", "1 PLAC\n2 FORM City, Country\n1 CHAR")
+    legacy_reject(mut report, "header", file, 14, .PlaceFormat { form_line: 8, expected: 2, actual: 1 })?
+    legacy_accept(mut report, "empty jurisdiction", file.replace("PLAC A", "PLAC A,"))?
+    let local = file.replace("0 TRLR", "3 FORM City\n0 TRLR")
+    legacy_accept(mut report, "local", local)?
+    legacy_reject(mut report, "scope", local.replace("0 TRLR", "1 RESI\n2 PLAC B\n0 TRLR"), 17, .PlaceFormat { form_line: 8, expected: 2, actual: 1 })?
+    finish_gedcom_report(report, "5.5.1 PLACE_HIERARCHY")
+}
+
+test "5.5.1 pp. 27, 35–36, 58 and 62 the header format applies to ordinance and source places" {
+    let report = Report {}
+    let header = legacy_header_551().replace("1 CHAR", "1 PLAC\n2 FORM City, Country\n1 CHAR")
+    let person = "0 @I@ INDI\n"
+    for prefix in ["${person}1 BAPL\n2", "${person}1 CONL\n2", "${person}1 ENDL\n2",
+        "0 @F@ FAM\n1 NCHI 1\n${person}1 SLGC\n2 FAMC @F@\n2", "0 @F@ FAM\n1 SLGS\n2",
+        "0 @B@ SOUR\n1 DATA\n2 EVEN BIRT\n3"] {
+        let text = "$header$SUBMITTER_551$prefix PLAC Rome\n"
+        let line = text.lines().len()
+        expect_record_error_551(mut report, prefix, text, line, .PlaceFormat { form_line: 8, expected: 2, actual: 1 })?
+        expect_valid_field_551(mut report, prefix, text.replace("Rome", "Rome,"), line)?
+    }
+    finish_gedcom_report(report, "5.5.1 PLACE_HIERARCHY")
+}
+
+test "5.5.1 pp. 38–39 and 59 phonetic and romanized names follow the superior place" {
+    let report = Report {}
+    for (tag, method) in [("FONE", "kana"), ("ROMN", "romaji")] {
+        for format in ["", "3 FORM City, Country\n"] {
+            let prefix = "0 @I@ INDI\n1 BIRT\n2 PLAC Rome, Italy\n$format"
+            let text = "${prefix}3 $tag Roma\n4 TYPE $method\n"
+            let line = prefix.lines().len() + 1
+            expect_record_error_551(mut report, tag, text, line, .Legacy { rule: .PlaceVariation {
+                tag: tag.clone(), line: 3, expected: 2, actual: 1
+            }})?
+            expect_valid_field_551(mut report, tag, text.replace("Roma", "Roma, Italia"), line)?
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 place name variations")
+}
+
+test "5.5.1 pp. 38–39 and 58–59 variations follow FORM independently of a rejected PLAC" {
+    let report = Report {}
+    let header = legacy_header_551().replace("1 CHAR", "1 PLAC\n2 FORM City, Country\n1 CHAR")
+    let single = header.replace("City, Country", "City")
+    let person = "0 @I@ INDI\n1 BIRT\n2 PLAC "
+    let local = "3 FORM City, Country\n"
+    let formats: Vec<(str, str, str, u64)> = [
+        ("", "", "", 0), ("", local.clone(), "", 4), ("", "", local, 6),
+        ("$header$SUBMITTER_551", "", "", 8), ("$single$SUBMITTER_551", "3 FORM City, Country\n", "", 15)
+    ]
+    for (tag, method) in [("FONE", "kana"), ("ROMN", "romaji")] {
+        for (start, before, after, form_line) in formats {
+            for place in ["@S@", "@A,B,C@", "Tokyo"] {
+                if form_line == 0 && place == "Tokyo" { continue }
+                let prefix = "$start$person$place\n$before"
+                let place_line = start.lines().len() + 3
+                let rule = if place == "Tokyo" { "PLAC hierarchy" } else { "PLAC pointer" }
+                let rejection: ProblemKind = if place == "Tokyo" {
+                    .PlaceFormat { form_line, expected: 2, actual: 1 }
+                } else { .UnexpectedPointer { tag: "PLAC" } }
+                for value in ["Tokyo, Japan", "Tokyo"] {
+                    let text = "${prefix}3 $tag $value\n4 TYPE $method\n$after"
+                    let example = "FORM line $form_line, PLAC $place, $tag $value"
+                    let parent: Vec<Problem> = []
+                    let variation: Vec<Problem> = []
+                    for error in record_errors_551(text)? {
+                        if error.line == place_line { parent.push(error.clone()) }
+                        else { variation.push(error.clone()) }
+                    }
+                    compare_single_problem_551(mut report, rule, example, parent, place_line, rejection)
+                    if form_line != 0 && value == "Tokyo" {
+                        compare_single_problem_551(mut report, "variation hierarchy", example, variation,
+                            prefix.lines().len() + 1, .Legacy { rule: .PlaceVariation {
+                                tag: tag.clone(), line: form_line, expected: 2, actual: 1
+                            }})
+                    } else { compare_problem_kinds(mut report, "variation hierarchy", example, variation, []) }
+                }
+            }
+        }
+        let missing = "${person}@S@\n3 $tag Tokyo, Japan\n"
+        compare_problem_kinds(mut report, "required TYPE", missing, record_errors_551(missing)?, [
+            .UnexpectedPointer { tag: "PLAC" }, .MissingChild { parent: tag.clone(), tag: tag.clone(), child: "TYPE" }
+        ])
+    }
+    finish_gedcom_report(report, "5.5.1 place variation hierarchy")
+}
+
+test "5.5.1 pp. 58–59 and 79 damaged PLAC text cannot determine the jurisdiction count" {
+    let report = Report {}
+    let file = legacy_document("0 @I@ INDI\n1 BIRT\n2 PLAC ?\n3 FORM City, Country\n3 ROMN Tokyo, Japan\n4 TYPE romaji\n")
+    let encoding = ProblemKind.Legacy { rule: .InvalidEncoding { encoding: "UTF-8" } }
+    for text in [file.clone(), file.replace("3 FORM City, Country\n", "")] {
+        compare_problem_kinds(mut report, "damaged PLAC", text, file_errors_551(damaged_utf8_551(text))?, [encoding.clone()])
+    }
+    let mismatch = file.replace("Tokyo, Japan", "Tokyo")
+    compare_problem_kinds(mut report, "local FORM", mismatch, file_errors_551(damaged_utf8_551(mismatch))?, [
+        encoding.clone(), .Legacy { rule: .PlaceVariation { tag: "ROMN", line: 13, expected: 2, actual: 1 } }
+    ])
+    finish_gedcom_report(report, "5.5.1 place recovery after encoding errors")
+}
+
+test "GEDCOM 5.5.1 p. 58 coordinates use directional prefixes and decimal degrees" {
+    let report = Report {}
+    for value in ["N18.150944", "N051.5000", "N090.0000", "S90.0", "n00.00", "S89.999999"] {
+        expect_legacy_value(mut report, "PLACE_LATITUDE", value, true)?
+    }
+    for value in ["E18.150944", "18.150944", "N+18.1", "N18,1", "S90.000001", "N91.00", "N091.5000", "N090.0001", "N1.2.3"] {
+        expect_legacy_value(mut report, "PLACE_LATITUDE", value, false)?
+    }
+    for value in ["E168.150944", "W180.0", "W0180.0000", "e00.00", "W179.999999"] {
+        expect_legacy_value(mut report, "PLACE_LONGITUDE", value, true)?
+    }
+    for value in ["N168.150944", "168.150944", "E-18.1", "W18.", "W180.1", "W0180.0001", "W180.000001", "E181.0", "W.12"] {
+        expect_legacy_value(mut report, "PLACE_LONGITUDE", value, false)?
+    }
+    finish_report(report, "GEDCOM 5.5.1 latitude and longitude")
+}
+
+test "5.5.1 p. 58 discourages local place formats" {
+    let report = Report {}
+    let place = "0 @I@ INDI\n1 BIRT\n2 PLAC Rome\n"
+    expect_advice_551(mut report, "PLAC", place, .LocalPlaceFormat, [])?
+    expect_advice_551(mut report, "PLAC.FORM", "${place}3 FORM City\n", .LocalPlaceFormat, [4])?
+    let header = legacy_header_551().replace("1 CHAR", "1 PLAC\n2 FORM City\n1 CHAR")
+    expect_advice_551(mut report, "HEAD.PLAC.FORM", "$header$SUBMITTER_551$place", .LocalPlaceFormat, [])?
+    finish_gedcom_report(report, "5.5.1 PLACE_HIERARCHY")
+}
