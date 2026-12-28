@@ -113,3 +113,15 @@ priv fn expect_record_error_551(mut report: Report, rule: str, text: str, line: 
 priv fn expect_valid_records_551(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {
     compare_problem_kinds(mut report, rule, std.json.encode(text), record_errors_551(text)?, [])
 }
+
+priv fn compare_value_error_551(mut report: Report, rule: str, error: Option<Problem>, line: u64,
+    tag: str, primitive: str) {
+    let expected = "line $line invalid $tag ($primitive)"
+    let actual = match error {
+        .Some(issue) if issue.line == line && issue.kind is .Legacy { rule: .InvalidValue { tag: name, primitive: kind, .. } }
+            && name == tag && kind == primitive => expected.clone(),
+        .Some(issue) => "line ${issue.line} ${issue.message}",
+        .None => "no error"
+    }
+    compare_rule(mut report, rule, expected, actual)
+}

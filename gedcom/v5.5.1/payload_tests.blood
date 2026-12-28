@@ -253,3 +253,31 @@ test "5.5.1 pp. 23–40 required text cannot be replaced by a legal child" {
     }
     finish_gedcom_report(report, "5.5.1 required structure values")
 }
+
+test "5.5.1 pp. 37 and 39 retain the linked grammar after a malformed pointer" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n"
+    let book = "0 @B@ SOUR\n1 TITL Book\n"
+    let media = "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n"
+    for (tag, target, children, record) in [("SOUR", "B", "2 PAGE 1\n2 DATA\n3 DATE 1900\n", book.clone()),
+                                            ("OBJE", "M", "", media)] {
+        let prefix = "${person}1 $tag @$target"
+        expect_valid_records_551(mut report, tag, "$prefix@\n$children$record")?
+        for ending in ["", "\t@"] {
+            let text = "$prefix$ending\n${children}1 SEX X\n$record"
+            let errors = record_errors_551(text)?
+            let expected = if ending.is_empty() { ProblemKind.InvalidPointer { tag: tag.clone() } }
+                else { ProblemKind.ForbiddenCharacter }
+            let rule = "$tag ${std.json.encode(ending)}"
+            compare_rule(mut report, rule, "2 errors", "${errors.len()} errors")
+            compare_problem(mut report, rule, text, errors.get_cloned(0), 2, expected)
+            compare_value_error_551(mut report, rule, errors.get_cloned(1), 3 + children.lines().len(), "SEX", "SEX_VALUE")
+        }
+    }
+    let text = "${person}1 SOUR @B\n2 DATA\n3 DATE 31 APR 1900\n$book"
+    let errors = record_errors_551(text)?
+    compare_rule(mut report, "citation", "2 errors", "${errors.len()} errors")
+    compare_problem(mut report, "citation", text, errors.get_cloned(0), 2, .InvalidPointer { tag: "SOUR" })
+    compare_value_error_551(mut report, "citation", errors.get_cloned(1), 4, "DATE", "ENTRY_RECORDING_DATE")
+    finish_gedcom_report(report, "5.5.1 linked structures")
+}
