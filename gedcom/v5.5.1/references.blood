@@ -1,0 +1,32 @@
+namespace cognation
+
+priv fn check_legacy_pointer(node: Structure, primitive: str, records: Records, nodes: Vec<Structure>)
+    -> Option<u64> fails { Problem } {
+    if !primitive.starts_with("@") {
+        fail problem(node.line, .UnexpectedPointer { tag: node.tag.clone() })
+    }
+    let target = resolve_pointer(node, primitive, records, nodes)?
+    if target is .Some(index) && nodes[index].level != 0 {
+        let expected = primitive[1..primitive.len()]
+        fail problem(node.line, .Legacy {
+            rule: "${node.tag} points to a substructure on line ${nodes[index].line}, expected $expected record"
+        })
+    }
+    target
+}
+
+priv fn check_ancestral_file_address(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>) {
+    if structures.is_empty() || structures[0].kind != "HEAD" { return }
+    let ancestral_file = false
+    let submitter: Option<u64> = .None
+    for child in structures[0].children {
+        if nodes[child].tag == "DEST" { ancestral_file = std.text.ascii_upper_str(nodes[child].value) == "ANSTFILE" }
+        if nodes[child].tag == "SUBM" { submitter = structures[child].target }
+    }
+    let .Some(index) = submitter else { return }
+    if !ancestral_file || nodes[index].incomplete { return }
+    for child in structures[index].children {
+        if contains_token("ADDR PHON EMAIL FAX WWW", nodes[child].tag) { return }
+    }
+    problems.push(problem(nodes[index].line, .Legacy { rule: "the ANSTFILE submitter requires ADDR" }))
+}
