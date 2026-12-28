@@ -132,9 +132,14 @@ test "5.5.1 p. 23 misplaced identifiers do not hide the header version" {
     let fields: Vec<(str, u64)> = [("HEAD", 1), ("GEDC", 4), ("VERS", 5), ("CHAR", 7)]
     for (tag, line) in fields {
         let text = legacy_document("").replace(" $tag", " @A B@ $tag")
-        legacy_reject(mut report, tag, text, line, "$tag cannot have an identifier")?
+        if tag == "VERS" && fixture_forbids_551("HEAD.GEDC")? {
+            compare_rule(mut report, tag, "true", "${declares_551(text)}")
+        } else {
+            legacy_reject(mut report, tag, text, line, "$tag cannot have an identifier")?
+        }
     }
     finish_gedcom_report(report, "5.5.1 HEAD")
+    assert report.rules.len() == fields.len()
 }
 
 test "5.5.1 pp. 23–24 and Appendix A restrict level zero to the declared record types" {
