@@ -46,7 +46,7 @@ priv fn legacy_structures(nodes: Vec<Structure>, records: Records, details: bool
         } else {
             legacy_child(mut stack[node.level - 1], nodes[parent], node, mut problems)
         }
-        let resolved = Resolved { parent, kind: "", invalid: node.incomplete }
+        let resolved = Resolved { parent, kind: "", invalid: node.incomplete || node.damaged_value }
         let rules = if rule is .Some(spec) {
             resolved.kind = spec.context.clone()
             if node.tag == "CONC" || node.tag == "CONT" {
@@ -56,7 +56,9 @@ priv fn legacy_structures(nodes: Vec<Structure>, records: Records, details: bool
                 }
                 stack[node.level - 1].last_text = .Some(i)
             }
-            check_legacy_value(node, spec, records, nodes, details, mut resolved, mut notices, mut problems)
+            if !node.damaged_value {
+                check_legacy_value(node, spec, records, nodes, details, mut resolved, mut notices, mut problems)
+            }
             child_rules_551(mut schema, spec)
         } else {
             if node.pointer {
