@@ -382,3 +382,22 @@ test "5.5.1 pp. 78 and 97–100 file validation rejects unknown ANSEL codes and 
     finish_gedcom_report(report, "5.5.1 ANSEL")
     assert report.rules.len() == 3
 }
+
+test "5.5.1 pp. 11–14 and 77 ANSEL marks cannot cross the tag delimiter" {
+    let report = Report {}
+    for (record, line) in [("0 @I@ INDI\n1 NOTE", 11u64), ("0 @N@ NOTE", 10u64)] {
+        for value in ["? x", " ?x"] {
+            let text = legacy_document("$record$value\n").replace("UTF-8", "ANSEL")
+            let parts = text.split("?")
+            let bytes = std.bytes.Bytes.new()
+            bytes.push_str(parts[0])
+            bytes.push_byte(0xE2)
+            bytes.push_str(parts[1])
+            let errors = file_errors_551(bytes)?
+            if value.starts_with("?") {
+                compare_single_problem_551(mut report, "tag delimiter", text, errors, line, .Legacy { rule: .InvalidTag })
+            } else { compare_problem_kinds(mut report, "tag delimiter", text, errors, []) }
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 ANSEL tag delimiter")
+}
