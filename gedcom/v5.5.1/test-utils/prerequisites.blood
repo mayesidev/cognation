@@ -230,6 +230,7 @@ priv fn directly_tested_value_551(fixture: Context551, tag: str) -> bool {
         if field == tag { return true }
     }
     let kind = fixture.kind
+    if citation_value_tag_551(kind) == tag { return true }
     if contains_token(NAME_PIECES_551, tag) && contains_token("name name-FONE name-ROMN", kind) { return true }
     if tag == "TYPE" && contains_token("classified event name-FONE name-ROMN place-FONE place-ROMN OBJE-FILE-FORM", kind) {
         return true
