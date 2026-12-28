@@ -147,7 +147,7 @@ test "5.5.1 p. 35 favors ranges over periods for events" {
     finish_gedcom_report(report, "5.5.1 event dates")
 }
 
-test "5.5.1 pp. 36–37 and 46 recommend a temple code with a temple ordinance date" {
+test "5.5.1 pp. 46, 58, 87 and 92 recommend a temple code with a temple ordinance date" {
     let report = Report {}
     for tag in ["BAPL", "CONL", "ENDL", "SLGC", "SLGS"] {
         let owner = if tag == "SLGS" { "FAM" } else { "INDI" }
@@ -157,7 +157,9 @@ test "5.5.1 pp. 36–37 and 46 recommend a temple code with a temple ordinance d
         expect_advice_551(mut report, tag, "$dated$family", .MissingTemple, [3])?
         expect_advice_551(mut report, tag, "${dated}2 TEMP SLAKE\n$family", .MissingTemple, [])?
         expect_advice_551(mut report, tag, "${start}2 STAT COMPLETED\n3 DATE 1 JAN 1900\n$family", .MissingTemple, [])?
-        expect_advice_551(mut report, tag, "${dated}2 PLAC Rome\n$family", .MissingTemple, [])?
+        let missing: Vec<u64> = if tag == "BAPL" || tag == "CONL" { [] } else { [3] }
+        expect_advice_551(mut report, tag, "${dated}2 PLAC Rome\n$family", .MissingTemple, missing)?
+        expect_advice_551(mut report, tag, "${dated}2 PLAC Rome\n2 TEMP SLAKE\n$family", .MissingTemple, [])?
     }
     finish_gedcom_report(report, "5.5.1 DATE_LDS_ORD")
 }
