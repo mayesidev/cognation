@@ -1,8 +1,10 @@
 namespace cognation
 
+@derive(Eq)
 priv struct CalendarDate {
     calendar: str,
     year: str,
+    alternate_year: str = "",
     bce: bool,
     month: u64 = 0,
     day: u64 = 0,
@@ -89,8 +91,10 @@ priv fn day_limit(calendar: str, month: str, year: str, bce: bool) -> u64 {
 
 priv fn date_before(a: CalendarDate, b: CalendarDate) -> bool {
     if a.bce != b.bce { return a.bce }
-    if a.year.len() != b.year.len() { return (a.year.len() < b.year.len()) != a.bce }
-    if a.year != b.year { return (a.year < b.year) != a.bce }
+    let latest = if !a.bce && !a.alternate_year.is_empty() { a.alternate_year } else { a.year }
+    let earliest = if b.bce && !b.alternate_year.is_empty() { b.alternate_year } else { b.year }
+    if latest.len() != earliest.len() { return (latest.len() < earliest.len()) != a.bce }
+    if latest != earliest { return (latest < earliest) != a.bce }
     if a.month == 0 || b.month == 0 { return false }
     if a.month != b.month { return a.month < b.month }
     a.day != 0 && a.day < b.day

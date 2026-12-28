@@ -17,7 +17,7 @@ pub enum NoticeKind {
     MultipleFiles, ExtendedText, OrdinanceStatus, LocalPath,
     Delimiter, SortDate, CalendarSpelling, OrdinanceDate, MissingSealing, NameTranslation,
     RecordSize, TransmissionWhitespace, EscapeSpace,
-    ReversedDates, FamilyRole, RepeatedAfn,
+    ReversedDates, DateOrderUnknown, BirthOrderUnknown, FamilyRole, RepeatedAfn,
     EventPeriod, ApproximateDay, MissingTemple, RepositoryNote, LocalPlaceFormat, CitationLocator, LegacyMedia,
     EventClassification, LegacyFieldSize, LegacyRegistration, LegacySource, LegacyCalendar,
     NewerVersion, ExtensionMeaning, CropDimensions, FileHost,
@@ -67,6 +67,8 @@ priv fn notice_with_detail(line: u64, move kind: NoticeKind, detail: str) -> Not
         .RecordSize => "keep each logical record under 32K characters for compatibility with older readers",
         .TransmissionWhitespace => "omit blank lines and indentation when exporting GEDCOM",
         .EscapeSpace => "write a space after the closing @ of an escape sequence",
+        .DateOrderUnknown => "cannot compare these date endpoints across calendars or overlapping dates",
+        .BirthOrderUnknown => "cannot verify the full child order without comparable birth dates",
         .ReversedDates => "the end date precedes the start date",
         .FamilyRole => "$detail conflicts with the role assumed by GEDCOM 5.5.1",
         .RepeatedAfn => "AFN also appears on line $detail",
@@ -88,7 +90,7 @@ priv fn notice_with_detail(line: u64, move kind: NoticeKind, detail: str) -> Not
         .CropDimensions => "pixel units and crop bounds require the external file"
     }
     let unverified = match kind {
-        .LegacyMedia | .LegacyRegistration | .LegacySource | .LegacyCalendar | .NewerVersion |
+        .DateOrderUnknown | .BirthOrderUnknown | .LegacyMedia | .LegacyRegistration | .LegacySource | .LegacyCalendar | .NewerVersion |
         .ExtensionMeaning | .CropDimensions | .FileHost => true,
         _ => false
     }

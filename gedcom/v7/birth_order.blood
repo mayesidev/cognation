@@ -27,5 +27,5 @@ priv fn review_birth_order(nodes: Vec<Structure>, structures: Vec<Resolved>,
             births.insert(person, move date)
         }
     }
-    review_child_order(nodes, structures, births, mut notices)
+    review_child_order(nodes, structures, births, false, mut notices)
 }

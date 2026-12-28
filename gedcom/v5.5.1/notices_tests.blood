@@ -234,13 +234,18 @@ test "5.5.1 pp. 46–47 warn when comparable period or range endpoints are rever
     for (start, joiner) in [("FROM", "TO"), ("BET", "AND")] {
         let prefix = "0 @I@ INDI\n1 OCCU Baker\n2 DATE $start"
         for (later, earlier) in [("1930", "1920"), ("APR 1900", "MAR 1900"), ("2 JAN 1900", "1 JAN 1900"),
-                                 ("1 B.C.", "2 B.C."), ("@#DJULIAN@ 1901", "@#DJULIAN@ 1900")] {
+                                 ("1 B.C.", "2 B.C."), ("@#DJULIAN@ 1901", "@#DJULIAN@ 1900"),
+                                 ("1699/00", "1600"), ("1701", "1699/00"), ("1699/00", "1697/98")] {
             expect_advice_551(mut report, start, "$prefix $later $joiner $earlier\n", .ReversedDates, [3])?
             expect_advice_551(mut report, start, "$prefix $earlier $joiner $later\n", .ReversedDates, [])?
         }
-        for (first, last) in [("1900", "1900"), ("DEC 1900", "1900"), ("@#DJULIAN@ 1930", "1920"), ("1699/00", "1600")] {
-            expect_advice_551(mut report, start, "$prefix $first $joiner $last\n", .ReversedDates, [])?
+        expect_advice_551(mut report, start, "$prefix 1900 $joiner 1900\n", .ReversedDates, [])?
+        for (first, last) in [("DEC 1900", "1900"), ("@#DJULIAN@ 1930", "1920"), ("1699/00", "1699"), ("1700", "1699/00")] {
+            let text = "$prefix $first $joiner $last\n"
+            expect_advice_551(mut report, start, text, .ReversedDates, [])?
+            expect_record_notice_551(mut report, start, text, .DateOrderUnknown, true, [3])?
         }
+        expect_record_notice_551(mut report, start, "$prefix 1699/00 $joiner 1600\n", .DateOrderUnknown, true, [])?
     }
     let source = value_records_551("DATE_PERIOD").replace("{value}", "from 1930 to 1920")
     expect_advice_551(mut report, "DATE_PERIOD", source, .ReversedDates, [5])?
