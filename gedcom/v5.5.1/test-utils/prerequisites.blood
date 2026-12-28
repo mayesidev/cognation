@@ -240,9 +240,14 @@ priv fn directly_tested_value_551(fixture: Context551, tag: str) -> bool {
     if tag == "FORM" && contains_token("inline-file OBJE-FILE", kind) { return true }
     let example = value_records_551(fixture_field_551(kind, tag, .Optional).primitive)
     if example.is_empty() { return false }
-    let prefix = fixture.document.split("{children}")[0]
-    let parent = fixture_path_551(prefix, prefix.lines().len())
-    fixture_path_551(example, example.split("{value}")[0].lines().len()) == "$parent.$tag"
+    let path = fixture_path_551(example, example.split("{value}")[0].lines().len()).split(".")
+    if path.len() < 2 || path[path.len() - 1] != tag { return false }
+    let context = if path[0] == "HEAD" { "HEAD" } else { "record-${path[0]}" }
+    for i in 1..(path.len() - 1) {
+        context = fixture_field_551(context, path[i], .Optional).context
+        if context.is_empty() { return false }
+    }
+    context == kind
 }
 
 priv fn check_placement_example_551(mut report: Report, fixture: Context551, rule: str, text: str) -> bool
