@@ -1,6 +1,7 @@
 namespace cognation
 
 priv struct Examples551 {
+    declaration: str = "",
     required: Vec<str> = [],
     optional: Vec<str> = [],
     repeatable: Vec<str> = [],
@@ -40,10 +41,11 @@ priv fn check_placements_551(mut report: Report, context: str, parent: str, leve
             continue
         }
         let tag = forbidden[error.line - first]
-        if error.kind is .ForbiddenChild { parent: owner, child } && owner == parent && child == tag &&
-            found.insert(error.line) { continue }
+        let first_error = found.insert(error.line)
+        if first_error && error.kind is .ForbiddenChild { parent: owner, child } && owner == parent && child == tag { continue }
+        let single = "$prefix$level $tag x\n$suffix"
         compare_rule(mut report, "$context.$tag (Appendix A, p. 83)", "one placement error",
-            "unexpected error on line ${error.line}: ${error.message}")
+            "unexpected error on line ${error.line}: ${error.message}\n${std.json.encode(single)}")
     }
     if blocked { return }
     for i in 0..forbidden.len() {
@@ -87,6 +89,16 @@ priv fn example_groups_551(examples: Examples551) -> Vec<(str, Vec<str>)> {
     ]
 }
 
+priv fn declaration_551(fixture: Context551) -> str {
+    if !fixture.examples.declaration.is_empty() { return fixture.examples.declaration.clone() }
+    if !fixture.kind.is_empty() { return fixture.kind.clone() }
+    fixture.name.clone()
+}
+
+priv fn occurrence_rule_551(fixture: Context551, tag: str, count: str) -> str {
+    "${declaration_551(fixture)}.$tag {$count}"
+}
+
 priv fn check_contexts_551(mut report: Report, contexts: Vec<Context551>)
     needs { std.r#test.Asserts } fails { std.sys.IoError } {
     for fixture in contexts {
@@ -105,6 +117,7 @@ priv fn check_absent_child_551(mut report: Report, fixture: Context551, rule: st
 priv fn check_children_551(mut report: Report, fixture: Context551)
     needs { std.r#test.Asserts } fails { std.sys.IoError } {
     let context = fixture.name
+    let declaration = declaration_551(fixture)
     let examples = fixture.examples
     let document = fixture.document
     let parts = document.split("{children}")
@@ -121,15 +134,15 @@ priv fn check_children_551(mut report: Report, fixture: Context551)
     for field_text in examples.required { base.push("$field_text\n") }
     for field_text in examples.one_or_more { base.push("$field_text\n") }
     let suffix = parts[1]
-    check_placement_example_551(mut report, fixture, "$context minimum", "$base$suffix")?
+    let valid_minimum = check_placement_example_551(mut report, fixture, "$declaration minimum", "$base$suffix")?
     let allowed = Set.new<str>()
     for (count, entries) in example_groups_551(examples) {
         for entry in entries {
             let tag = entry.lines()[0].split(" ")[1].clone()
             let _ = allowed.insert(tag.clone())
-            let rule = "$context.$tag {$count}"
+            let rule = occurrence_rule_551(fixture, tag, count)
             let prefix = base.clone()
-            let valid_parent = !report.failures.contains("$context minimum")
+            let valid_parent = valid_minimum
             if count == "1:1" || count == "1:M" {
                 let absent = base.replace("$entry\n", "")
                 let missing = ProblemKind.MissingChild { parent: parent.clone(), tag: parent.clone(), child: tag.clone() }
@@ -146,12 +159,11 @@ priv fn check_children_551(mut report: Report, fixture: Context551)
                 if tag == "ADR2" || tag == "ADR3" { prefix.push("$level CONT Two\n") }
                 if tag == "ADR3" { prefix.push("$level CONT Three\n") }
                 prefix.push("$entry\n")
-                check_placement_example_551(mut report, fixture, rule, "$prefix$suffix")?
-                valid_parent = !report.failures.contains(rule)
+                valid_parent = check_placement_example_551(mut report, fixture, rule, "$prefix$suffix")?
             }
             if valid_parent && !entry.contains("\n") && terminal_field_551(context, parent, tag) {
                 let leaf = if count == "1:1" { "${base.replace("$entry\n", "")}$entry\n" } else { prefix.clone() }
-                check_placements_551(mut report, "$context.$tag", tag, level + 1, leaf, suffix, Set.new<str>())?
+                check_placements_551(mut report, "$declaration.$tag", tag, level + 1, leaf, suffix, Set.new<str>())?
             }
             let second = if tag == "RIN" { "$level RIN second" } else { entry.clone() }
             let twice = "$prefix$second\n"
@@ -170,5 +182,5 @@ priv fn check_children_551(mut report: Report, fixture: Context551)
             }
         }
     }
-    check_placements_551(mut report, context, parent, level, base, suffix, allowed)?
+    check_placements_551(mut report, declaration, parent, level, base, suffix, allowed)?
 }

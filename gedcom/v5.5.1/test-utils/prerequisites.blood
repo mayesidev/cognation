@@ -2,7 +2,7 @@ namespace cognation
 
 priv struct Isolation551 {
     tested_requirement: str = "",
-    restored: Map<str, str> = Map.new(),
+    restored: Map<str, (str, str)> = Map.new(),
 }
 
 priv fn restore_field_551(mut rules: Vec<LegacyRule>, expected: LegacyRule) -> bool {
@@ -96,7 +96,7 @@ priv fn restore_context_551(mut schema: LegacySchema, context: str, blocked: Map
                 }
                 if !required { continue }
             }
-            isolation.restored.insert(move path, move message)
+            isolation.restored.insert(move path, (count.clone(), move message))
             changed = true
         }
     }
@@ -188,7 +188,7 @@ priv fn reported_in_minimum_551(context: str, key: str) -> bool fails { std.sys.
     false
 }
 
-priv fn check_placement_example_551(mut report: Report, fixture: Context551, rule: str, text: str)
+priv fn check_placement_example_551(mut report: Report, fixture: Context551, rule: str, text: str) -> bool
     fails { std.sys.IoError } {
     let isolation = Isolation551 {}
     let (_, errors) = checked_fixture_551(text, parse_551(text, false), false, mut isolation)?
@@ -196,11 +196,13 @@ priv fn check_placement_example_551(mut report: Report, fixture: Context551, rul
     let name = fixture.name
     for key in isolation.restored.keys_view() {
         if !key.starts_with("$context.") || reported_in_minimum_551(context, key)? { continue }
-        let message = isolation.restored.get_cloned(key) ?? continue
+        let (count, message) = isolation.restored.get_cloned(key) ?? continue
+        let occurrence = occurrence_rule_551(fixture, key.split(".")[1], count)
         let detail = "$name: $message"
-        if report.failures.lookup(key) is .Some(cases) && cases.contains(detail) { continue }
-        let _ = report.rules.insert(key.clone())
-        report.failures.push_entry(key.clone(), move detail)
+        if report.failures.lookup(occurrence) is .Some(cases) && cases.contains(detail) { continue }
+        let _ = report.rules.insert(occurrence.clone())
+        report.failures.push_entry(move occurrence, move detail)
     }
     compare_problem_kinds(mut report, rule, std.json.encode(text), errors, [])
+    errors.is_empty()
 }
