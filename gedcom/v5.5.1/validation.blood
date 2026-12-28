@@ -23,7 +23,10 @@ priv fn check_records_551(move parsed: Parsed, details: bool) -> (Vec<Notice>, V
     check_reciprocal_family_links(nodes, structures, records, mut problems)
     check_legacy_identifiers(nodes, structures, mut problems)?
     check_submission_551(nodes, structures, mut problems)
-    if details { review_contexts_551(nodes, structures, mut notices) }
+    if details {
+        review_contexts_551(nodes, structures, mut notices)
+        review_birth_order_551(nodes, structures, mut notices)
+    }
     notices.sort_by_key() { entry => entry.line }
     (move notices, move problems)
 }

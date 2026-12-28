@@ -7,14 +7,6 @@ priv fn calendar_date(s: str, extensions: std.SecureMap<str, str>, mode: DateMod
     parse_calendar_date(s, extensions, mode) is .Some(_)
 }
 
-priv struct CalendarDate {
-    calendar: str,
-    year: str,
-    bce: bool,
-    month: u64 = 0,
-    day: u64 = 0,
-}
-
 priv fn possible_calendar_term(tag: str) -> bool {
     valid_tag(tag) && !contains_token("FROM TO BET AND AFT BEF ABT CAL EST", tag)
 }

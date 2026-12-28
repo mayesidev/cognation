@@ -1,0 +1,23 @@
+namespace cognation
+
+test "5.5.1 p. 25 prefers chronological CHIL links when birth dates establish the order" {
+    let report = Report {}
+    let family = "0 @F@ FAM\n1 CHIL @A@\n1 CHIL @B@\n"
+    let first = "0 @A@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE"
+    let second = "0 @B@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE"
+    for (later, earlier) in [("1901", "01900"), ("MAY 1900", "1 APR 1900"), ("3 MAY 1900", "2 MAY 1900"),
+        ("2B.C.", "3 B.C."), ("@#DJULIAN@ 1901", "@#DJULIAN@1900"),
+        ("@#DHEBREW@ ADS 5784", "@#DHEBREW@ ADR 5784"), ("@#DFRENCH R@ COMP 3", "@#DFRENCH R@ VEND 3")] {
+        let reversed = "$family$first $later\n$second $earlier\n"
+        let ordered = "$family$first $earlier\n$second $later\n"
+        expect_advice_551(mut report, "CHIL", reversed, .BirthOrder, [3])?
+        expect_advice_551(mut report, "CHIL", ordered, .BirthOrder, [])?
+    }
+    for date in ["1900", "MAY 1900", "ABT 1901", "BET 1900 AND 1902", "(spring)", "@#DJULIAN@ 1901",
+                 "1901\n1 BIRT\n2 DATE 1899", "1901\n1 CHR\n2 DATE 1899"] {
+        let text = "$family$first $date\n$second 1900\n"
+        let lines: Vec<u64> = if date.contains("CHR") { [3] } else { [] }
+        expect_advice_551(mut report, "CHIL", text, .BirthOrder, lines)?
+    }
+    finish_gedcom_report(report, "5.5.1 FAM_RECORD")
+}
