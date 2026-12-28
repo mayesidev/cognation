@@ -30,10 +30,11 @@ test "5.5.1 pp. 41 and 63 TIME_VALUE requires hours and minutes and allows fract
     let report = Report {}
     check_legacy_dates(mut report, "TIME_VALUE", ["00:00", "23:59", "01:02:03", "23:59:59.9",
         "12:34:56.012345"], "")?
-    check_legacy_dates(mut report, "TIME_VALUE", ["24:00", "001:00", "12", "12:6", "12:60", "12:34:60",
+    check_legacy_dates(mut report, "TIME_VALUE", ["1:00", "1:00:00", "24:00", "001:00", "12", "12:6", "12:60", "12:34:60",
         "12:34:5", "12:34.5", "12:34:56.", "12:34:56.1.2", "12:34Z", "12:34:56.7Z", "01:00-02:00"], "24-hour")?
     let header = legacy_document("").replace("1 SUBM", "1 DATE 1 JAN 2000\n2 TIME {value}\n1 SUBM")
     legacy_accept(mut report, "HEAD.DATE.TIME", header.replace("{value}", "01:00"))?
+    legacy_reject(mut report, "HEAD.DATE.TIME", header.replace("{value}", "1:00"), 4, "TIME_VALUE")?
     legacy_reject(mut report, "HEAD.DATE.TIME", header.replace("{value}", "01:60"), 4, "TIME_VALUE")?
     finish_gedcom_report(report, "5.5.1 p. 63 time")
 }
