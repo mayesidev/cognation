@@ -1,8 +1,8 @@
 namespace cognation
 
-priv fn fixture_diagnostics_551() -> str fails { std.sys.IoError } {
+priv fn fixture_diagnostics_551(text: str) -> str fails { std.sys.IoError } {
     let diagnostics = ""
-    for error in violations(legacy_document(""))? {
+    for error in violations(text)? {
         diagnostics.push("tree.ged:${error.line}: ${error.message}\n")
     }
     move diagnostics
@@ -26,7 +26,7 @@ test "validate accepts GEDCOM 5.5.1 files in each chapter 3 encoding" {
             std.sys.Fs.write("tree.ged", std.bytes.Bytes.into_vec(move data))?
             let status = run(["validate", "tree.ged"])?
             let diagnostics = std.sys.Stdio.Capture.stderr_text()?
-            if status == 1 && !diagnostics.is_empty() && diagnostics == fixture_diagnostics_551()? {
+            if status == 1 && !diagnostics.is_empty() && diagnostics == fixture_diagnostics_551(legacy_document(""))? {
                 let bytes = std.sys.Fs.read("tree.ged")?
                 let (_, errors) = decode_551(bytes, header_551(bytes))
                 compare_problem_kinds(mut report, charset, "decode", errors, [])
@@ -41,7 +41,7 @@ test "validate accepts GEDCOM 5.5.1 files in each chapter 3 encoding" {
 
 priv fn check_diagnostics_551(diagnostics: str, expected: Vec<(u64, str)>)
     needs { std.r#test.Asserts } fails { std.sys.IoError } {
-    let shared = fixture_diagnostics_551()?.lines()
+    let shared = fixture_diagnostics_551(legacy_document(""))?.lines()
     let lines: Vec<str> = []
     for line in diagnostics.lines() {
         if !shared.contains(line) { lines.push(line.clone()) }
@@ -91,7 +91,8 @@ test "validate --details distinguishes GEDCOM 5.5.1 registration and storage gui
             let status = run(args)?
             let diagnostics = std.sys.Stdio.Capture.stderr_text()?
             let rule = "details=$details"
-            if status == 1 && !diagnostics.is_empty() && diagnostics == fixture_diagnostics_551()? {
+            if status == 1 && !diagnostics.is_empty() && diagnostics == fixture_diagnostics_551(text)? &&
+                case_errors_551(text)?.is_empty() {
                 if details {
                     check_notice_551(mut report, rule, text, .LegacyFieldSize, false, [11])?
                     if !fixture_forbids_551("HEAD.SOUR")? {

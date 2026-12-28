@@ -1,0 +1,88 @@
+namespace cognation
+
+priv struct Prerequisite551 {
+    context: str,
+    prefix: str,
+    level: u64,
+    fields: Vec<(LegacyRule, str)>,
+    suffix: str = "",
+}
+
+priv fn prerequisites_551() -> Vec<Prerequisite551> {
+    let fixtures: Vec<Prerequisite551> = [
+        Prerequisite551 {
+            context: "record-INDI", prefix: "0 @I@ INDI\n", level: 1, suffix: "0 @F@ FAM\n1 NCHI 1\n",
+            fields: [
+                (branch("NAME", .Many, "NAME_PERSONAL", "name"), " Jo"),
+                (field("SEX", .Optional, "SEX_VALUE"), " U"),
+                (branch("BIRT", .Many, "Y", "birth"), " Y"),
+                (branch("CHR", .Many, "Y", "birth"), " Y"),
+                (branch("ADOP", .Many, "", "adoption"), "\n2 DATE 1900"),
+                (branch("RESI", .Many, "", "event"), "\n2 DATE 1900"),
+                (branch("FAMC", .Many, "@FAM", "INDI-FAMC"), " @F@"),
+                (branch("FAMS", .Many, "@FAM", "FAMS"), " @F@"),
+                (branch("SOUR", .Many, "@SOUR", "citation"), " Book"),
+                (branch("OBJE", .Many, "@OBJE", "object-link"), "\n2 FILE a.jpg\n3 FORM jpg"),
+                (branch("CHAN", .Optional, "", "CHAN"), "\n2 DATE 1 JAN 1900")
+            ]
+        },
+        Prerequisite551 {
+            context: "record-FAM", prefix: "0 @F@ FAM\n", level: 1,
+            fields: [
+                (field("NCHI", .Optional, "COUNT_OF_CHILDREN"), " 1"),
+                (branch("MARR", .Many, "Y", "family-event"), " Y")
+            ]
+        }
+    ]
+    for (context, owner, event) in [("event", "INDI", "RESI"), ("birth", "INDI", "BIRT"),
+        ("adoption", "INDI", "ADOP"), ("family-event", "FAM", "MARR"), ("attribute", "INDI", "OCCU Baker"),
+        ("description", "INDI", "DSCR Tall"), ("classified", "INDI", "FACT Skill\n2 TYPE Trade")] {
+        fixtures.push(Prerequisite551 {
+            context: context.clone(), prefix: "0 @A@ $owner\n1 $event\n", level: 2,
+            fields: [
+                (branch("DATE", .Optional, "DATE_VALUE", "date-value"), " 1900"),
+                (branch("PLAC", .Optional, "PLACE_NAME", "PLAC"), " Rome"),
+                (branch("ADDR", .Optional, "ADDRESS_LINE", "ADDR"), " Street"),
+                (branch("SOUR", .Many, "@SOUR", "citation"), " Book"),
+                (branch("OBJE", .Many, "@OBJE", "object-link"), "\n3 FILE a.jpg\n4 FORM jpg")
+            ]
+        })
+    }
+    move fixtures
+}
+
+priv fn isolated_schema_551(errors: Vec<Problem>) -> Option<LegacySchema> {
+    let blocked = Set.new<str>()
+    for error in errors {
+        match error.kind {
+            .ForbiddenChild { child, .. } | .MissingChild { child, .. } => { let _ = blocked.insert(child.clone()) },
+            _ => ()
+        }
+    }
+    if blocked.is_empty() { return .None }
+    let schema = LegacySchema {}
+    for fixture in prerequisites_551() {
+        let primitive = if fixture.context == "description" { "PHYSICAL_DESCRIPTION" } else { "" }
+        let rules = legacy_child_rules(fixture.context, primitive)
+        let changed = false
+        for rule in mut rules {
+            if !blocked.contains(rule.tag) || (fixture.context == "classified" && rule.tag == "TYPE") { continue }
+            if rule.count is .Required { rule.count = .Optional }
+            else if rule.count is .OneOrMore { rule.count = .Many }
+            else { continue }
+            changed = true
+        }
+        for (expected, _) in fixture.fields {
+            if !blocked.contains(expected.tag) { continue }
+            let present = for rule in rules {
+                if rule.tag == expected.tag { break true }
+            } else { false }
+            if !present {
+                rules.push(expected.clone())
+                changed = true
+            }
+        }
+        if changed { schema.children.insert(fixture.context.clone(), move rules) }
+    }
+    if schema.children.is_empty() { .None } else { .Some(move schema) }
+}
