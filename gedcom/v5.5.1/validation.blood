@@ -22,7 +22,7 @@ priv fn check_records_551(move parsed: Parsed, details: bool) -> (Vec<Notice>, V
     check_places(nodes, structures, mut problems)
     check_reciprocal_family_links(nodes, structures, records, mut problems)
     check_legacy_identifiers(nodes, structures, mut problems)?
-    check_ancestral_file_address(nodes, structures, mut problems)
+    check_submission_551(nodes, structures, mut problems)
     notices.sort_by_key() { entry => entry.line }
     (move notices, move problems)
 }

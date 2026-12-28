@@ -4,8 +4,19 @@ priv fn check_legacy_identifiers(nodes: Vec<Structure>, structures: Vec<Resolved
     needs { std.sys.Random } fails { std.sys.IoError } {
     let prefixes = std.SecureMap.new<str, u64>()?
     let identifiers = std.SecureMap.new<str, u64>()?
+    let root: u64 = 0
     for i in 0..nodes.len() {
         let node = nodes[i]
+        if node.level == 0 {
+            root = i
+            if node.xref.contains("!") { problems.push(problem_551(node.line, .ReservedRecordId)) }
+        } else if !node.xref.is_empty() && node.tag.starts_with("_") {
+            let record = nodes[root].xref
+            if record.is_empty() || node.xref.len() <= record.len() + 1 ||
+                !node.xref.starts_with("${record[0..record.len() - 1]}!") {
+                problems.push(problem_551(node.line, .SubstructureId { record_line: nodes[root].line }))
+            }
+        }
         if node.tag.len() >= 15 && node.tag.starts_with("_") {
             let key = node.tag[0..15].clone()
             if prefixes.get_cloned(key) is .Some(first) {

@@ -15,16 +15,24 @@ priv fn check_legacy_pointer(node: Structure, primitive: str, records: Records, 
     target
 }
 
-priv fn check_ancestral_file_address(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>) {
+priv fn check_submission_551(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>) {
     if structures.is_empty() || structures[0].kind != "HEAD" { return }
-    let ancestral_file = false
+    let destination = ""
     let submitter: Option<u64> = .None
     for child in structures[0].children {
-        if nodes[child].tag == "DEST" { ancestral_file = std.text.ascii_upper_str(nodes[child].value) == "ANSTFILE" }
+        if nodes[child].tag == "DEST" { destination = std.text.ascii_upper_str(nodes[child].value) }
         if nodes[child].tag == "SUBM" { submitter = structures[child].target }
     }
+    if destination != "TEMPLEREADY" && !nodes[0].incomplete {
+        for i in 0..nodes.len() {
+            if nodes[i].tag == "ORDI" && structures[structures[i].parent].kind == "record-SUBN" &&
+                std.text.ascii_upper_str(nodes[i].value) == "YES" {
+                problems.push(problem_551(nodes[i].line, .OrdinanceDestination))
+            }
+        }
+    }
     let .Some(index) = submitter else { return }
-    if !ancestral_file || nodes[index].incomplete { return }
+    if destination != "ANSTFILE" || nodes[index].incomplete { return }
     for child in structures[index].children {
         if contains_token("ADDR PHON EMAIL FAX WWW", nodes[child].tag) { return }
     }
