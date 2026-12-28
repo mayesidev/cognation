@@ -47,7 +47,7 @@ test "5.5.1 pp. 37–38 and 55–56 require nonempty comma-separated pieces in e
             let rule = fixture_primitive_551(tag)
             let prefix = "$name$level $tag"
             for value in ["de", "de, la", "de,la"] {
-                expect_valid_records_551(mut report, rule, "$prefix $value\n")?
+                check_record_case_551(mut report, rule, "$form $value", "$prefix $value\n", name.lines().len() + 1, .None)?
             }
             for value in [",de", "de,", "de,,la", "de, ,la"] {
                 expect_invalid_value_551(mut report, rule, "$prefix $value\n",

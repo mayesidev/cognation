@@ -15,10 +15,10 @@ priv fn file_problems_551(bytes: [u8], move errors: Vec<Problem>) -> Vec<Problem
         errors = move isolated
     }
     let (text, _) = decode_551(bytes, header)
-    independent_errors_551(text, move errors)?
+    independent_errors_551(text, move errors, 0)?
 }
 
-priv fn independent_errors_551(text: str, move errors: Vec<Problem>) -> Vec<Problem> fails { std.sys.IoError } {
+priv fn independent_errors_551(text: str, move errors: Vec<Problem>, tested_line: u64) -> Vec<Problem> fails { std.sys.IoError } {
     if errors.is_empty() { return [] }
     let fixture = legacy_document("")
     let baseline = violations(fixture)?
@@ -30,7 +30,7 @@ priv fn independent_errors_551(text: str, move errors: Vec<Problem>) -> Vec<Prob
                 break true
             }
         } else { false }
-        if !shared { independent.push(error.clone()) }
+        if !shared || error.line == tested_line { independent.push(error.clone()) }
     }
     move independent
 }
@@ -60,7 +60,7 @@ priv fn legacy_reject(mut report: Report, rule: str, text: str, line: u64, expec
 
 priv fn expect_invalid_value_551(mut report: Report, rule: str, text: str, line: u64, tag: str, primitive: str)
     fails { std.sys.IoError } {
-    let errors = record_errors_551(text)?
+    let errors = field_errors_551(text, line)?
     let _ = report.rules.insert(rule.clone())
     if errors.len() == 1 && errors[0].line == line &&
         errors[0].kind is .Legacy { rule: .InvalidValue { tag: field_tag, primitive: field_type, .. } } &&
@@ -87,10 +87,10 @@ priv fn expect_invalid_value_551(mut report: Report, rule: str, text: str, line:
 priv fn check_field_551(mut report: Report, primitive: str, example: str, value: str, valid: bool)
     fails { std.sys.IoError } {
     let text = example.replace("{value}", value)
+    let line = example.split("{value}")[0].lines().len()
     if valid {
-        expect_valid_records_551(mut report, primitive, text)?
+        check_record_case_551(mut report, primitive, std.json.encode(text), text, line, .None)?
     } else {
-        let line = example.split("{value}")[0].lines().len()
         let path = fixture_path_551(example, line).split(".")
         expect_invalid_value_551(mut report, primitive, text, line, path[path.len() - 1], primitive)?
     }
@@ -123,14 +123,19 @@ priv fn checked_fixture_551(text: str, move parsed: Parsed, details: bool, mut i
         let original = check_records_551(parsed.clone(), details, LegacySchema {})?
         recheck_551(parsed, details, move original, mut isolation)?
     }
-    if isolation.tested_pointer == 0 && text.contains(" SUBM\n") { problems = independent_errors_551(text, move problems)? }
+    if text.contains(" SUBM\n") { problems = independent_errors_551(text, move problems, isolation.tested_line)? }
     (move notices, move problems)
+}
+
+priv fn field_errors_551(text: str, line: u64) -> Vec<Problem> fails { std.sys.IoError } {
+    let isolation = Isolation551 { tested_line: line, restore_values: true }
+    let (_, errors) = checked_fixture_551(text, parse_551(text, false), false, mut isolation)?
+    move errors
 }
 
 priv fn check_record_case_551(mut report: Report, rule: str, example: str, text: str, line: u64,
     expected: Option<ProblemKind>) fails { std.sys.IoError } {
-    let isolation = Isolation551 { tested_pointer: line }
-    let (_, errors) = checked_fixture_551(text, parse_551(text, false), false, mut isolation)?
+    let errors = field_errors_551(text, line)?
     let _ = report.rules.insert(rule.clone())
     if expected is .Some(kind) {
         if errors.len() == 1 && errors[0].line == line && errors[0].kind == kind { return }
@@ -143,7 +148,7 @@ priv fn check_record_case_551(mut report: Report, rule: str, example: str, text:
 
 priv fn expect_record_error_551(mut report: Report, rule: str, text: str, line: u64, expected: ProblemKind)
     fails { std.sys.IoError } {
-    let errors = record_errors_551(text)?
+    let errors = field_errors_551(text, line)?
     compare_single_problem_551(mut report, rule, text, errors, line, expected)
 }
 

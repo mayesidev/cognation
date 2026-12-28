@@ -2,7 +2,7 @@ namespace cognation
 
 priv struct Isolation551 {
     tested_requirement: str = "",
-    tested_pointer: u64 = 0,
+    tested_line: u64 = 0,
     restore_values: bool = false,
     restored: Vec<(str, Option<str>, str)> = [],
 }
@@ -38,7 +38,7 @@ priv fn blocked_paths_551(nodes: Vec<Structure>, errors: Vec<Problem>, mut schem
     for error in errors {
         match error.kind {
             .WrongTarget { .. } | .UnexpectedPointer { .. } | .Legacy { rule: .NestedTarget { .. } }
-                if error.line != isolation.tested_pointer => bindings.insert(error.line, ""),
+                => bindings.insert(error.line, ""),
             .Legacy { rule: .InvalidValue { primitive, .. } } if isolation.restore_values =>
                 bindings.insert(error.line, primitive.clone()),
             .ForbiddenChild { .. } => { forbidden.insert(error.line, error.message.clone()) },
@@ -52,11 +52,16 @@ priv fn blocked_paths_551(nodes: Vec<Structure>, errors: Vec<Problem>, mut schem
     let notices: Vec<Notice> = []
     let records = index_records(nodes, false, mut problems)?
     let structures = legacy_structures(nodes, records, false, schema.clone(), mut notices, mut problems)
+    let tested = for i in 0..nodes.len() {
+        if nodes[i].line == isolation.tested_line && nodes[i].level > 0 {
+            break "${structures[structures[i].parent].kind}.${nodes[i].tag}"
+        }
+    } else { "" }
     for i in 0..nodes.len() {
         let node = nodes[i]
         if node.level > 0 && bindings.lookup(node.line) is .Some(primitive) {
             let context = structures[structures[i].parent].kind
-            if restore_binding_551(mut schema, context, node.tag) {
+            if tested != "$context.${node.tag}" && restore_binding_551(mut schema, context, node.tag) {
                 changed = true
                 if !node.pointer {
                     let message = "line ${node.line} rejected ${node.tag} ${node.value} as $primitive"
