@@ -79,12 +79,19 @@ priv fn field_failure_551(mut report: Report, rule: str, text: str, line: u64, e
     let parents = fixture_location_551(text, line, true)
     let input = text.lines().get_cloned(line - 1) ?? text.clone()
     let location = if parents.is_empty() { "line $line" } else { "$parents / line $line" }
-    group_failure_551(mut report, rule, "expected $expected, got $result", location, std.json.encode(input))
+    let example = FailureCase551 { location, input: std.json.encode(input) }
+    group_failure_551(mut report, rule, "expected $expected, got $result", example)
 }
 
-priv fn group_failure_551(mut report: Report, rule: str, reason: str, location: str, example: str) {
+priv struct FailureCase551 {
+    location: str,
+    input: str,
+}
+
+priv fn group_failure_551(mut report: Report, rule: str, reason: str, failure: FailureCase551) {
+    let example = failure.input
     let outcome = "$reason\n      "
-    let prefix = "$location "
+    let prefix = "${failure.location} "
     let groups = report.failures.remove(rule) ?? []
     let grouped = for group in mut groups {
         if group.starts_with(outcome) {
