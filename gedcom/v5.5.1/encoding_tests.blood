@@ -1,15 +1,10 @@
 namespace cognation
 
 priv fn check_ansel_551(mut report: Report, codes: Vec<(u8, str)>, base: str) {
-    let example = legacy_document("0 @N@ NOTE {text}\n").replace("UTF-8", "ANSEL")
-    let parts = example.split("{text}")
+    let example = legacy_document("0 @N@ NOTE ?$base\n").replace("UTF-8", "ANSEL")
     for (byte, character) in codes {
-        let data = std.bytes.Bytes.new()
-        data.push_str(parts[0])
-        data.push_byte(byte)
-        data.push_str(base)
-        data.push_str(parts[1])
-        check_551_decoding(mut report, "ANSEL decimal $byte", data, example.replace("{text}", "$base$character"))
+        let data = replace_byte_markers_551(example.clone(), byte)
+        check_551_decoding(mut report, "ANSEL decimal $byte", data, example.replace("?$base", "$base$character"))
     }
 }
 
@@ -153,12 +148,8 @@ test "5.5.1 chapter 3 illegal sequences before and after CHAR retain physical li
     let report = Report {}
     let cases: Vec<(str, u8)> = [("UTF-8", 0xFF), ("ASCII", 0x80), ("ANSEL", 0xFF), ("ANSEL", 0xEA)]
     for (charset, bad) in cases {
-        let bytes = std.bytes.Bytes.new()
-        bytes.push_str("0 HEAD\r\n1 SOUR ")
-        bytes.push_byte(bad)
-        bytes.push_str("\n\r1 GEDC\r2 VERS 5.5.1\n1 CHAR $charset\n0 NOTE ")
-        bytes.push_byte(bad)
-        bytes.push_str("\n0 TRLR\n")
+        let input = "0 HEAD\r\n1 SOUR ?\n\r1 GEDC\r2 VERS 5.5.1\n1 CHAR $charset\n0 NOTE ?\n0 TRLR\n"
+        let bytes = replace_byte_markers_551(move input, bad)
         let (text, errors) = decode_551(bytes, header_551(bytes))
         let label = "$charset $bad"
         check_invalid_sequences_551(mut report, label, errors, charset, [2, 6])
@@ -173,10 +164,7 @@ test "5.5.1 p. 78 ASCII excludes bytes above 0x7F" {
     let prefix = "0 HEAD\n1 CHAR ASCII\n0 NOTE "
     check_551_encoding_error(mut report, "UTF-8 text", "${prefix}Éva\n", 3, .InvalidEncoding { encoding: "ASCII" })
     for code in 128..256 {
-        let bytes = std.bytes.Bytes.new()
-        bytes.push_str(prefix)
-        bytes.push_byte(code.to_u8())
-        bytes.push_str("\n")
+        let bytes = replace_byte_markers_551("$prefix?\n", code.to_u8())
         check_551_encoding_error(mut report, "byte $code", bytes, 3, .InvalidEncoding { encoding: "ASCII" })
     }
     finish_gedcom_report(report, "5.5.1 ASCII")

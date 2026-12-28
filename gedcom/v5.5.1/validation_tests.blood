@@ -205,17 +205,13 @@ test "5.5.1 pp. 10–14, 23–24 and 77–79 recover header declarations and fol
     let report = Report {}
     expect_legacy_value(mut report, "VERSION_NUMBER", "5.5.1", true)?
     let cases = Set.new<str>()
-    let ansel = legacy_document("0 @N@ NOTE Caf{accent}e\n0 @I@ INDI\n1 SEX X\n").replace("UTF-8", "ANSEL")
+    let ansel = legacy_document("0 @N@ NOTE Caf?e\n0 @I@ INDI\n1 SEX X\n").replace("UTF-8", "ANSEL")
     for (original, replacement, line) in [
         ("1 GEDC", "01 LANG English\n1 GEDC", 4u64), ("1 CHAR", "01 LANG English\n1 CHAR", 7u64),
         ("1 GEDC", "01 GEDC", 4u64), ("2 VERS", "02 VERS", 5u64), ("1 CHAR", "01 CHAR", 7u64),
         ("2 VERS 5.5.1", "2 VERS 5.5.1 ", 5u64), ("1 CHAR ANSEL", "1 CHAR ANSEL ", 7u64)
     ] {
-        let parts = ansel.replace(original, replacement).split("{accent}")
-        let bytes = std.bytes.Bytes.new()
-        bytes.push_str(parts[0])
-        bytes.push_byte(0xE2)
-        bytes.push_str(parts[1])
+        let bytes = replace_byte_markers_551(ansel.replace(original, replacement), 0xE2)
         let body_line: u64 = if replacement.contains("\n") { 13 } else { 12 }
         let expected: RecoveryDiagnostic551 = if replacement.starts_with("0") { .Syntax(.InvalidLevel) }
             else if line == 5 { .InvalidValue { tag: "VERS", primitive: "VERSION_NUMBER" } }
@@ -231,16 +227,12 @@ test "5.5.1 pp. 10–14, 23–24 and 77–79 recover header declarations and fol
             let broken = file.replace("$left $right", "$left$delimiter$right")
             for charset in ["UTF-8", "ASCII", "ANSEL", "UNICODE"] {
                 let text = broken.replace("UTF-8", charset)
-                let bytes = std.bytes.Bytes.new()
-                if charset == "UNICODE" {
-                    bytes = unicode_551_fixture(text, true, true)
-                } else if charset == "ANSEL" {
-                    let parts = text.split("Text")
-                    bytes.push_str(parts[0])
-                    bytes.push_byte(0xE2)
-                    bytes.push_str("e")
-                    bytes.push_str(parts[1])
-                } else { bytes.push_str(text) }
+                let example = "$charset ${std.json.encode(text.lines()[line - 1])}"
+                let bytes = match charset {
+                    "UNICODE" => unicode_551_fixture(text, true, true),
+                    "ANSEL" => replace_byte_markers_551(text.replace("Text", "?e"), 0xE2),
+                    _ => std.text.into_bytes(move text)
+                }
                 let expected: RecoveryDiagnostic551 = if left == "1" || left == "2" {
                     .Syntax(if delimiter == "\t" { .TabAfterLevel } else { .InvalidTag })
                 } else if delimiter == "\t" {
@@ -249,7 +241,6 @@ test "5.5.1 pp. 10–14, 23–24 and 77–79 recover header declarations and fol
                     let field = if left == "VERS" { "VERSION_NUMBER" } else { "CHARACTER_SET" }
                     .InvalidValue { tag: left.clone(), primitive: field }
                 }
-                let example = "$charset ${std.json.encode(text.lines()[line - 1])}"
                 let _ = cases.insert(example.clone())
                 check_header_recovery_551(mut report, example, bytes, line, expected, 12)?
             }
@@ -444,13 +435,9 @@ test "5.5.1 pp. 26 and 28 a malformed child can only satisfy its own required ta
 
 test "5.5.1 pp. 78 and 97–100 file validation rejects unknown ANSEL codes and unattached marks" {
     let report = Report {}
-    let parts = legacy_document("0 @N@ NOTE caf?\n").replace("UTF-8", "ANSEL").split("?")
     for (code, base) in [(0xE2u8, "e"), (0xE2u8, ""), (0xFFu8, "")] {
-        let bytes = std.bytes.Bytes.new()
-        bytes.push_str(parts[0])
-        bytes.push_byte(code)
-        bytes.push_str(base)
-        bytes.push_str(parts[1])
+        let text = legacy_document("0 @N@ NOTE caf?$base\n").replace("UTF-8", "ANSEL")
+        let bytes = replace_byte_markers_551(move text, code)
         let example = "ANSEL $code base=${std.json.encode(base)}"
         let expected: Vec<ProblemKind> = if base.is_empty() { [.Legacy { rule: .InvalidEncoding { encoding: "ANSEL" } }] } else { [] }
         check_encoded_file_551(mut report, example, bytes, expected, .None)?
@@ -497,13 +484,7 @@ test "5.5.1 chapter 3 UNICODE files accept either byte order unless the BOM cont
 }
 
 priv fn ansel_acute_551(records: str) -> std.bytes.Bytes {
-    let parts = legacy_document(records).replace("UTF-8", "ANSEL").split("?")
-    let bytes = std.bytes.Bytes.new()
-    for i in 0..parts.len() {
-        if i > 0 { bytes.push_byte(0xE2) }
-        bytes.push_str(parts[i])
-    }
-    move bytes
+    replace_byte_markers_551(legacy_document(records).replace("UTF-8", "ANSEL"), 0xE2)
 }
 
 test "5.5.1 pp. 11–14 and 77 ANSEL references must begin with an alphanum before mark reordering" {

@@ -309,7 +309,7 @@ test "5.5.1 pp. 35 and 84 inspect enables record recommendations" {
     let report = Report {}
     for (records, kind, line) in [
         ("0 @I@ INDI\n1 ALIA @I@\n", NoticeKind.SelfAlias, 11u64),
-        ("0 @I@ INDI\n1 GRAD\n2 DATE FROM 1900\n", NoticeKind.EventPeriod, 12u64)] {
+        ("0 @I@ INDI\n1 GRAD\n2 DATE FROM 1900\n", .EventPeriod, 12u64)] {
         let text = legacy_document(records)
         let plain = observed_notices_551(mut report, "validate", text, false)?
         compare_rule(mut report, "validate", "$records 0 notices", "$records ${plain.len()} notices")
