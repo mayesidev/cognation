@@ -2,6 +2,8 @@ namespace cognation
 
 priv struct Isolation551 {
     tested_requirement: str = "",
+    tested_pointer: u64 = 0,
+    restore_values: bool = false,
     restored: Map<str, (str, str)> = Map.new(),
 }
 
@@ -13,25 +15,48 @@ priv fn restore_field_551(mut rules: Vec<LegacyRule>, expected: LegacyRule) -> b
     true
 }
 
-priv fn blocked_paths_551(nodes: Vec<Structure>, errors: Vec<Problem>, schema: LegacySchema) -> Map<str, str>
-    needs { std.sys.Random } fails { std.sys.IoError } {
+priv fn restore_binding_551(mut schema: LegacySchema, context: str, tag: str) -> bool {
+    let expected = fixture_field_551(context, tag, .Optional).primitive
+    if expected.is_empty() { return false }
+    let primitive = if context == "PLAC" { "PLACE_NAME" } else { "" }
+    let rules = schema.children.get_cloned(context) ?? legacy_child_rules(context, primitive)
+    for i in 0..rules.len() {
+        if rules[i].tag != tag || rules[i].primitive == expected { continue }
+        rules[i].primitive = move expected
+        schema.children.insert(context.clone(), move rules)
+        return true
+    }
+    false
+}
+
+priv fn blocked_paths_551(nodes: Vec<Structure>, errors: Vec<Problem>, mut schema: LegacySchema, isolation: Isolation551)
+    -> (Map<str, str>, bool) needs { std.sys.Random } fails { std.sys.IoError } {
+    let bindings = Set.new<u64>()
     let blocked = Map.new<str, str>()
     let missing = Map.new<u64, Vec<str>>()
     let forbidden = Map.new<u64, str>()
     for error in errors {
         match error.kind {
+            .WrongTarget { .. } | .UnexpectedPointer { .. } | .Legacy { rule: .NestedTarget { .. } }
+                if error.line != isolation.tested_pointer => { let _ = bindings.insert(error.line) },
+            .Legacy { rule: .InvalidValue { .. } } if isolation.restore_values => { let _ = bindings.insert(error.line) },
             .ForbiddenChild { .. } => { forbidden.insert(error.line, error.message.clone()) },
             .MissingChild { child, .. } => missing.push_entry(error.line, child.clone()),
             _ => ()
         }
     }
-    if forbidden.is_empty() && missing.is_empty() { return move blocked }
+    if forbidden.is_empty() && missing.is_empty() && bindings.is_empty() { return (move blocked, false) }
+    let changed = false
     let problems: Vec<Problem> = []
     let notices: Vec<Notice> = []
     let records = index_records(nodes, false, mut problems)?
     let structures = legacy_structures(nodes, records, false, schema.clone(), mut notices, mut problems)
     for i in 0..nodes.len() {
         let node = nodes[i]
+        if bindings.contains(node.line) && node.level > 0 {
+            let context = structures[structures[i].parent].kind
+            if restore_binding_551(mut schema, context, node.tag) { changed = true }
+        }
         if forbidden.lookup(node.line) is .Some(message) {
             let parent = structures[structures[i].parent].kind
             blocked.insert("$parent.${node.tag}", message.clone())
@@ -40,7 +65,7 @@ priv fn blocked_paths_551(nodes: Vec<Structure>, errors: Vec<Problem>, schema: L
             for tag in tags { blocked.insert("${structures[i].kind}.$tag", "missing $tag under ${node.tag}") }
         }
     }
-    move blocked
+    (move blocked, changed)
 }
 
 priv fn context_examples_551(kind: str) -> Examples551 {
@@ -158,8 +183,7 @@ priv fn recheck_551(parsed: Parsed, details: bool, move result: (Vec<Notice>, Ve
     let schema = LegacySchema {}
     let checked_required = false
     while true {
-        let changed = false
-        let blocked = blocked_paths_551(parsed.nodes, result.1, schema)?
+        let (blocked, changed) = blocked_paths_551(parsed.nodes, result.1, mut schema, isolation)?
         let seen = Set.new<str>()
         for path in blocked.keys_view() {
             let context = path.split(".")[0].clone()
@@ -190,7 +214,7 @@ priv fn reported_in_minimum_551(context: str, key: str) -> bool fails { std.sys.
 
 priv fn check_placement_example_551(mut report: Report, fixture: Context551, rule: str, text: str) -> bool
     fails { std.sys.IoError } {
-    let isolation = Isolation551 {}
+    let isolation = Isolation551 { restore_values: true }
     let (_, errors) = checked_fixture_551(text, parse_551(text, false), false, mut isolation)?
     let context = fixture.kind
     let name = fixture.name

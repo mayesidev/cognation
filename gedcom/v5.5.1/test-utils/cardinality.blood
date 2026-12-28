@@ -20,6 +20,21 @@ priv fn standard_tags_551() -> Vec<str> {
     tags.split(" ")
 }
 
+priv fn occurrence_errors_551(text: str) -> Vec<Problem> fails { std.sys.IoError } {
+    let isolation = Isolation551 { restore_values: true }
+    let (_, errors) = checked_fixture_551(text, parse_551(text, false), false, mut isolation)?
+    move errors
+}
+
+priv fn expect_valid_occurrence_551(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {
+    compare_problem_kinds(mut report, rule, std.json.encode(text), occurrence_errors_551(text)?, [])
+}
+
+priv fn expect_occurrence_error_551(mut report: Report, rule: str, text: str, line: u64, expected: ProblemKind)
+    fails { std.sys.IoError } {
+    compare_single_problem_551(mut report, rule, text, occurrence_errors_551(text)?, line, expected)
+}
+
 priv fn check_placements_551(mut report: Report, context: str, parent: str, level: u64,
     prefix: str, suffix: str, allowed: Set<str>) fails { std.sys.IoError } {
     let text = prefix.clone()
@@ -31,7 +46,7 @@ priv fn check_placements_551(mut report: Report, context: str, parent: str, leve
         forbidden.push(tag.clone())
     }
     text.push(suffix)
-    let errors = record_errors_551(text)?
+    let errors = occurrence_errors_551(text)?
     let blocked = false
     let found = Set.new<u64>()
     for error in errors {
@@ -53,7 +68,7 @@ priv fn check_placements_551(mut report: Report, context: str, parent: str, leve
         let _ = report.rules.insert(rule.clone())
         if found.contains(first + i) { continue }
         let single = "$prefix$level ${forbidden[i]} x\n$suffix"
-        let isolated = record_errors_551(single)?
+        let isolated = occurrence_errors_551(single)?
         let result = if isolated.is_empty() { "accepted" } else { isolated[0].message.clone() }
         compare_rule(mut report, rule, "placement error at line ${first + i} in the group",
             "no placement error in the group, isolated result $result\n${std.json.encode(single)}")
@@ -113,7 +128,7 @@ priv fn check_contexts_551(mut report: Report, contexts: Vec<Context551>)
 
 priv fn check_absent_child_551(mut report: Report, fixture: Context551, rule: str, text: str, line: u64,
     missing: ProblemKind) fails { std.sys.IoError } {
-    let isolation = Isolation551 {}
+    let isolation = Isolation551 { restore_values: true }
     if missing is .MissingChild { child, .. } { isolation.tested_requirement = "${fixture.kind}.$child" }
     let (_, errors) = checked_fixture_551(text, parse_551(text, false), false, mut isolation)?
     compare_single_problem_551(mut report, rule, text, errors, line, missing)
@@ -163,7 +178,7 @@ priv fn check_children_551(mut report: Report, fixture: Context551)
                     absent.push("$sibling\n")
                     prefix.push("$sibling\n")
                     check_absent_child_551(mut report, fixture, rule, "$absent$suffix", lines.len(), missing)?
-                    expect_valid_records_551(mut report, rule, "$prefix$suffix")?
+                    expect_valid_occurrence_551(mut report, rule, "$prefix$suffix")?
                 }
             } else {
                 if count == "0:3" && tag != "CONT" && tag != "LANG" { prefix.push("$level ADDR Street\n") }
@@ -181,17 +196,17 @@ priv fn check_children_551(mut report: Report, fixture: Context551)
             if count == "0:1" || count == "1:1" {
                 let duplicate = ProblemKind.DuplicateChild { parent: parent.clone(), child: tag.clone() }
                 let line = prefix.lines().len() + 1
-                expect_record_error_551(mut report, rule, "$twice$suffix", line, duplicate)?
+                expect_occurrence_error_551(mut report, rule, "$twice$suffix", line, duplicate)?
                 if name_piece_551(tag) {
-                    expect_record_error_551(mut report, rule, "$prefix$level $tag la\n$suffix", line, duplicate)?
+                    expect_occurrence_error_551(mut report, rule, "$prefix$level $tag la\n$suffix", line, duplicate)?
                 }
             } else {
-                expect_valid_records_551(mut report, rule, "$twice$suffix")?
+                expect_valid_occurrence_551(mut report, rule, "$twice$suffix")?
                 if count == "0:M" || count == "1:M" {
-                    expect_valid_records_551(mut report, rule, "$twice$entry\n$entry\n$suffix")?
+                    expect_valid_occurrence_551(mut report, rule, "$twice$entry\n$entry\n$suffix")?
                 } else {
-                    expect_valid_records_551(mut report, rule, "$twice$entry\n$suffix")?
-                    expect_record_error_551(mut report, rule, "$twice$entry\n$entry\n$suffix", twice.lines().len() + 2,
+                    expect_valid_occurrence_551(mut report, rule, "$twice$entry\n$suffix")?
+                    expect_occurrence_error_551(mut report, rule, "$twice$entry\n$entry\n$suffix", twice.lines().len() + 2,
                         .Legacy { rule: .TooManyChildren { parent: parent.clone(), tag: tag.clone() } })?
                 }
             }
