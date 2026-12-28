@@ -309,6 +309,14 @@ priv fn name_and_place_contexts_551() -> Vec<Context551> {
     move contexts
 }
 
+priv fn citation_value_tag_551(kind: str) -> str {
+    match kind {
+        "citation" | "inline-source" => "QUAY",
+        "CALN" => "MEDI",
+        _ => ""
+    }
+}
+
 priv fn source_contexts_551() -> Vec<Context551> {
     let contexts: Vec<Context551> = []
     let book = "0 @B@ SOUR\n"
