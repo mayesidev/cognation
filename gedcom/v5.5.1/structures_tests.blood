@@ -55,16 +55,9 @@ test "5.5.1 p. 31 contact fields are part of an address structure" {
             let rule = "contact requires ADDR"
             let contact = "$level $field\n$suffix"
             let example = fixture_path_551("$prefix$contact", prefix.lines().len() + 1)
-            let errors = record_errors_551("$prefix$contact")?
-            let expected = ProblemKind.MissingChild { parent: parent.clone(), tag: parent.clone(), child: "ADDR" }
-            let _ = report.rules.insert(rule.clone())
-            if errors.is_empty() {
-                report.failures.push_entry(rule.clone(), "$example accepted without ADDR")
-            } else {
-                compare_single_problem_551(mut report, rule, example, errors, line, expected)
-            }
-            let valid = record_errors_551("$prefix$level ADDR Street\n$contact")?
-            compare_problem_kinds(mut report, rule, "$example with ADDR", valid, [])
+            check_record_case_551(mut report, rule, "$example without ADDR", "$prefix$contact", line,
+                .Some(.MissingChild { parent: parent.clone(), tag: parent.clone(), child: "ADDR" }))?
+            check_record_case_551(mut report, rule, "$example with ADDR", "$prefix$level ADDR Street\n$contact", line, .None)?
         }
     }
     finish_gedcom_report(report, "5.5.1 ADDRESS_STRUCTURE")
