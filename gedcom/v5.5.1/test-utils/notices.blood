@@ -13,7 +13,7 @@ priv fn observed_notices_551(mut report: Report, rule: str, text: str, details: 
                     compare_rule(mut report, rule, "valid", "line ${errors[0].line}: ${errors[0].message}")
                     return []
                 }
-                let (isolated, _) = check_records_551(parse_551(text, details), details)?
+                let (isolated, _) = record_result_551(text, parse_551(text, details), details)?
                 move isolated
             },
             _ => ?

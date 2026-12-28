@@ -28,6 +28,18 @@ priv fn legacy_form(rule: LegacyRule, pointer: bool) -> LegacyRule {
     }
 }
 
+priv struct LegacySchema {
+    records: Map<str, Vec<LegacyRule>> = Map.new(),
+}
+
+priv fn child_rules_551(mut schema: LegacySchema, spec: LegacyRule) -> Vec<LegacyRule> {
+    if !spec.context.starts_with("record-") { return legacy_child_rules(spec.context, spec.primitive) }
+    if schema.records.get_cloned(spec.context) is .Some(rules) { return move rules }
+    let rules = legacy_child_rules(spec.context, spec.primitive)
+    schema.records.insert(spec.context.clone(), rules.clone())
+    move rules
+}
+
 priv fn legacy_child_rules(context: str, primitive: str) -> Vec<LegacyRule> {
     if context == "PLAC" && primitive != "PLACE_NAME" { return [] }
     let rules: Vec<LegacyRule> = match context {

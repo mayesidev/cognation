@@ -8,7 +8,7 @@ test "5.5.1 pp. 38–39 and 58 PLAC.FORM overrides the header only for this plac
     legacy_accept(mut report, "empty jurisdiction", file.replace("PLAC A", "PLAC A,"))?
     let local = file.replace("0 TRLR", "3 FORM City\n0 TRLR")
     legacy_accept(mut report, "local", local)?
-    legacy_reject(mut report, "scope", local.replace("0 TRLR", "1 BIRT\n2 PLAC B\n0 TRLR"), 17, .PlaceFormat { form_line: 8, expected: 2, actual: 1 })?
+    legacy_reject(mut report, "scope", local.replace("0 TRLR", "1 RESI\n2 PLAC B\n0 TRLR"), 17, .PlaceFormat { form_line: 8, expected: 2, actual: 1 })?
     finish_gedcom_report(report, "5.5.1 PLACE_HIERARCHY")
 }
 

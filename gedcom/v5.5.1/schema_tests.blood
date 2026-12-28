@@ -326,3 +326,15 @@ test "5.5.1 pp. 27–28 and 39–40 source records, repositories and citation al
         Examples551 { repeatable: ["3 CONC text", "3 CONT More"] })?
     finish_gedcom_report(report, "5.5.1 SOURCE_RECORD, SOURCE_REPOSITORY_CITATION and SOURCE_CITATION")
 }
+
+test "5.5.1 pp. 25 and 34 individual fixtures permit NAME and BIRT" {
+    let report = Report {}
+    for field in ["NAME Jo", "BIRT Y"] {
+        let text = "0 @I@ INDI\n1 $field\n"
+        let (_, errors) = provide { std.sys.Random.Fixed } {
+            check_records_551(parse_551(text, false), false, LegacySchema {})?
+        }
+        compare_problem_kinds(mut report, field, text, errors, [])
+    }
+    finish_gedcom_report(report, "5.5.1 INDIVIDUAL_RECORD")
+}

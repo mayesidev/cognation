@@ -100,7 +100,7 @@ priv fn isolated_address_errors_551(text: str, submitter: u64) -> Vec<Problem> f
     let notices: Vec<Notice> = []
     provide { std.sys.Random.Fixed } {
         let records = index_records(nodes, false, mut blocked)?
-        let structures = legacy_structures(nodes, records, false, mut notices, mut blocked)
+        let structures = legacy_structures(nodes, records, false, LegacySchema {}, mut notices, mut blocked)
         for child in structures[0].children {
             if nodes[child].tag == "SUBM" { structures[child].target = .Some(submitter - 1) }
         }
