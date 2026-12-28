@@ -29,7 +29,7 @@ test "5.5.1 pp. 42–43, 57 and 63 registrations need external evidence" {
 test "5.5.1 pp. 12–14 and 45–48 Roman and unknown calendars have no defined date rules" {
     let report = Report {}
     for primitive in ["DATE_VALUE", "DATE_PERIOD", "ENTRY_RECORDING_DATE"] {
-        let example = value_example_551(primitive)
+        let example = legacy_document(value_records_551(primitive))
         let line = example.split("{value}")[0].lines().len()
         let prefix = if primitive == "DATE_PERIOD" { "FROM " } else { "" }
         for calendar in ["@#DROMAN@", "@#DUNKNOWN@", "@#DJULIAN@"] {
@@ -39,11 +39,11 @@ test "5.5.1 pp. 12–14 and 45–48 Roman and unknown calendars have no defined 
         }
     }
     for value in ["(literally @@#DROMAN@@ in source)", "INT 1900 (marked @@#DUNKNOWN@@)"] {
-        let text = value_example_551("DATE_VALUE").replace("{value}", value)
+        let text = legacy_document(value_records_551("DATE_VALUE")).replace("{value}", value)
         check_notice_551(mut report, "DATE_PHRASE $value", text, .LegacyCalendar, true, [])?
     }
     for value in ["BET 1800 AND @#DROMAN@ IV", "FROM @#DUNKNOWN@ A TO @#DROMAN@ V"] {
-        let text = value_example_551("DATE_VALUE").replace("{value}", value)
+        let text = legacy_document(value_records_551("DATE_VALUE")).replace("{value}", value)
         check_notice_551(mut report, "DATE_VALUE $value", text, .LegacyCalendar, true, [12])?
     }
     finish_gedcom_report(report, "5.5.1 DATE_CALENDAR_ESCAPE")
@@ -96,4 +96,36 @@ test "5.5.1 pp. 41–44 validate omits optional registration and field size noti
     let plain = observed_notices_551(mut report, "validate", text, false)?
     compare_rule(mut report, "validate", "0", "${plain.len()}")
     finish_gedcom_report(report, "5.5.1 optional notices")
+}
+
+test "5.5.1 p. 23 CONC and CONT inherit the source copyright size recommendation" {
+    let report = Report {}
+    for tag in ["CONC", "CONT"] {
+        if fixture_forbids_551("HEAD.SOUR.DATA.COPR")? {
+            let field_type = for child in legacy_child_rules("continued", "COPYRIGHT_SOURCE_DATA") {
+                if child.tag == tag { break child.primitive.clone() }
+            } else { "missing" }
+            compare_rule(mut report, "p. 23 COPR.$tag", "COPYRIGHT_SOURCE_DATA", field_type)
+            continue
+        }
+        for length in [90u64, 91] {
+            let value = std.text.repeat("界", length)
+            let data = "2 DATA Register\n3 COPR Owner\n4 $tag $value\n"
+            let text = legacy_document("").replace("1 SUBM", "${data}1 SUBM")
+            let lines: Vec<u64> = if length == 90 { [] } else { [5] }
+            check_notice_551(mut report, "p. 23 COPR.$tag ($length)", text, .LegacyFieldSize, false, lines)?
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 COPYRIGHT_SOURCE_DATA")
+}
+
+test "5.5.1 pp. 12–14 and 45–48 a literal @@ counts once in DATE_VALUE" {
+    let report = Report {}
+    for count in [32u64, 33] {
+        let phrase = "(${std.text.repeat("a", count)}@@)"
+        let text = legacy_document(value_records_551("DATE_VALUE")).replace("{value}", phrase)
+        let lines: Vec<u64> = if count == 32 { [] } else { [12] }
+        check_notice_551(mut report, "DATE_PHRASE literal @ ($count)", text, .LegacyFieldSize, false, lines)?
+    }
+    finish_gedcom_report(report, "5.5.1 DATE_VALUE length")
 }

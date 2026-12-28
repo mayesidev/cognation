@@ -4,7 +4,7 @@ priv fn check_legacy_size(mut report: Report, primitive: str, size: u64, expecte
     let notice = legacy_value_size_notice(primitive, std.text.repeat("界", size))
     let want = if expected { "notice" } else { "no notice" }
     let actual = if notice.is_empty() { "no notice" } else { "notice" }
-    compare_rule(mut report, "$primitive ($size characters)", want, actual)
+    compare_rule(mut report, primitive, "$size characters: $want", "$size characters: $actual")
 }
 
 priv fn field_sizes_551() -> Vec<str> {
@@ -54,68 +54,82 @@ priv fn field_sizes_551() -> Vec<str> {
 
 test "5.5.1 pp. 36 and 51 expressly allow short child sealing codes BIC and DNS" {
     let report = Report {}
-    let records = "0 @F@ FAM\n1 NCHI 1\n0 @I@ INDI\n1 SLGC\n2 FAMC @F@\n"
-    for status in ["BIC", "dns"] {
-        let document = legacy_document("${records}2 STAT $status\n3 DATE 1 JAN 1900\n")
-        check_notice_551(mut report, status, document, .LegacyFieldSize, false, [])?
+    let example = value_records_551("LDS_CHILD_SEALING_DATE_STATUS")
+    for status in ["BIC", "bic", "DNS", "dns"] {
+        let text = example.replace("{value}", status)
+        let (notices, errors) = check_record_fields_551(text, parse_551(text))?
+        compare_problem_kinds(mut report, status, text, errors, [])
+        compare_rule(mut report, status, "0", "${notices.len()}")
     }
     finish_gedcom_report(report, "5.5.1 LDS_CHILD_SEALING_DATE_STATUS")
 }
 
 priv fn size_example_551(primitive: str) -> str {
     match primitive {
-        "ADDRESS_CITY" => legacy_document("1 ADDR Street\n2 CITY {value}\n"),
-        "ADDRESS_COUNTRY" => legacy_document("1 ADDR Street\n2 CTRY {value}\n"),
-        "ADDRESS_EMAIL" => legacy_document("1 ADDR Street\n1 EMAIL {value}\n"),
-        "ADDRESS_FAX" => legacy_document("1 ADDR Street\n1 FAX {value}\n"),
-        "ADDRESS_LINE" => legacy_document("1 ADDR {value}\n"),
-        "ADDRESS_LINE1" => legacy_document("1 ADDR Street\n2 ADR1 {value}\n"),
-        "ADDRESS_LINE2" => legacy_document("1 ADDR Street\n2 ADR2 {value}\n"),
-        "ADDRESS_LINE3" => legacy_document("1 ADDR Street\n2 ADR3 {value}\n"),
-        "ADDRESS_POSTAL_CODE" => legacy_document("1 ADDR Street\n2 POST {value}\n"),
-        "ADDRESS_STATE" => legacy_document("1 ADDR Street\n2 STAE {value}\n"),
-        "ADDRESS_WEB_PAGE" => legacy_document("1 ADDR Street\n1 WWW {value}\n"),
-        "ANCESTRAL_FILE_NUMBER" => legacy_document("0 @I@ INDI\n1 AFN {value}\n"),
-        "ATTRIBUTE_DESCRIPTOR" => legacy_document("0 @I@ INDI\n1 FACT {value}\n2 TYPE Other\n"),
-        "AUTOMATED_RECORD_ID" => legacy_document("1 RIN {value}\n"),
-        "CASTE_NAME" => legacy_document("0 @I@ INDI\n1 CAST {value}\n"),
-        "CAUSE_OF_EVENT" => legacy_document("0 @I@ INDI\n1 DEAT\n2 CAUS {value}\n"),
+        "ADDRESS_CITY" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n2 CITY {value}\n",
+        "ADDRESS_COUNTRY" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n2 CTRY {value}\n",
+        "ADDRESS_EMAIL" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n1 EMAIL {value}\n",
+        "ADDRESS_FAX" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n1 FAX {value}\n",
+        "ADDRESS_LINE" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR {value}\n",
+        "ADDRESS_LINE1" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n2 ADR1 {value}\n",
+        "ADDRESS_LINE2" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n2 ADR2 {value}\n",
+        "ADDRESS_LINE3" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n2 ADR3 {value}\n",
+        "ADDRESS_POSTAL_CODE" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n2 POST {value}\n",
+        "ADDRESS_STATE" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n2 STAE {value}\n",
+        "ADDRESS_WEB_PAGE" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n1 WWW {value}\n",
+        "ANCESTRAL_FILE_NUMBER" => "0 @I@ INDI\n1 AFN {value}\n",
+        "ATTRIBUTE_DESCRIPTOR" => "0 @I@ INDI\n1 FACT {value}\n2 TYPE Other\n",
+        "AUTOMATED_RECORD_ID" => "0 @S@ SUBM\n1 NAME Jo\n1 RIN {value}\n",
+        "CASTE_NAME" => "0 @I@ INDI\n1 CAST {value}\n",
+        "CAUSE_OF_EVENT" => "0 @I@ INDI\n1 DEAT\n2 CAUS {value}\n",
         "COPYRIGHT_GEDCOM_FILE" => legacy_document("").replace("1 SUBM", "1 COPR {value}\n1 SUBM"),
         "COPYRIGHT_SOURCE_DATA" => legacy_document("").replace("1 SUBM", "2 DATA Book\n3 COPR {value}\n1 SUBM"),
-        "EVENT_DESCRIPTOR" => legacy_document("0 @I@ INDI\n1 EVEN {value}\n2 TYPE Award\n"),
-        "EVENT_OR_FACT_CLASSIFICATION" => legacy_document("0 @I@ INDI\n1 EVEN\n2 TYPE {value}\n"),
+        "EVENT_DESCRIPTOR" => "0 @I@ INDI\n1 EVEN {value}\n2 TYPE Award\n",
+        "EVENT_OR_FACT_CLASSIFICATION" => "0 @I@ INDI\n1 EVEN\n2 TYPE {value}\n",
         "NAME_OF_BUSINESS" => legacy_document("").replace("1 SUBM", "2 CORP {value}\n1 SUBM"),
-        "NAME_OF_FAMILY_FILE" => legacy_document("0 @A@ SUBN\n1 FAMF {value}\n"),
-        "NAME_OF_REPOSITORY" => legacy_document("0 @R@ REPO\n1 NAME {value}\n"),
+        "NAME_OF_FAMILY_FILE" => "0 @A@ SUBN\n1 FAMF {value}\n0 @S@ SUBM\n1 NAME Jo\n",
+        "NAME_OF_REPOSITORY" => "0 @R@ REPO\n1 NAME {value}\n",
         "NAME_OF_SOURCE_DATA" => legacy_document("").replace("1 SUBM", "2 DATA {value}\n1 SUBM"),
-        "NAME_PIECE_GIVEN" => legacy_document("0 @I@ INDI\n1 NAME Jo\n2 GIVN {value}\n"),
-        "NAME_PIECE_NICKNAME" => legacy_document("0 @I@ INDI\n1 NAME Jo\n2 NICK {value}\n"),
-        "NAME_PIECE_PREFIX" => legacy_document("0 @I@ INDI\n1 NAME Jo\n2 NPFX {value}\n"),
-        "NAME_PIECE_SUFFIX" => legacy_document("0 @I@ INDI\n1 NAME Jo\n2 NSFX {value}\n"),
-        "NAME_PIECE_SURNAME" => legacy_document("0 @I@ INDI\n1 NAME Jo\n2 SURN {value}\n"),
-        "NAME_PIECE_SURNAME_PREFIX" => legacy_document("0 @I@ INDI\n1 NAME Jo\n2 SPFX {value}\n"),
-        "NATIONAL_ID_NUMBER" => legacy_document("0 @I@ INDI\n1 IDNO {value}\n2 TYPE Passport\n"),
-        "NATIONAL_OR_TRIBAL_ORIGIN" => legacy_document("0 @I@ INDI\n1 NATI {value}\n"),
-        "NOBILITY_TYPE_TITLE" => legacy_document("0 @I@ INDI\n1 TITL {value}\n"),
-        "OCCUPATION" => legacy_document("0 @I@ INDI\n1 OCCU {value}\n"),
-        "PHONE_NUMBER" => legacy_document("1 ADDR Street\n1 PHON {value}\n"),
-        "PLACE_HIERARCHY" => legacy_document("0 @I@ INDI\n1 BIRT\n2 PLAC Rome\n3 FORM {value}\n"),
-        "PLACE_LIVING_ORDINANCE" => legacy_document("0 @I@ INDI\n1 BAPL\n2 PLAC {value}\n"),
-        "PLACE_NAME" => legacy_document("0 @I@ INDI\n1 BIRT\n2 PLAC {value}\n"),
-        "PLACE_PHONETIC_VARIATION" => legacy_document("0 @I@ INDI\n1 BIRT\n2 PLAC Rome\n3 FONE {value}\n4 TYPE kana\n"),
-        "PLACE_ROMANIZED_VARIATION" => legacy_document("0 @I@ INDI\n1 BIRT\n2 PLAC Rome\n3 ROMN {value}\n4 TYPE romaji\n"),
+        "NAME_PIECE_GIVEN" => "0 @I@ INDI\n1 NAME Jo\n2 GIVN {value}\n",
+        "NAME_PIECE_NICKNAME" => "0 @I@ INDI\n1 NAME Jo\n2 NICK {value}\n",
+        "NAME_PIECE_PREFIX" => "0 @I@ INDI\n1 NAME Jo\n2 NPFX {value}\n",
+        "NAME_PIECE_SUFFIX" => "0 @I@ INDI\n1 NAME Jo\n2 NSFX {value}\n",
+        "NAME_PIECE_SURNAME" => "0 @I@ INDI\n1 NAME Jo\n2 SURN {value}\n",
+        "NAME_PIECE_SURNAME_PREFIX" => "0 @I@ INDI\n1 NAME Jo\n2 SPFX {value}\n",
+        "NATIONAL_ID_NUMBER" => "0 @I@ INDI\n1 IDNO {value}\n2 TYPE Passport\n",
+        "NATIONAL_OR_TRIBAL_ORIGIN" => "0 @I@ INDI\n1 NATI {value}\n",
+        "NOBILITY_TYPE_TITLE" => "0 @I@ INDI\n1 TITL {value}\n",
+        "OCCUPATION" => "0 @I@ INDI\n1 OCCU {value}\n",
+        "PHONE_NUMBER" => "0 @S@ SUBM\n1 NAME Jo\n1 ADDR Street\n1 PHON {value}\n",
+        "PLACE_HIERARCHY" => "0 @I@ INDI\n1 BIRT\n2 PLAC Rome\n3 FORM {value}\n",
+        "PLACE_LIVING_ORDINANCE" => "0 @I@ INDI\n1 BAPL\n2 PLAC {value}\n",
+        "PLACE_NAME" => "0 @I@ INDI\n1 BIRT\n2 PLAC {value}\n",
+        "PLACE_PHONETIC_VARIATION" => "0 @I@ INDI\n1 BIRT\n2 PLAC Rome\n3 FONE {value}\n4 TYPE kana\n",
+        "PLACE_ROMANIZED_VARIATION" => "0 @I@ INDI\n1 BIRT\n2 PLAC Rome\n3 ROMN {value}\n4 TYPE romaji\n",
         "RECEIVING_SYSTEM_NAME" => legacy_document("").replace("1 SUBM", "1 DEST {value}\n1 SUBM"),
-        "RELATION_IS_DESCRIPTOR" => legacy_document("0 @I@ INDI\n1 ASSO @I@\n2 RELA {value}\n"),
-        "RELIGIOUS_AFFILIATION" => legacy_document("0 @I@ INDI\n1 RELI {value}\n"),
-        "RESPONSIBLE_AGENCY" => legacy_document("0 @B@ SOUR\n1 DATA\n2 AGNC {value}\n"),
-        "SOURCE_CALL_NUMBER" => legacy_document("0 @B@ SOUR\n1 REPO\n2 CALN {value}\n"),
-        "SOURCE_FILED_BY_ENTRY" => legacy_document("0 @B@ SOUR\n1 ABBR {value}\n"),
-        "SOURCE_JURISDICTION_PLACE" => legacy_document("0 @B@ SOUR\n1 DATA\n2 EVEN BIRT\n3 PLAC {value}\n"),
-        "SUBMITTER_NAME" => legacy_document("").replace("1 NAME Jo", "1 NAME {value}"),
-        "TEMPLE_CODE" => legacy_document("0 @A@ SUBN\n1 TEMP {value}\n"),
-        "USER_REFERENCE_NUMBER" => legacy_document("0 @I@ INDI\n1 REFN {value}\n"),
-        "USER_REFERENCE_TYPE" => legacy_document("0 @I@ INDI\n1 REFN A\n2 TYPE {value}\n"),
+        "RELATION_IS_DESCRIPTOR" => "0 @I@ INDI\n1 ASSO @I@\n2 RELA {value}\n",
+        "RELIGIOUS_AFFILIATION" => "0 @I@ INDI\n1 RELI {value}\n",
+        "RESPONSIBLE_AGENCY" => "0 @B@ SOUR\n1 DATA\n2 AGNC {value}\n",
+        "SOURCE_CALL_NUMBER" => "0 @B@ SOUR\n1 REPO\n2 CALN {value}\n",
+        "SOURCE_FILED_BY_ENTRY" => "0 @B@ SOUR\n1 ABBR {value}\n",
+        "SOURCE_JURISDICTION_PLACE" => "0 @B@ SOUR\n1 DATA\n2 EVEN BIRT\n3 PLAC {value}\n",
+        "SUBMITTER_NAME" => "0 @S@ SUBM\n1 NAME {value}\n",
+        "TEMPLE_CODE" => "0 @A@ SUBN\n1 TEMP {value}\n0 @S@ SUBM\n1 NAME Jo\n",
+        "USER_REFERENCE_NUMBER" => "0 @I@ INDI\n1 REFN {value}\n",
+        "USER_REFERENCE_TYPE" => "0 @I@ INDI\n1 REFN A\n2 TYPE {value}\n",
         "VERSION_NUMBER" => legacy_document("").replace("1 SUBM", "2 VERS {value}\n1 SUBM"),
+        "DESCRIPTIVE_TITLE" => "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n2 TITL {value}\n",
+        "GEDCOM_CONTENT_DESCRIPTION" => legacy_document("").replace("1 SUBM", "1 NOTE {value}\n1 SUBM"),
+        "PHYSICAL_DESCRIPTION" => "0 @I@ INDI\n1 DSCR {value}\n",
+        "POSSESSIONS" => "0 @I@ INDI\n1 PROP {value}\n",
+        "SCHOLASTIC_ACHIEVEMENT" => "0 @I@ INDI\n1 EDUC {value}\n",
+        "SOURCE_DESCRIPTION" => "0 @I@ INDI\n1 SOUR {value}\n",
+        "SOURCE_DESCRIPTIVE_TITLE" => "0 @B@ SOUR\n1 TITL {value}\n",
+        "SOURCE_ORIGINATOR" => "0 @B@ SOUR\n1 AUTH {value}\n",
+        "SOURCE_PUBLICATION_FACTS" => "0 @B@ SOUR\n1 PUBL {value}\n",
+        "SUBMITTER_TEXT" => "0 @N@ NOTE {value}\n",
+        "TEXT_FROM_SOURCE" => "0 @B@ SOUR\n1 TEXT {value}\n",
+        "WHERE_WITHIN_SOURCE" => "0 @B@ SOUR\n1 TITL Book\n0 @I@ INDI\n1 SOUR @B@\n2 PAGE {value}\n",
         "CHANGE_DATE" | "PUBLICATION_DATE" | "TRANSMISSION_DATE" |
         "APPROVED_SYSTEM_ID" | "COUNT_OF_CHILDREN" | "COUNT_OF_MARRIAGES" | "EVENT_TYPE_CITED_FROM" |
         "EVENTS_RECORDED" | "FILE_NAME" | "GENERATIONS_OF_ANCESTORS" | "GENERATIONS_OF_DESCENDANTS" |
@@ -123,18 +137,17 @@ priv fn size_example_551(primitive: str) -> str {
         "NAME_ROMANIZED_VARIATION" | "NAME_TYPE" | "PHONETIC_TYPE" | "ROMANIZED_TYPE" | "SOCIAL_SECURITY_NUMBER" |
         "SUBMITTER_REGISTERED_RFN" | "PLACE_LATITUDE" | "PLACE_LONGITUDE" | "DATE_VALUE" | "DATE_LDS_ORD" |
         "DATE_PERIOD" | "ENTRY_RECORDING_DATE" | "ROLE_IN_EVENT" | "PERMANENT_RECORD_FILE_NUMBER" |
-        "AGE_AT_EVENT" | "TIME_VALUE" => value_example_551(primitive),
+        "AGE_AT_EVENT" | "TIME_VALUE" => value_records_551(primitive),
         _ => ""
     }
 }
 
 priv fn check_size_boundary_551(mut report: Report, primitive: str, example: str, length: u64, expected: bool)
     fails { std.sys.IoError } {
-    if example.is_empty() || blocked_value_551(example)? {
+    if example.is_empty() {
         check_legacy_size(mut report, primitive, length, expected)
         return
     }
-    let rule = "$primitive ($length characters)"
     let value = match primitive {
         "CHANGE_DATE" | "PUBLICATION_DATE" | "TRANSMISSION_DATE" => "1 JAN ${std.text.repeat("1", length - 6)}",
         "PLACE_LATITUDE" => "N1.${std.text.repeat("1", length - 3)}",
@@ -148,22 +161,37 @@ priv fn check_size_boundary_551(mut report: Report, primitive: str, example: str
         "SOCIAL_SECURITY_NUMBER" | "PHONE_NUMBER" | "ADDRESS_FAX" => std.text.repeat("1", length),
         _ => std.text.repeat("界", length)
     }
-    let text = example.replace("{value}", value)
     let line = example.split("{value}")[0].lines().len()
-    let lines: Vec<u64> = if expected { [line] } else { [] }
-    check_notice_551(mut report, rule, text, .LegacyFieldSize, false, lines)?
+    let parsed = parse_551(example)
+    if parsed.nodes.len() < line || parsed.nodes[line - 1].value != "{value}" {
+        compare_rule(mut report, primitive, "field on line $line", std.json.encode(example))
+        return
+    }
+    parsed.nodes[line - 1].value = move value
+    let (notices, errors) = check_record_fields_551(example, move parsed)?
+    let label = "$length characters"
+    if !errors.is_empty() {
+        compare_rule(mut report, primitive, "$label accepted", "${errors[0].message}\n${std.json.encode(example)}")
+        return
+    }
+    let lines: Vec<u64> = []
+    for item in notices {
+        if item.kind == .LegacyFieldSize {
+            lines.push(item.line)
+            compare_rule(mut report, primitive, "$label unverified=false", "$label unverified=${item.unverified}")
+        }
+    }
+    let want = if expected { "[$line]" } else { "[]" }
+    compare_rule(mut report, primitive, "$label notices $want", "$label notices ${std.json.encode(lines)}")
 }
 
 test "5.5.1 pp. 23–65 with errata apply field size recommendations in characters" {
     let report = Report {}
-    let declarations = Set.new<str>()
-    let documents = Set.new<str>()
     for declaration in field_sizes_551() {
         let fields = declaration.split(":")
         let primitive = fields[0]
-        let _ = declarations.insert(primitive.clone())
         let example = size_example_551(primitive)
-        if !example.is_empty() { let _ = documents.insert(primitive.clone()) }
+        if blocked_value_551(example)? { example = "" }
         let minimum = std.num.parse_u64(fields[1])?
         let maximum = std.num.parse_u64(fields[2])?
         if minimum > 1 {
@@ -172,35 +200,12 @@ test "5.5.1 pp. 23–65 with errata apply field size recommendations in characte
         } else if maximum > 1 {
             check_legacy_size(mut report, primitive, minimum, false)
         }
-        if !example.is_empty() && maximum > minimum + 1 {
+        if maximum > minimum + 1 {
             check_size_boundary_551(mut report, primitive, example, maximum - 1, false)?
         }
         check_size_boundary_551(mut report, primitive, example, maximum, false)?
         check_size_boundary_551(mut report, primitive, example, maximum + 1, true)?
     }
-    for tag in ["CONC", "CONT"] {
-        if fixture_forbids_551("HEAD.SOUR.DATA.COPR")? {
-            let field_type = for child in legacy_child_rules("continued", "COPYRIGHT_SOURCE_DATA") {
-                if child.tag == tag { break child.primitive.clone() }
-            } else { "missing" }
-            compare_rule(mut report, "p. 23 COPR.$tag", "COPYRIGHT_SOURCE_DATA", field_type)
-            continue
-        }
-        for length in [90u64, 91] {
-            let value = std.text.repeat("界", length)
-            let data = "2 DATA Register\n3 COPR Owner\n4 $tag $value\n"
-            let text = legacy_document("").replace("1 SUBM", "${data}1 SUBM")
-            let lines: Vec<u64> = if length == 90 { [] } else { [5] }
-            check_notice_551(mut report, "p. 23 COPR.$tag ($length)", text, .LegacyFieldSize, false, lines)?
-        }
-    }
-    for count in [32u64, 33] {
-        let phrase = "(${std.text.repeat("a", count)}@@)"
-        let text = value_example_551("DATE_VALUE").replace("{value}", phrase)
-        let lines: Vec<u64> = if count == 32 { [] } else { [12] }
-        check_notice_551(mut report, "DATE_PHRASE literal @ ($count)", text, .LegacyFieldSize, false, lines)?
-    }
-    compare_rule(mut report, "size declarations", "143", "${declarations.len()}")
-    compare_rule(mut report, "complete document examples", "83", "${documents.len()}")
     finish_gedcom_report(report, "5.5.1 field sizes")
+    assert report.rules.len() == 143
 }
