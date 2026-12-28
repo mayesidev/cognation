@@ -33,10 +33,19 @@ test "5.5.1 pp. 23 and 28 allow at most one submission record" {
     finish_gedcom_report(report, "5.5.1 SUBMISSION_RECORD")
 }
 
-test "5.5.1 p. 21 an empty record needs a value or child" {
+test "5.5.1 pp. 10 and 21 require a value, pointer or child even in extensions" {
     let report = Report {}
-    legacy_reject(mut report, "empty", legacy_document("0 @I@ INDI\n"), 10, "value or a child")?
-    legacy_accept(mut report, "child", legacy_document("0 @I@ INDI\n1 NAME Jo\n"))?
+    let person = "0 @I@ INDI\n"
+    legacy_reject(mut report, "record", legacy_document(person), 10, "value or a child")?
+    legacy_accept(mut report, "record", legacy_document("${person}1 NAME Jo\n"))?
+    for field in ["0 _FLAG", "${person}1 _FLAG", "${person}1 _GROUP\n2 _FLAG"] {
+        let line = 9 + field.lines().len()
+        legacy_reject(mut report, "_FLAG", legacy_document("$field\n"), line, "_FLAG needs a value or a child")?
+        for value in [" Y", " @S@"] {
+            legacy_accept(mut report, "_FLAG", legacy_document("$field$value\n"))?
+        }
+    }
+    legacy_accept(mut report, "child", legacy_document("${person}1 _FLAG\n2 TYPE Custom\n"))?
     finish_gedcom_report(report, "5.5.1 empty structures")
 }
 
