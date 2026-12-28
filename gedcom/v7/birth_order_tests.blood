@@ -30,3 +30,15 @@ test "section 3.2.2 orders CHIL links by birth when dates establish the order" {
     expect_notices(mut report, "overlapping middle date", "\u{FEFF}$text", [(4, .BirthOrderUnknown, true), (7, .BirthOrder, false)])?
     finish_gedcom_report(report, "§3.2.2 child birth order")
 }
+
+test "section 3.2.2 chronological order applies to each CHIL pointer" {
+    let report = Report {}
+    let first = "0 @F@ FAM\n1 CHIL @A@\n1 CHIL @B@\n"
+    let a = "0 @A@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE 1900\n"
+    let b = "0 @B@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE 1901\n"
+    for (order, last, lines) in [("AB", "", Vec.new<u64>()), ("ABA", "1 CHIL @A@\n", [7u64])] {
+        let text = "\u{FEFF}${document("$first$last$a$b")}"
+        expect_notice_lines(mut report, order, text, .BirthOrder, false, lines)?
+    }
+    finish_gedcom_report(report, "§3.2.2 repeated child links")
+}

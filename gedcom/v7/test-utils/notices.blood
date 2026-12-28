@@ -24,3 +24,23 @@ priv fn check_notices(mut report: Report, rule: str, text: str, expected: Vec<(u
         }
     }
 }
+
+priv fn expect_notice_lines(mut report: Report, rule: str, text: str, kind: NoticeKind, unverified: bool, expected: Vec<u64>)
+    fails { std.sys.IoError } {
+    let result = provide { std.sys.Random.Fixed, NoImages } {
+        inspect(text) catch {
+            Violations { problems } => {
+                compare_rule(mut report, rule, "valid", "line ${problems[0].line}: ${problems[0].message}")
+                return
+            },
+            _ => ?
+        }
+    }
+    let lines: Vec<u64> = []
+    for item in result.notices {
+        if item.kind != kind { continue }
+        lines.push(item.line)
+        compare_rule(mut report, rule, "unverified=$unverified", "unverified=${item.unverified}")
+    }
+    compare_rule(mut report, rule, std.json.encode(expected), std.json.encode(lines))
+}

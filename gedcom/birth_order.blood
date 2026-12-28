@@ -10,7 +10,7 @@ priv fn review_child_order(nodes: Vec<Structure>, structures: Vec<Resolved>,
         for link in structures[family].children {
             if structures[link].kind != "CHIL" { continue }
             let .Some(person) = structures[link].target else { continue }
-            if !children.insert(person) { continue }
+            let _ = children.insert(person)
             let .Some(date) = births.lookup(person) else { incomplete = true; continue }
             if latest.lookup(date.calendar) is .Some(previous) {
                 let .Some(prior) = births.lookup(previous) else { continue }
