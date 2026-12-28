@@ -44,24 +44,36 @@ priv fn legacy_accept(mut report: Report, rule: str, text: str) fails { std.sys.
     compare_rule(mut report, rule, "accept", actual)
 }
 
-priv fn legacy_reject(mut report: Report, rule: str, text: str, line: u64, reason: str) fails { std.sys.IoError } {
-    let errors = case_errors_551(text)?
-    compare_field_result_551(mut report, rule, text, errors, line, reason)
-}
-
-priv fn expect_record_message_551(mut report: Report, rule: str, text: str, line: u64, reason: str)
+priv fn legacy_reject(mut report: Report, rule: str, text: str, line: u64, expected: ProblemKind)
     fails { std.sys.IoError } {
-    compare_field_result_551(mut report, rule, text, record_errors_551(text)?, line, reason)
+    let errors = case_errors_551(text)?
+    compare_problem_kinds(mut report, rule, std.json.encode(text), errors, [expected.clone()])
+    if errors.len() == 1 { compare_problem(mut report, rule, text, errors.get_cloned(0), line, expected) }
 }
 
-priv fn compare_field_result_551(mut report: Report, rule: str, text: str, errors: Vec<Problem>, line: u64, reason: str) {
+priv fn expect_invalid_value_551(mut report: Report, rule: str, text: str, line: u64, tag: str, primitive: str)
+    fails { std.sys.IoError } {
+    let errors = record_errors_551(text)?
     let _ = report.rules.insert(rule.clone())
-    if reason.is_empty() && errors.is_empty() { return }
-    if !reason.is_empty() && errors.len() == 1 && errors[0].line == line && errors[0].message.contains(reason) { return }
-    let expected = if reason.is_empty() { "accepted" } else { "line $line, $reason" }
+    if errors.len() == 1 && errors[0].line == line &&
+        errors[0].kind is .Legacy { rule: .InvalidValue { tag: field_tag, primitive: field_type, .. } } &&
+        field_tag == tag && field_type == primitive { return }
     let actual: Vec<str> = []
     for error in errors { actual.push("line ${error.line}: ${error.message}") }
-    report.failures.push_entry(rule.clone(), "expected $expected, got ${std.json.encode(actual)}\n${std.json.encode(text)}")
+    report.failures.push_entry(rule.clone(),
+        "expected invalid $tag ($primitive) on line $line, got ${std.json.encode(actual)}\n${std.json.encode(text)}")
+}
+
+priv fn check_field_551(mut report: Report, primitive: str, example: str, value: str, valid: bool)
+    fails { std.sys.IoError } {
+    let text = example.replace("{value}", value)
+    if valid {
+        expect_valid_records_551(mut report, primitive, text)?
+    } else {
+        let line = example.split("{value}")[0].lines().len()
+        let path = fixture_path_551(example, line).split(".")
+        expect_invalid_value_551(mut report, primitive, text, line, path[path.len() - 1], primitive)?
+    }
 }
 
 priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, valid: bool)
@@ -76,11 +88,7 @@ priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, vali
         compare_rule(mut report, primitive, "$value valid=$valid", "$value valid=${error.is_empty()}")
         return
     }
-    let reason = if valid { "" } else { primitive }
-    let text = example.replace("{value}", value)
-    let line = example.split("{value}")[0].lines().len()
-    let errors = record_errors_551(text)?
-    compare_field_result_551(mut report, primitive, text, errors, line, reason)
+    check_field_551(mut report, primitive, example, value, valid)?
 }
 
 priv fn record_errors_551(text: str) -> Vec<Problem> fails { std.sys.IoError } {

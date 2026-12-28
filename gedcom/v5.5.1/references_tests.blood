@@ -141,7 +141,7 @@ test "5.5.1 pp. 24, 28, 57 and 59 require TempleReady for ordinance clearance su
     }
     for destination in ["", "1 DEST Other\n"] {
         let text = file.replace("1 CHAR", "${destination}1 CHAR")
-        legacy_reject(mut report, "ORDI yes", text, text.lines().len() - 1, "DEST TempleReady")?
+        legacy_reject(mut report, "ORDI yes", text, text.lines().len() - 1, .Legacy { rule: .OrdinanceDestination })?
         legacy_accept(mut report, "ORDI no", text.replace("ORDI yes", "ORDI no"))?
     }
     finish_gedcom_report(report, "5.5.1 RECEIVING_SYSTEM_NAME")

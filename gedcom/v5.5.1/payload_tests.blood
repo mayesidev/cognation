@@ -19,17 +19,26 @@ test "5.5.1 pp. 25–27 and 37–40 distinguish linked records from inline citat
     for (prefix, allowed, forbidden) in cases {
         let rule = prefix.lines()[prefix.lines().len() - 1].clone()
         expect_valid_records_551(mut report, rule, "$prefix$allowed")?
-        expect_record_message_551(mut report, rule, "$prefix$forbidden", 1 + prefix.lines().len(), "not allowed")?
+        expect_record_error_551(mut report, rule, "$prefix$forbidden", 1 + prefix.lines().len(),
+            .ForbiddenChild { parent: rule.split(" ")[1].clone(), child: forbidden.split(" ")[1].clone() })?
     }
     finish_gedcom_report(report, "5.5.1 inline and linked contexts")
 }
 
 test "5.5.1 pp. 25 and 33–34 require attribute values even when TYPE is present" {
     let report = Report {}
-    for tag in attributes_551() {
+    let attributes: Vec<(str, str)> = [
+        ("CAST", "CASTE_NAME"), ("DSCR", "PHYSICAL_DESCRIPTION"), ("EDUC", "SCHOLASTIC_ACHIEVEMENT"),
+        ("IDNO", "NATIONAL_ID_NUMBER"), ("NATI", "NATIONAL_OR_TRIBAL_ORIGIN"), ("NCHI", "COUNT_OF_CHILDREN"),
+        ("NMR", "COUNT_OF_MARRIAGES"), ("OCCU", "OCCUPATION"), ("PROP", "POSSESSIONS"),
+        ("RELI", "RELIGIOUS_AFFILIATION"), ("SSN", "SOCIAL_SECURITY_NUMBER"), ("TITL", "NOBILITY_TYPE_TITLE"),
+        ("FACT", "ATTRIBUTE_DESCRIPTOR")
+    ]
+    for (tag, primitive) in attributes {
         let record = "0 @I@ INDI\n1 $tag 1\n2 TYPE Custom\n"
         expect_valid_records_551(mut report, tag, record)?
-        expect_record_message_551(mut report, tag, record.replace("$tag 1", tag), 2, "$tag requires a")?
+        expect_record_error_551(mut report, tag, record.replace("$tag 1", tag), 2,
+            .Legacy { rule: .MissingValue { tag: tag.clone(), primitive: primitive.clone() } })?
     }
     finish_gedcom_report(report, "5.5.1 INDIVIDUAL_ATTRIBUTE_STRUCTURE")
 }
@@ -43,7 +52,7 @@ test "5.5.1 pp. 32–36 and 70 allow Y on four event tags and prohibit N on even
             expect_valid_records_551(mut report, tag, "$parent$body")?
         }
         for value in ["N", "n", "Lease"] {
-            expect_record_message_551(mut report, tag, "$parent $value\n", 2, "only Y")?
+            expect_invalid_value_551(mut report, tag, "$parent $value\n", 2, tag, "Y")?
         }
         expect_record_error_551(mut report, tag, "$parent\n", 2, .EmptyStructure { tag: tag.clone() })?
     }
@@ -51,7 +60,7 @@ test "5.5.1 pp. 32–36 and 70 allow Y on four event tags and prohibit N on even
         let event = "0 @1@ $owner\n1 EVEN"
         expect_valid_records_551(mut report, "$owner EVEN", "$event Naturalization\n")?
         for value in ["N", "n"] {
-            expect_record_message_551(mut report, "$owner EVEN", "$event $value\n", 2, "negative assertion")?
+            expect_invalid_value_551(mut report, "$owner EVEN", "$event $value\n", 2, "EVEN", "EVENT_DESCRIPTOR")?
         }
     }
     finish_gedcom_report(report, "5.5.1 event assertions")
@@ -66,7 +75,7 @@ test "5.5.1 pp. 32–35 and errata restrict event descriptors to EVEN" {
             if tag == "EVEN" || tag == "BIRT" || tag == "CHR" || tag == "DEAT" || tag == "MARR" { continue }
             let event = "0 @1@ $owner\n1 $tag"
             expect_valid_records_551(mut report, "$owner $tag", "$event\n2 DATE 1900\n")?
-            expect_record_message_551(mut report, "$owner $tag", "$event Y\n2 DATE 1900\n", 2, "cannot have a value")?
+            expect_invalid_value_551(mut report, "$owner $tag", "$event Y\n2 DATE 1900\n", 2, tag, "")?
         }
     }
     finish_gedcom_report(report, "5.5.1 events and p. 35 erratum")

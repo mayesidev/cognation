@@ -43,7 +43,7 @@ test "5.5.1 pp. 10 and 21 require a value, pointer or child even in extensions" 
 test "5.5.1 p. 31 contact fields are part of an address structure" {
     let report = Report {}
     for field_text in ["PHON 5551234", "EMAIL a@@b.co", "FAX 5554567", "WWW example.org"] {
-        expect_record_message_551(mut report, field_text, "${SUBMITTER_551}1 $field_text\n", 1, "requires ADDR")?
+        expect_record_error_551(mut report, field_text, "${SUBMITTER_551}1 $field_text\n", 1, .MissingChild { parent: "SUBM", tag: "SUBM", child: "ADDR" })?
         expect_valid_records_551(mut report, field_text, "${SUBMITTER_551}1 ADDR Street\n1 $field_text\n")?
     }
     finish_gedcom_report(report, "5.5.1 ADDRESS_STRUCTURE")
@@ -52,7 +52,7 @@ test "5.5.1 p. 31 contact fields are part of an address structure" {
 test "5.5.1 p. 36 SLGC requires a family link even when the ordinance has a date" {
     let report = Report {}
     let dated = "0 @F@ FAM\n1 NCHI 1\n0 @I@ INDI\n1 SLGC\n2 DATE 1900\n"
-    expect_record_message_551(mut report, "SLGC.FAMC", dated, 4, "SLGC requires FAMC")?
+    expect_record_error_551(mut report, "SLGC.FAMC", dated, 4, .MissingChild { parent: "SLGC", tag: "SLGC", child: "FAMC" })?
     expect_valid_records_551(mut report, "SLGC.FAMC", "${dated}2 FAMC @F@\n")?
     finish_gedcom_report(report, "5.5.1 LDS_INDIVIDUAL_ORDINANCE")
 }
@@ -97,13 +97,13 @@ test "5.5.1 p. 20 each occurrence of a parent has independent limits" {
     let first = "1 MARR\n2 DATE 1900\n2 HUSB\n3 AGE 20y\n"
     let second = "1 MARR\n2 DATE 1910\n2 HUSB\n3 AGE 30y\n"
     expect_valid_records_551(mut report, "event limits", "$family$first$second")?
-    expect_record_message_551(mut report, "required per spouse", "$family$first${second.replace("3 AGE 30y\n", "")}",
-        8, "HUSB requires AGE")?
+    expect_record_error_551(mut report, "required per spouse", "$family$first${second.replace("3 AGE 30y\n", "")}",
+        8, .MissingChild { parent: "HUSB", tag: "HUSB", child: "AGE" })?
     expect_record_error_551(mut report, "single date per event", "$family$first${second}2 DATE 1911\n",
         10, .DuplicateChild { parent: "MARR", child: "DATE" })?
     let media = "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n1 FILE b.wav\n"
     expect_valid_records_551(mut report, "file format", "${media}2 FORM wav\n")?
-    expect_record_message_551(mut report, "second file format", media, 4, "FILE requires FORM")?
+    expect_record_error_551(mut report, "second file format", media, 4, .MissingChild { parent: "FILE", tag: "FILE", child: "FORM" })?
     finish_gedcom_report(report, "5.5.1 Minimum and maximum occurrences")
 }
 
@@ -120,6 +120,6 @@ test "5.5.1 pp. 17, 23 and 83 extensions use underscored tags at every level" {
         }
     }
     let text = "0 @I@ INDI\n1 _GROUP\n2 _TYPE custom\n1 SEX X\n"
-    compare_field_result_551(mut report, "SEX", text, record_errors_551(text)?, 4, "SEX_VALUE")
+    expect_invalid_value_551(mut report, "SEX", text, 4, "SEX", "SEX_VALUE")?
     finish_gedcom_report(report, "5.5.1 extensions")
 }

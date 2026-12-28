@@ -23,10 +23,10 @@ test "5.5.1 pp. 16 and 64 substructure identifiers belong to the enclosing recor
     for prefix in ["0 @P@ _DATA\n1", "0 @P@ _DATA\n1 _GROUP\n2"] {
         expect_valid_records_551(mut report, "substructure", "$prefix @P!1@ _ITEM Text\n$SUBMITTER_551")?
         for id in ["@Q!1@", "@P!@", "@1@"] {
-            expect_record_message_551(mut report, "substructure", "$prefix $id _ITEM Text\n$SUBMITTER_551",
-                prefix.lines().len(), "record identifier")?
+            expect_record_error_551(mut report, "substructure", "$prefix $id _ITEM Text\n$SUBMITTER_551",
+                prefix.lines().len(), .Legacy { rule: .SubstructureId { record_line: 1 } })?
         }
     }
-    expect_record_message_551(mut report, "record", "0 @P!1@ INDI\n1 NAME Jo\n", 1, "reserved")?
+    expect_record_error_551(mut report, "record", "0 @P!1@ INDI\n1 NAME Jo\n", 1, .Legacy { rule: .ReservedRecordId })?
     finish_gedcom_report(report, "5.5.1 substructure cross-references")
 }

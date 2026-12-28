@@ -9,8 +9,8 @@ test "5.5.1 pp. 23 and 28 minimum transmission with one submitter" {
 
 test "5.5.1 p. 23 requires the trailer at the end of the file" {
     let report = Report {}
-    legacy_reject(mut report, "TRLR order", legacy_document("0 TRLR\n"), 10, "last line")?
-    legacy_reject(mut report, "TRLR required", legacy_document("").replace("0 TRLR\n", ""), 9, "missing 0 TRLR")?
+    legacy_reject(mut report, "TRLR order", legacy_document("0 TRLR\n"), 10, .MisplacedTrailer)?
+    legacy_reject(mut report, "TRLR required", legacy_document("").replace("0 TRLR\n", ""), 9, .MissingTrailer)?
     finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
 }
 
@@ -22,7 +22,7 @@ test "5.5.1 p. 23 misplaced identifiers do not hide the header version" {
         if tag == "VERS" && fixture_forbids_551("HEAD.GEDC")? {
             compare_rule(mut report, tag, "true", "${header_551(text).declared}")
         } else {
-            legacy_reject(mut report, tag, text, line, "$tag cannot have an identifier")?
+            legacy_reject(mut report, tag, text, line, .UnexpectedIdentifier { tag: tag.clone() })?
         }
     }
     finish_gedcom_report(report, "5.5.1 HEAD")
@@ -31,7 +31,7 @@ test "5.5.1 p. 23 misplaced identifiers do not hide the header version" {
 
 test "5.5.1 p. 23 allows only one header" {
     let report = Report {}
-    legacy_reject(mut report, "HEAD", legacy_document(legacy_header_551()), 10, "HEAD must appear only once")?
+    legacy_reject(mut report, "HEAD", legacy_document(legacy_header_551()), 10, .RepeatedHeader)?
     finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
 }
 

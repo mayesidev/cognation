@@ -88,7 +88,7 @@ test "5.5.1 pp. 39–40 and 43 limit QUAY to 0, 1, 2 or 3 on both kinds of citat
             expect_valid_records_551(mut report, "QUAY", "$prefix $value\n")?
         }
         for value in ["4", "0X", "1X", "2X", "3X", "0,1,2,3", "_OTHER"] {
-            expect_record_message_551(mut report, "QUAY", "$prefix $value\n", 5, "CERTAINTY_ASSESSMENT")?
+            expect_invalid_value_551(mut report, "QUAY", "$prefix $value\n", 5, "QUAY", "CERTAINTY_ASSESSMENT")?
         }
     }
     finish_gedcom_report(report, "5.5.1 CERTAINTY_ASSESSMENT")
@@ -188,6 +188,6 @@ test "5.5.1 p. 62 SOURCE_MEDIA_TYPE takes film even though the p. 76 sample uses
     let report = Report {}
     let file = "0 @R@ REPO\n1 NAME Archive\n0 @B@ SOUR\n1 REPO @R@\n2 CALN A\n3 MEDI film\n"
     expect_valid_records_551(mut report, "film", file)?
-    expect_record_message_551(mut report, "film", file.replace("MEDI film", "MEDI Microfilm"), 6, "SOURCE_MEDIA_TYPE")?
+    expect_invalid_value_551(mut report, "film", file.replace("MEDI film", "MEDI Microfilm"), 6, "MEDI", "SOURCE_MEDIA_TYPE")?
     finish_gedcom_report(report, "5.5.1 repository citation")
 }
