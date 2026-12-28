@@ -1,10 +1,12 @@
 namespace cognation
 
+priv const VERSION_551: str = "5.5.1"
+
 priv fn assess_551(text: str, details: bool, move encoding: Vec<Problem>) -> Assessment
     needs { std.sys.Random } fails { Violations, std.sys.IoError } {
     let (notices, problems) = check_transmission_551(text, details, move encoding)?
     if !problems.is_empty() { fail violations_in_order(move problems) }
-    Assessment { version: "5.5.1", notices: move notices }
+    Assessment { version: VERSION_551, notices: move notices }
 }
 
 priv fn check_transmission_551(text: str, details: bool, move encoding: Vec<Problem>) -> (Vec<Notice>, Vec<Problem>)

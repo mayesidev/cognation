@@ -36,14 +36,15 @@ test "5.5.1 Appendix C pp. 99–100 ANSEL spacing characters" {
 }
 
 priv fn check_551_decoding(mut report: Report, label: str, bytes: [u8], text: str) {
-    compare_rule(mut report, "$label version", "true", "${declares_551(bytes)}")
-    let (decoded, errors) = decode_551(bytes)
+    let header = header_551(bytes)
+    compare_rule(mut report, "$label version", "true", "${header.declared}")
+    let (decoded, errors) = decode_551(bytes, header)
     compare_problem_kinds(mut report, "encoding", label, errors, [])
     compare_rule(mut report, "$label text", text, decoded)
 }
 
 priv fn check_551_encoding_error(mut report: Report, label: str, bytes: [u8], line: u64, rule: str) {
-    let (_, errors) = decode_551(bytes)
+    let (_, errors) = decode_551(bytes, header_551(bytes))
     compare_problem_kinds(mut report, "encoding mismatch", label, errors, [.Legacy { rule: rule.clone() }])
     if errors.len() == 1 { compare_rule(mut report, label, "line $line", "line ${errors[0].line}") }
 }
@@ -68,7 +69,7 @@ test "5.5.1 p. 23 only HEAD.GEDC.VERS selects the reader" {
         ("0 INDI\n1 GEDC\n2 VERS 5.5.1\n", false)
     ]
     for (text, expected) in versions {
-        compare_rule(mut report, std.json.encode(text), "$expected", "${declares_551(text)}")
+        compare_rule(mut report, std.json.encode(text), "$expected", "${header_551(text).declared}")
     }
     finish_gedcom_report(report, "5.5.1 version selection")
     assert report.rules.len() == versions.len()
@@ -101,7 +102,7 @@ test "5.5.1 p. 21 controlled CHAR choices are case insensitive" {
     bytes.push_byte(0xE2)
     bytes.push_byte(0xE8)
     bytes.push_str("u\n")
-    let (text, errors) = decode_551(bytes)
+    let (text, errors) = decode_551(bytes, header_551(bytes))
     assert errors.is_empty()
     assert text.ends_with("1 CHAR AnSeL\n0 NOTE u\u{0308}\u{0301}\n")
 }
@@ -135,7 +136,7 @@ test "5.5.1 chapter 3 illegal sequences before and after CHAR retain physical li
         bytes.push_str("\n\r1 GEDC\r2 VERS 5.5.1\n1 CHAR $charset\n0 NOTE ")
         bytes.push_byte(bad)
         bytes.push_str("\n0 TRLR\n")
-        let (text, errors) = decode_551(bytes)
+        let (text, errors) = decode_551(bytes, header_551(bytes))
         let label = "$charset $bad"
         let expected = ProblemKind.Legacy { rule: "invalid $charset byte sequence" }
         compare_rule(mut report, label, "2 errors", "${errors.len()} errors")
@@ -159,7 +160,7 @@ test "5.5.1 p. 78 isolated UTF-16 surrogates and a truncated code unit have sepa
     bytes.push_u16_le(0xD800)
     bytes.push_bytes(unicode_551_fixture("\n\r0 NOTE ", true, false))
     bytes.push_byte(0x41)
-    let (text, errors) = decode_551(bytes)
+    let (text, errors) = decode_551(bytes, header_551(bytes))
     assert errors.len() == 2
     assert errors[0].line == 5 && errors[0].message.contains("UNICODE")
     assert errors[1].line == 6 && errors[1].message.contains("UNICODE")
