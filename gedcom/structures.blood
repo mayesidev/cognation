@@ -10,6 +10,7 @@ pub struct Structure {
     // Decoded text and a pointer can have identical values after @@ unescaping.
     pointer: bool,
     incomplete: bool = false,
+    after_recovery: bool = false,
 }
 
 pub struct Parsed {

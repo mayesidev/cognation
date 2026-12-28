@@ -117,13 +117,17 @@ test "5.5.1 pp. 23–24 and 29 Ancestral File requires the designated submitter'
     finish_gedcom_report(report, "5.5.1 submitter address")
 }
 
-test "5.5.1 pp. 10 and 37 carry a split space onto the following CONC" {
+test "5.5.1 pp. 10–11 and 37 carry a split space onto the following CONC" {
     let report = Report {}
     for prefix in ["0 @N@ NOTE A", "0 @N@ NOTE Text\n1 CONT A", "0 @N@ NOTE Te\n1 CONC xt"] {
-        legacy_accept(mut report, "leading space", legacy_document("$prefix\n1 CONC  word\n"))?
-        legacy_reject(mut report, "trailing space", legacy_document("$prefix \n1 CONC word\n"),
-            9 + prefix.lines().len(), "trailing space")?
+        for gap in ["", "\n", " \t\r\n"] {
+            legacy_accept(mut report, "CONC", legacy_document("$prefix\n${gap}1 CONC  word\n"))?
+            legacy_reject(mut report, "CONC", legacy_document("$prefix \n${gap}1 CONC word\n"),
+                9 + prefix.lines().len(), "trailing space")?
+        }
     }
+    legacy_reject(mut report, "damaged continuation", legacy_document("0 @N@ NOTE A \n1 BAD-\n1 CONC word\n"),
+        11, "invalid tag")?
     finish_gedcom_report(report, "5.5.1 CONC")
 }
 
