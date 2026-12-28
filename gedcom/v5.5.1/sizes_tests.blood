@@ -159,6 +159,8 @@ priv fn component_examples_551(primitive: str) -> Vec<str> {
 }
 
 priv fn size_boundary_value_551(primitive: str, length: u64) -> str {
+    if length == 1 && contains_token("EVENTS_RECORDED NAME_PIECE_GIVEN NAME_PIECE_SURNAME", primitive) { return "X" }
+    if length == 1 && contains_token("DATE_VALUE ENTRY_RECORDING_DATE", primitive) { return "1" }
     match primitive {
         "NEW_TAG" => "_${std.text.repeat("A", length - 1)}",
         "PERMANENT_RECORD_FILE_NUMBER" => "A:${std.text.repeat("1", length - 2)}",
@@ -250,7 +252,11 @@ test "5.5.1 pp. 11, 17 and 23–65 with errata apply field size recommendations 
             check_size_boundary_551(mut report, primitive, example, minimum - 1, true)?
             check_size_boundary_551(mut report, primitive, example, minimum, false)?
         } else if maximum > 1 {
-            check_legacy_size(mut report, primitive, minimum, false)
+            if contains_token("AGE_AT_EVENT TIME_VALUE ROLE_IN_EVENT", primitive) {
+                check_legacy_size(mut report, primitive, minimum, false)
+            } else {
+                check_size_boundary_551(mut report, primitive, example, minimum, false)?
+            }
         }
         if maximum > minimum + 1 {
             check_size_boundary_551(mut report, primitive, example, maximum - 1, false)?
