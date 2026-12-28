@@ -4,11 +4,11 @@ priv fn media_format(value: str) -> str {
     match std.text.ascii_lower_str(value) {
         "bmp" => "image/bmp",
         "gif" => "image/gif",
-        "jpg" => "image/jpeg",
-        "ole" => "application/ole",
+        "jpg" | "jpeg" => "image/jpeg",
+        "ole" => "application/x-ole",
         "pcx" => "image/vnd.zbrush.pcx",
-        "tif" => "image/tiff",
-        "wav" => "audio/wav",
+        "tif" | "tiff" => "image/tiff",
+        "wav" => "audio/x-wav",
         _ => value.clone()
     }
 }

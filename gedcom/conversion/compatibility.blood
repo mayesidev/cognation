@@ -1,0 +1,79 @@
+namespace cognation
+
+// Only conversion recognizes the guide's pre-5.5.1 INDI.WAC. Validate its
+// children with the individual endowment grammar, including required STAT.DATE.
+priv fn conversion_input(bytes: [u8], header: Header551) -> LegacyDocument
+    needs { std.sys.Random } fails { std.sys.IoError } {
+    let doc = resolve_551(parse_file_551(bytes, header, true), true, LegacySchema {})?
+    for error in doc.problems {
+        if error.kind is .ForbiddenChild { parent: "INDI", child: "WAC" } {
+            let schema = LegacySchema {}
+            let rules = legacy_child_rules("record-INDI", "")
+            rules.push(branch("WAC", .Many, "", "ENDL"))
+            schema.children.insert("record-INDI", move rules)
+            return resolve_551(parse_file_551(bytes, header, true), true, move schema)?
+        }
+    }
+    move doc
+}
+
+priv fn guide_sex(value: str) -> str {
+    match value.byte(0) {
+        'M' | 'm' => "M",
+        'F' | 'f' => "F",
+        'X' | 'x' => "X",
+        _ => "U"
+    }
+}
+
+priv fn guide_date(value: str) -> str {
+    // Leave the original phrase untouched, even if it contains a slash.
+    let end = value.find(" (") ?? value.len()
+    let terms = std.text.ascii_upper_str(value[0..end].clone()).split(" ")
+    for term in mut terms {
+        if term == "@#ROMAN@" || term == "@#UNKNOWN@" {
+            term = "@#D${term[2..term.len()]}"
+            continue
+        }
+        let slash = term.find("/") ?? continue
+        if slash + 2 != term.len() || !digits(term[0..slash]) { continue }
+        let year = std.num.parse_u64(term[0..slash]) ?? continue
+        if year >= 1752 || (year + 1) % 10 != (std.num.parse_u64(term[slash + 1..term.len()]) ?? 10) { continue }
+        term = "${term[0..slash]}/${((year + 1) / 10) % 10}${(year + 1) % 10}"
+    }
+    "${std.text.join(terms, " ")}${value[end..value.len()]}"
+}
+
+// Only a failed value check on the specified primitive can qualify. Keep all
+// placement, cardinality, encoding and pointer errors on the very same line.
+priv fn guide_alias(node: Structure, primitive: str, mut out: Conversion) -> bool {
+    let value = node.value
+    let replacement = match primitive {
+        "SEX_VALUE" if !value.trim().is_empty() && legacy_value_size_notice(primitive, value).is_empty() => guide_sex(value),
+        "MULTIMEDIA_FORMAT" if contains_token("JPEG TIFF", std.text.ascii_upper_str(value)) => media_format(value),
+        "DATE_VALUE" | "DATE_PERIOD" | "DATE_LDS_ORD" | "ENTRY_RECORDING_DATE" |
+        "CHANGE_DATE" | "TRANSMISSION_DATE" | "PUBLICATION_DATE" => {
+            let normalized = guide_date(value)
+            let review = DateReview551 {}
+            if normalized == value || !legacy_date_error(primitive, normalized, mut review).is_empty() { return false }
+            out.normalized_dates.insert(node.line, normalized.clone())
+            move normalized
+        },
+        _ => return false
+    }
+    report_conversion(mut out, node.line, "Interpreted ${node.tag} using the migration guide. Verify $replacement against the original value.")
+    true
+}
+
+priv fn check_conversion_input(doc: LegacyDocument, mut out: Conversion) fails { Violations } {
+    if doc.problems.is_empty() { return }
+    let by_line = Map.new<u64, u64>()
+    for i in 0..doc.nodes.len() { by_line.insert(doc.nodes[i].line, i) }
+    let problems: Vec<Problem> = []
+    for error in doc.problems {
+        if error.kind is .Legacy { rule: .InvalidValue { primitive, .. } } &&
+            by_line.lookup(error.line) is .Some(i) && guide_alias(doc.nodes[i], primitive, mut out) { continue }
+        problems.push(error.clone())
+    }
+    if !problems.is_empty() { fail violations_in_order(move problems) }
+}

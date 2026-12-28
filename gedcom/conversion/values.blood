@@ -72,7 +72,12 @@ priv fn migrate_value(doc: LegacyDocument, i: u64, level: u64, mut out: Conversi
             value = std.text.join(events, ", ")
         },
         "STAT" => value = std.text.ascii_upper_str(value).replace("DNS/CAN", "DNS_CAN").replace("PRE-1970", "PRE_1970"),
-        "MEDI" | "PEDI" | "RESN" | "SEX" => value = std.text.ascii_upper_str(value),
+        "WAC" => {
+            tag = "INIL"
+            report_conversion(mut out, node.line, "Legacy WAC ordinance converted to INIL. Verify the initiatory ordinance details.")
+        },
+        "SEX" => value = guide_sex(value),
+        "MEDI" | "PEDI" | "RESN" => value = std.text.ascii_upper_str(value),
         "ADOP" if context == "ADOP-FAMC" => value = std.text.ascii_upper_str(value),
         _ if value == "y" && contains_token("BIRT CHR DEAT MARR", tag) => value = "Y",
         _ => ()
@@ -99,7 +104,7 @@ priv fn role_code(value: str) -> str {
 
 priv fn write_name_parts(doc: LegacyDocument, i: u64, level: u64, mut out: Conversion) {
     let node = doc.nodes[i]
-    let name = doc.nodes[doc.structures[i].parent].value
+    let name = doc.nodes[doc.structures[i].parent].value.replace("/", " ").replace(",", " ").split(" ")
     let parts: Vec<str> = []
     let matches: u64 = 0
     let compound = false

@@ -75,9 +75,9 @@ Cognation creates a validated GEDCOM 7 copy without overwriting existing
 files. Keep both files in the same directory so relative media links
 continue to work.
 
-Review messages point to lines in the original file and explain what to
-check before sharing the copy. Other applications may ignore data stored
-in extensions.
+Review messages point to lines in the original file. See the
+[conversion notes](gedcom/conversion/README.md) for accepted legacy
+spellings and details to check before sharing the copy.
 
 If validation or conversion fails, Cognation writes no file. Correct the
 reported problems and try again.

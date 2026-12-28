@@ -1,7 +1,7 @@
 namespace cognation
 
 // The input calendar and year have already passed the 5.5.1 date grammar.
-priv fn convert_endpoint(text: str) -> str {
+priv fn convert_endpoint(text: str, exact: bool) -> str {
     let date = text.clone()
     let prefix = ""
     if date.starts_with("@#") {
@@ -26,40 +26,48 @@ priv fn convert_endpoint(text: str) -> str {
         let last = parts.len() - 1
         let year = parts[last].split("/")[0].clone()
         let first = std.num.parse_u64(year) ?? return date.clone()
-        parts[last] = "${first + 1}"
+        let later = "${first + 1}"
+        if last == 2 && parts[1] == "FEB" && (std.num.parse_u64(parts[0]) ?? 0) == 29 &&
+            day_limit("GREGORIAN", "FEB", later, false) < 29 {
+            // The guide also permits the earlier Julian year. Exact dates
+            // can only use Gregorian, so retain the valid first year there.
+            if !exact { prefix = "JULIAN " }
+            parts[last] = move year
+        } else { parts[last] = move later }
         date = std.text.join(parts, " ")
     }
     "$prefix$date$suffix"
 }
 
-priv fn migrate_date(node: Structure, i: u64, level: u64, mut out: Conversion) {
-    let date = std.text.ascii_upper_str(node.value)
+priv fn migrate_date(node: Structure, i: u64, level: u64, exact: bool, mut out: Conversion) {
+    let raw = out.normalized_dates.get_cloned(node.line) ?? node.value.clone()
+    let date = std.text.ascii_upper_str(raw)
     let phrase = ""
     if date.starts_with("(") {
         phrase = node.value[1..node.value.len() - 1].clone().replace("@@", "@")
         date = ""
     } else if date.starts_with("INT ") {
         let start = date.find(" (") ?? date.len()
-        phrase = node.value[start + 2..node.value.len() - 1].clone().replace("@@", "@")
+        phrase = raw[start + 2..raw.len() - 1].clone().replace("@@", "@")
         date = date[4..start].clone()
         report_conversion(mut out, node.line, "Interpreted date. Check DATE against PHRASE and add a note explaining the interpretation.")
     }
-    if date.contains("/") {
-        phrase = node.value.replace("@@", "@")
-        report_conversion(mut out, node.line, "Dual year. Verify the later year against the calendar used by the source. The original date is in PHRASE.")
-    }
-    if date.contains("@#DROMAN@") || date.contains("@#DUNKNOWN@") {
-        report_conversion(mut out, node.line, "Calendar retained as an extension. Identify the original calendar before interpreting this date.")
-    }
+    let custom = date.contains("@#DROMAN@") || date.contains("@#DUNKNOWN@")
+    let dual = date.contains("/") && !custom
     let range = date.starts_with("BET ")
     if range || (date.starts_with("FROM ") && date.contains(" TO ")) {
         let joiner = if range { " AND " } else { " TO " }
         let start: u64 = if range { 4 } else { 5 }
         let pair = date[start..date.len()].clone().split(joiner)
-        let left = convert_endpoint(pair[0])
-        let right = convert_endpoint(pair[1])
-        if comparable_date_551(pair[0]) is .Some(a) && comparable_date_551(pair[1]) is .Some(b) &&
-            a.calendar == b.calendar && date_before(b, a) {
+        if custom {
+            for bound in pair {
+                if bound.contains("/") && comparable_date_551(bound) is .Some(_) { dual = true }
+            }
+        }
+        let left = convert_endpoint(pair[0], false)
+        let right = convert_endpoint(pair[1], false)
+        let order = range_order(left, right, out.calendar_terms)
+        if order is .Reversed {
             if range {
                 date = "BET $right AND $left"
                 report_conversion(mut out, node.line, "Reordered reversed BET bounds. Verify the earlier and later dates.")
@@ -68,6 +76,9 @@ priv fn migrate_date(node: Structure, i: u64, level: u64, mut out: Conversion) {
             }
         } else {
             date = "${date[0..start]}$left$joiner$right"
+            if order is .Uncertain {
+                report_conversion(mut out, node.line, "Date bounds overlap or cannot be compared. Check the calendars and supply more precise dates if known.")
+            }
         }
     } else {
         let start: u64 = 0
@@ -78,66 +89,24 @@ priv fn migrate_date(node: Structure, i: u64, level: u64, mut out: Conversion) {
         if (date.starts_with("BEF ") || date.starts_with("AFT ")) && comparable_date_551(value) is .Some(d) && d.day == 0 {
             report_conversion(mut out, node.line, "Check the boundary of this partial BEF or AFT date. Specify a day if the intended limit is known.")
         }
-        date = "${date[0..start]}${convert_endpoint(value)}"
+        date = "${date[0..start]}${convert_endpoint(value, exact)}"
+    }
+    if custom {
+        if !valid_date(date, false, out.calendar_terms, false) {
+            phrase = node.value.replace("@@", "@")
+            date = ""
+            report_conversion(mut out, node.line, "The calendar date only fits in PHRASE. Identify the calendar and numeric date before sorting.")
+        } else {
+            report_conversion(mut out, node.line, "Calendar retained as an extension. Identify the original calendar before interpreting this date.")
+        }
+    }
+    if dual && !date.is_empty() {
+        phrase = node.value.replace("@@", "@")
+        report_conversion(mut out, node.line, "Dual year. Verify the selected date $date against the calendar used by the source.")
     }
     emit_line(mut out, i, level, "DATE", date)
-    if !phrase.is_empty() { emit_line(mut out, i, level + 1, "PHRASE", phrase) }
-}
-
-priv fn migrate_age(doc: LegacyDocument, i: u64, level: u64, mut out: Conversion) {
-    let node = doc.nodes[i]
-    let age = std.text.ascii_lower_str(node.value)
-    let parent = doc.structures[i].parent
-    if age == "stillborn" {
-        report_conversion(mut out, node.line, "Check the stillbirth against the birth type and death age. Correct any conflicting event details.")
-        if doc.structures[parent].kind != "spouse-age" {
-            emit_line(mut out, i, level, "NOTE", "Stillborn")
-            return
-        }
-    }
-    if (age.starts_with("<") || age.starts_with(">")) && age.byte(1) != ' ' {
-        age = "${age[0..1]} ${age[1..age.len()]}"
-    }
-    if valid_age(age) {
-        emit_line(mut out, i, level, "AGE", age)
-        return
-    }
-    let value = match age {
-        "child" => "< 8y",
-        "infant" => "< 1y",
-        _ => ""
-    }
-    if value.is_empty() && age != "stillborn" {
-        report_conversion(mut out, node.line, "Age preserved as PHRASE. Enter a numeric age if the intended bound is known.")
-    }
-    emit_line(mut out, i, level, "AGE", value)
-    emit_line(mut out, i, level + 1, "PHRASE", node.value)
-}
-
-// https://gedcom.io/migrate/#age-words — add missing facts only. Never
-// overwrite an existing birth classification or a different death age.
-priv fn stillbirth_details(doc: LegacyDocument, i: u64, level: u64, mut out: Conversion) {
-    if level == 0 {
-        out.birth = .None
-        out.death = .None
-        let age = for event in doc.structures[i].children {
-            if first_child(doc, event, "AGE") is .Some(index) &&
-                std.text.ascii_lower_str(doc.nodes[index].value) == "stillborn" { break index }
-        } else { return }
-        out.birth = first_child(doc, i, "BIRT")
-        out.death = first_child(doc, i, "DEAT")
-        if out.birth.is_none() {
-            emit_line(mut out, age, 1, "BIRT")
-            emit_line(mut out, age, 2, "TYPE", "Stillborn")
-        }
-        if out.death.is_none() {
-            emit_line(mut out, age, 1, "DEAT")
-            emit_line(mut out, age, 2, "AGE", "0y")
-        }
-    } else if out.birth is .Some(event) && i == event && first_child(doc, i, "TYPE").is_none() {
-        emit_line(mut out, i, 2, "TYPE", "Stillborn")
-    } else if out.death is .Some(event) && i == event {
-        if first_child(doc, i, "AGE") is .Some(index) && std.text.ascii_lower_str(doc.nodes[index].value) != "stillborn" { return }
-        emit_line(mut out, i, 2, "AGE", "0y")
+    if !phrase.is_empty() {
+        let tag = if exact { "_ORIGINAL_DATE" } else { "PHRASE" }
+        emit_line(mut out, i, level + 1, tag, phrase)
     }
 }

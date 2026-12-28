@@ -13,9 +13,12 @@ priv struct Conversion {
     blocked: bool = false,
     ids: std.SecureMap<str, str>,
     serial: u64 = 0,
+    calendar_terms: std.SecureMap<str, str>,
+    normalized_dates: Map<u64, str> = Map.new(),
     promoted: Vec<(u64, str)> = [],
     system: str = "",
     moved: bool,
+    stillbirths: Map<u64, u64> = Map.new(),
     birth: Option<u64> = .None,
     death: Option<u64> = .None,
 }
@@ -33,8 +36,10 @@ priv fn fresh_id(mut out: Conversion) -> str {
 
 // Reserve even forward references before allocating IDs for inline records or
 // replacing 5.5.1 identifiers such as @VOID@ that have different meanings in 7.
-priv fn prepare_conversion(doc: LegacyDocument, moved: bool) -> Conversion needs { std.sys.Random } fails { std.sys.IoError } {
-    let out = Conversion { ids: std.SecureMap.new<str, str>()?, moved }
+priv fn prepare_conversion(doc: LegacyDocument, moved: bool) -> Conversion needs { std.sys.Random } fails { Violations, std.sys.IoError } {
+    let out = Conversion { ids: std.SecureMap.new<str, str>()?, calendar_terms: std.SecureMap.new<str, str>()?, moved }
+    check_conversion_input(doc, mut out)?
+    index_stillbirths(doc, mut out)
     for node in doc.nodes {
         if node.xref.is_empty() { continue }
         if node.level != 0 {
@@ -53,7 +58,7 @@ priv fn prepare_conversion(doc: LegacyDocument, moved: bool) -> Conversion needs
     for item in doc.notices {
         match item.kind {
             .AddressConflict => report_conversion(mut out, item.line, "Compare the address lines with ADDR and correct the conflicting text."),
-            .FamilyRole | .RepeatedRfn | .RepeatedAfn | .SelfAlias | .RepeatedLink | .BirthOrder | .DateOrderUnknown =>
+            .FamilyRole | .RepeatedRfn | .RepeatedAfn | .SelfAlias | .RepeatedLink | .BirthOrder =>
                 report_conversion(mut out, item.line, "${item.message}. Check the linked records and dates in the original file."),
             _ => ()
         }
@@ -109,8 +114,7 @@ priv fn emit_text(mut out: Conversion, i: u64, level: u64, tag: str, text: str, 
 
 priv fn convert_551(bytes: [u8], header: Header551, moved: bool) -> Conversion
     needs { std.sys.Random } fails { Violations, std.sys.IoError } {
-    let doc = resolve_551(parse_file_551(bytes, header, true), true, LegacySchema {})?
-    if !doc.problems.is_empty() { fail violations_in_order(move doc.problems) }
+    let doc = conversion_input(bytes, header)?
     let out = prepare_conversion(doc, moved)?
     if !out.blocked {
         for i in 0..doc.nodes.len() - 1 {

@@ -1,0 +1,62 @@
+namespace cognation
+
+test "migration guide date ranges compare the selected years and calendar days" {
+    let report = Report {}
+    let event = "0 @I@ INDI\n1 BIRT\n2 DATE"
+    let cases = [
+        ("BET 1900 AND 1880", "BET 1880 AND 1900", "Reordered"),
+        ("BET 1904 AND 1915", "BET 1904 AND 1915", ""),
+        ("BET JAN 1852 AND DEC 1852", "BET JAN 1852 AND DEC 1852", ""),
+        ("BET 1 JAN 1852 AND 31 DEC 1852", "BET 1 JAN 1852 AND 31 DEC 1852", ""),
+        ("BET 30 JAN 1648/49 AND 15 JAN 1649", "BET 15 JAN 1649 AND 30 JAN 1649\n3 PHRASE BET 30 JAN 1648/49 AND 15 JAN 1649", "Reordered"),
+        ("BET @#DJULIAN@ 1900 AND 1880", "BET 1880 AND JULIAN 1900", "Reordered"),
+        ("BET @#DJULIAN@ 1880 AND 1900", "BET JULIAN 1880 AND 1900", ""),
+        ("BET @#DJULIAN@ 1 JAN 1900 AND 10 JAN 1900", "BET 10 JAN 1900 AND JULIAN 1 JAN 1900", "Reordered"),
+        ("BET @#DJULIAN@ 1 JAN 1900 AND 14 JAN 1900", "BET JULIAN 1 JAN 1900 AND 14 JAN 1900", ""),
+        ("BET @#DJULIAN@ 1900 AND 1900", "BET JULIAN 1900 AND 1900", "overlap"),
+        ("BET 1900 AND JAN 1900", "BET 1900 AND JAN 1900", "overlap"),
+        ("BET @#DROMAN@ 71 AND 1648/49", "BET _ROMAN 71 AND 1649\n3 PHRASE BET @#DROMAN@ 71 AND 1648/49", "cannot be compared"),
+        ("BET @#DHEBREW@ 1 TSH 5784 AND 2022", "BET 2022 AND HEBREW 1 TSH 5784", "Reordered"),
+        ("BET @#DHEBREW@ 1 TSH 5784 AND 15 SEP 2023", "BET HEBREW 1 TSH 5784 AND 15 SEP 2023", "overlap"),
+        ("BET @#DFRENCH R@ 1 VEND 1 AND 1791", "BET 1791 AND FRENCH_R 1 VEND 1", "Reordered"),
+        ("BET @#DFRENCH R@ 1 VEND 1 AND 21 SEP 1792", "BET 21 SEP 1792 AND FRENCH_R 1 VEND 1", "Reordered"),
+        ("AFT JAN 1852", "AFT JAN 1852", "boundary"), ("BEF JAN 1852", "BEF JAN 1852", "boundary"),
+        ("AFT 1 JAN 1852", "AFT 1 JAN 1852", ""), ("AFT 31 JAN 1852", "AFT 31 JAN 1852", "")
+    ]
+    for (value, desired, review) in cases {
+        guide_example(mut report, value, "$event $value\n", "$event $desired\n", true, review)?
+    }
+    finish_report(report, "https://gedcom.io/migrate/#date-ranges")
+}
+
+test "migration guide dual dates and extension calendars retain original wording in permitted locations" {
+    let report = Report {}
+    let event = "0 @I@ INDI\n1 BIRT\n2 DATE"
+    for (value, expected, strict) in [("30 JAN 1648/9", "30 JAN 1649", false), ("30 JAN 1648/49", "30 JAN 1649", true),
+        ("29 FEB 1648/49", "JULIAN 29 FEB 1648", true), ("29 FEB 1647/48", "29 FEB 1648", true)] {
+        guide_example(mut report, value, "$event $value\n", "$event $expected\n3 PHRASE $value\n", strict, "Dual year")?
+    }
+    for calendar in ["ROMAN", "UNKNOWN"] {
+        for prefix in ["D", ""] {
+            let marker = "@#$prefix$calendar@"
+            guide_example(mut report, marker, "$event $marker 71\n", "$event _$calendar 71\n", prefix == "D", "extension")?
+            guide_example(mut report, "$marker IV", "$event $marker IV\n", "$event\n3 PHRASE @$marker IV\n", prefix == "D", "PHRASE")?
+        }
+    }
+    let original = "15 APR 1699/00"
+    let selected = "15 APR 1700"
+    let header = legacy_header_551().replace("1 SUBM", "1 DATE $original\n1 SUBM")
+    guide_example(mut report, "HEAD.DATE", "", "", true, "Dual year", header,
+        "1 SOUR Test\n1 DATE $selected\n2 _ORIGINAL_DATE $original\n1 SUBM @S@\n")?
+    let data = legacy_header_551().replace("1 SUBM", "2 DATA Register\n3 DATE $original\n1 SUBM")
+    guide_example(mut report, "HEAD.SOUR.DATA.DATE", "", "", true, "Dual year", data,
+        "1 SOUR Test\n2 DATA Register\n3 DATE $selected\n4 _ORIGINAL_DATE $original\n1 SUBM @S@\n")?
+    let person = "0 @I@ INDI\n"
+    guide_example(mut report, "exact leap day", "${person}1 CHAN\n2 DATE 29 FEB 1648/49\n",
+        "${person}1 CHAN\n2 DATE 29 FEB 1648\n3 _ORIGINAL_DATE 29 FEB 1648/49\n", true, "Dual year")?
+    guide_example(mut report, "CHAN.DATE", "${person}1 CHAN\n2 DATE $original\n3 TIME 09:00\n",
+        "${person}1 CHAN\n2 DATE $selected\n3 _ORIGINAL_DATE $original\n3 TIME 09:00\n", true, "Dual year")?
+    let status = "${person}1 BAPL\n2 STAT COMPLETED\n3 DATE"
+    guide_example(mut report, "STAT.DATE", "$status $original\n", "$status $selected\n4 _ORIGINAL_DATE $original\n", true, "Dual year")?
+    finish_report(report, "https://gedcom.io/migrate/#dual-dating")
+}

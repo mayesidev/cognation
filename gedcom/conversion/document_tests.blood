@@ -114,7 +114,17 @@ test "5.5.1 chapter 2 record and substructure examples produce valid GEDCOM 7" {
                 else { input = legacy_document(input) }
             }
             if input.contains("1 ORDI yes") { input = input.replace("1 GEDC", "1 DEST TempleReady\n1 GEDC") }
-            check_migration(mut report, fixture.name, input, [])?
+            let expected: Vec<str> = []
+            for record in parse_551(input, false).nodes {
+                if record.level != 0 || record.xref.is_empty() { continue }
+                let tag = match record.tag {
+                    "NOTE" => "SNOTE",
+                    "SUBN" => "_SUBN",
+                    _ => record.tag.clone()
+                }
+                expected.push("0 ${record.xref} $tag")
+            }
+            check_migration(mut report, fixture.name, input, expected)?
         }
     }
     finish_report(report, "5.5.1 pp. 23–40")

@@ -1,0 +1,76 @@
+namespace cognation
+
+test "migration guide identifiers, associations, submission records and ordinance status" {
+    let report = Report {}
+    let source = legacy_header_551().replace("SOUR Test", "SOUR MySystem")
+    let base = "https://gedcom.io/terms/v7/"
+    guide_example(mut report, "AFN RIN RFN", "0 @5@ INDI\n1 AFN 123456789\n1 RIN 9876\n1 RFN Resource:5431\n",
+        "0 @5@ INDI\n1 EXID 123456789\n2 TYPE ${base}AFN\n1 EXID 9876\n2 TYPE ${base}RIN#MySystem\n1 EXID 5431\n2 TYPE ${base}RFN#Resource\n",
+        true, "", source, "1 SOUR MySystem\n1 SUBM @S@\n")?
+    let submission = legacy_header_551().replace("1 GEDC", "1 SUBN @A@\n1 GEDC")
+    guide_example(mut report, "SUBN", "0 @A@ SUBN\n1 SUBM @S@\n1 FAMF Tree\n", "0 @A@ _SUBN\n1 SUBM @S@\n1 FAMF Tree\n",
+        true, "_SUBN", submission, "1 SOUR Test\n1 SUBM @S@\n1 _SUBN @A@\n")?
+    let person = "0 @I1@ INDI\n1 ASSO @I2@\n"
+    let other = "0 @I2@ INDI\n1 NAME Jo\n"
+    for (relation, role) in [("Witness", "WITN\n3 PHRASE Witness"), ("Honorary uncle", "OTHER\n3 PHRASE Honorary uncle")] {
+        guide_example(mut report, relation, "${person}2 RELA $relation\n$other", "${person}2 ROLE $role\n$other")?
+    }
+    let fam = "0 @F@ FAM\n1 CHIL @I@\n1 SLGS\n2 STAT"
+    let child = "3 DATE 1 JAN 1900\n0 @I@ INDI\n"
+    guide_example(mut report, "FAMC.STAT NAME.TYPE PEDI RESN and ordinances",
+        "$fam DNS/CAN\n${child}1 RESN confidential\n1 NAME Jo\n2 TYPE birth\n1 FAMC @F@\n2 PEDI birth\n2 STAT challenged\n1 BAPL\n2 STAT PRE-1970\n3 DATE 1 JAN 1900\n",
+        "$fam DNS_CAN\n${child}1 RESN CONFIDENTIAL\n1 NAME Jo\n2 TYPE BIRTH\n1 FAMC @F@\n2 PEDI BIRTH\n2 STAT CHALLENGED\n1 BAPL\n2 STAT PRE_1970\n3 DATE 1 JAN 1900\n")?
+    let sealing = "0 @I@ INDI\n1 SLGC\n2 FAMC @F@\n2 STAT STILLBORN\n3 DATE 1 JAN 1900\n0 @F@ FAM\n1 NCHI 1\n"
+    guide_example(mut report, "SLGC.STAT is not an age", sealing, sealing)?
+    finish_report(report, "https://gedcom.io/migrate/")
+}
+
+test "migration guide NOTE_RECORD and non-pointer SOUR keep evidence on the correct records" {
+    let report = Report {}
+    let name = "0 @I8@ INDI\n1 NAME Gordon\n"
+    let note = "From the Scottish surname Gordon, of uncertain origin"
+    let title = "Wikipedia \"Gordon_(given_name)\", retrieved JAN 2021"
+    let change = "1 CHAN\n2 DATE 5 JAN 2021\n"
+    guide_example(mut report, "shared note with corrected NAME and CHAN",
+        "${name}2 NOTE @N1@\n0 @N1@ NOTE $note\n1 SOUR $title\n$change",
+        "${name}2 SNOTE @N1@\n0 @N1@ SNOTE $note\n1 SOUR @C1@\n${change}0 @C1@ SOUR\n1 TITL $title\n")?
+    let event = "0 @I@ INDI\n1 DEAT\n2 DATE 1910\n"
+    let letter = "Letter from Alice Smith, 13 April 1946"
+    let text = "My father passed away back in 1910."
+    guide_example(mut report, "source description", "${event}2 SOUR $letter\n3 TEXT $text\n",
+        "${event}2 SOUR @C1@\n0 @C1@ SOUR\n1 TITL $letter\n1 TEXT $text\n")?
+    finish_report(report, "https://gedcom.io/migrate/#note_record")
+}
+
+test "conversion compatibility leaves unrelated violations blocking, including the guide's inline CHAN" {
+    let report = Report {}
+    let note = "0 @I8@ INDI\n1 NAME Gordon //\n2 NOTE @N1@\n0 @N1@ NOTE From the Scottish surname Gordon, of uncertain origin\n"
+    let cases = [
+        ("${note}1 SOUR Wikipedia \"Gordon_(given_name)\", retrieved JAN 2021\n1 CHAN 5 JAN 2021\n", "CHAN requires DATE"),
+        ("${note}1 CHAN\n2 DATE 5 JAN 2021\n", "NAME_PERSONAL"),
+        ("0 @I8@ INDI\n1 NAME Gordon\n1 CHAN 5 JAN 2021\n", "CHAN requires DATE"),
+        ("0 @I@ INDI\n1 SEX Extremely\n", "SEX_VALUE"),
+        ("0 @I@ INDI\n1 SEX Male\n1 SEX F\n", "duplicate SEX"),
+        ("0 @I@ INDI\n1 SEX Male\n1 FAMS @F@\n", "@F@"),
+        ("0 @I@ INDI\n1 WAC\n2 STAT COMPLETED\n", "STAT requires DATE"),
+        ("0 @I@ INDI\n1 WAC\n2 DATE 31 FEB 1900\n", "DATE_LDS_ORD"),
+        ("0 @F@ FAM\n1 WAC\n2 DATE 1900\n", "WAC is not allowed under FAM"),
+        ("0 @I@ INDI\n1 BIRT\n2 DATE 30 JAN 1648/8\n", "DATE_VALUE"),
+        ("0 @I@ INDI\n1 BIRT\n2 DATE 31 FEB 1648/9\n", "DATE_VALUE"),
+        ("0 @I@ INDI\n1 BIRT\n2 DATE @#JULIAN@ 1900\n", "DATE_VALUE"),
+        ("0 @I@ INDI\n1 BIRT\n2 DATE FROM @#DJULIAN@ 1900 TO 1880\n", "period ends before it starts"),
+        ("0 @M@ OBJE\n1 FILE f.jpg\n2 FORM jpg2\n", "MULTIMEDIA_FORMAT"),
+        ("0 @I@ INDI\n1 BIRT\n2 FORM jpeg\n", "FORM is not allowed under BIRT")
+    ]
+    for (records, expected) in cases {
+        provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+            std.sys.write_text("in.ged", legacy_document(records))?
+            let status = run(["convert", "in.ged", "out.ged"])?
+            let messages = std.sys.Stdio.Capture.stderr_text()?
+            compare_rule(mut report, records, "1", "$status")
+            if !messages.contains(expected) { compare_rule(mut report, records, expected, messages) }
+            compare_rule(mut report, records, "false", "${std.sys.Fs.exists("out.ged")?}")
+        }
+    }
+    finish_report(report, "conversion input diagnostics")
+}

@@ -1,0 +1,40 @@
+namespace cognation
+
+test "migration guide age words preserve the bounds and avoid conflicting stillbirth facts in either event order" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n"
+    for (word, limit) in [("CHILD", "8y"), ("INFANT", "1y")] {
+        guide_example(mut report, word, "${person}1 DEAT\n2 AGE $word\n", "${person}1 DEAT\n2 AGE < $limit\n3 PHRASE $word\n")?
+    }
+    let source = "1 BURI\n2 AGE STILLBORN\n"
+    let result = "1 BURI\n2 NOTE Stillborn\n"
+    let inferred = "1 BIRT\n2 TYPE Stillborn\n1 DEAT\n2 AGE 0y\n"
+    guide_example(mut report, "missing events", "$person$source", "$person$inferred$result", true, "stillbirth")?
+    let first = "1 BIRT\n2 DATE 1900\n1 DEAT\n2 DATE 1900\n"
+    let other = "1 BIRT\n2 TYPE Twin\n1 DEAT\n2 AGE 2d\n"
+    for events in ["$first$other", "$other$first"] {
+        guide_example(mut report, "existing $events", "$person$events$source", "$person$events$result", true, "Reconcile")?
+    }
+    guide_example(mut report, "birth type already present", "${person}1 BIRT\n2 TYPE Twin\n$source",
+        "${person}1 DEAT\n2 AGE 0y\n1 BIRT\n2 TYPE Twin\n$result", true, "Reconcile")?
+    finish_report(report, "https://gedcom.io/migrate/#age-words")
+}
+
+test "migration guide family-event stillbirth applies only to the identified spouse" {
+    let report = Report {}
+    let facts = "1 BIRT\n2 TYPE Stillborn\n1 DEAT\n2 AGE 0y\n"
+    let person = "0 @I@ INDI\n"
+    let links = "1 FAMS @F@\n0 @J@ INDI\n1 FAMS @F@\n"
+    for (role, other) in [("HUSB", "WIFE"), ("WIFE", "HUSB")] {
+        let family = "0 @F@ FAM\n1 $role @I@\n1 $other @J@\n1 MARR\n2 $role\n"
+        let input = "${family}3 AGE STILLBORN\n"
+        let output = "${family}3 AGE\n4 PHRASE STILLBORN\n"
+        guide_example(mut report, "$role forward", "$input$person$links", "$output$person$facts$links", true, "spouse link")?
+        guide_example(mut report, "$role backward", "$person$links$input", "$person$facts$links$output", true, "spouse link")?
+        let known = "${person}1 BIRT\n2 TYPE Twin\n1 DEAT\n2 AGE 2d\n$links"
+        guide_example(mut report, "$role conflicting", "$known$input", "$known$output", true, "Reconcile")?
+        let unknown = "${person}1 NAME Someone\n0 @F@ FAM\n1 MARR\n2 $role\n"
+        guide_example(mut report, "$role missing", "${unknown}3 AGE STILLBORN\n", "${unknown}3 AGE\n4 PHRASE STILLBORN\n", true, "No $role link")?
+    }
+    finish_report(report, "https://gedcom.io/migrate/#age-words")
+}

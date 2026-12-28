@@ -34,7 +34,8 @@ priv fn migrate_structure(doc: LegacyDocument, i: u64, level: u64, mut out: Conv
         emit_line(mut out, i, level, tag)
         if first_child(doc, i, "GEDC") is .Some(gedc) { migrate_structure(doc, gedc, 1, mut out) }
     } else if tag == "DATE" {
-        migrate_date(node, i, level, mut out)
+        let exact = entry.kind == "exact-date" || parent == "HEAD-DATA" || parent == "ordinance-status"
+        migrate_date(node, i, level, exact, mut out)
     } else if tag == "AGE" {
         migrate_age(doc, i, level, mut out)
     } else if tag == "REPO" && level > 0 {
