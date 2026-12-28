@@ -43,7 +43,7 @@ test "5.5.1 pp. 38–39 and 59 phonetic and romanized names follow the superior 
     finish_gedcom_report(report, "5.5.1 place name variations")
 }
 
-test "5.5.1 pp. 38–39 and 58–59 variations still follow FORM when PLAC cannot supply a name" {
+test "5.5.1 pp. 38–39 and 58–59 variations follow FORM independently of a rejected PLAC" {
     let report = Report {}
     let header = legacy_header_551().replace("1 CHAR", "1 PLAC\n2 FORM City, Country\n1 CHAR")
     let single = header.replace("City, Country", "City")
@@ -55,18 +55,30 @@ test "5.5.1 pp. 38–39 and 58–59 variations still follow FORM when PLAC canno
     ]
     for (tag, method) in [("FONE", "kana"), ("ROMN", "romaji")] {
         for (start, before, after, form_line) in formats {
-            for pointer in ["@S@", "@A,B,C@"] {
-                let prefix = "$start$person$pointer\n$before"
+            for place in ["@S@", "@A,B,C@", "Tokyo"] {
+                if form_line == 0 && place == "Tokyo" { continue }
+                let prefix = "$start$person$place\n$before"
+                let place_line = start.lines().len() + 3
+                let rule = if place == "Tokyo" { "PLAC hierarchy" } else { "PLAC pointer" }
+                let rejection: ProblemKind = if place == "Tokyo" {
+                    .PlaceFormat { form_line, expected: 2, actual: 1 }
+                } else { .UnexpectedPointer { tag: "PLAC" } }
                 for value in ["Tokyo, Japan", "Tokyo"] {
                     let text = "${prefix}3 $tag $value\n4 TYPE $method\n$after"
-                    let expected: Vec<ProblemKind> = [.UnexpectedPointer { tag: "PLAC" }]
-                    if form_line != 0 && value == "Tokyo" {
-                        expected.push(.Legacy { rule: .PlaceVariation {
-                            tag: tag.clone(), line: form_line, expected: 2, actual: 1
-                        }})
+                    let example = "FORM line $form_line, PLAC $place, $tag $value"
+                    let parent: Vec<Problem> = []
+                    let variation: Vec<Problem> = []
+                    for error in record_errors_551(text)? {
+                        if error.line == place_line { parent.push(error.clone()) }
+                        else { variation.push(error.clone()) }
                     }
-                    let example = "FORM line $form_line, PLAC $pointer, $tag $value"
-                    compare_problem_kinds(mut report, tag, example, record_errors_551(text)?, expected)
+                    compare_single_problem_551(mut report, rule, example, parent, place_line, rejection)
+                    if form_line != 0 && value == "Tokyo" {
+                        compare_single_problem_551(mut report, "variation hierarchy", example, variation,
+                            prefix.lines().len() + 1, .Legacy { rule: .PlaceVariation {
+                                tag: tag.clone(), line: form_line, expected: 2, actual: 1
+                            }})
+                    } else { compare_problem_kinds(mut report, "variation hierarchy", example, variation, []) }
                 }
             }
         }
