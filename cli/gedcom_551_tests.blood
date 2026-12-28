@@ -93,12 +93,17 @@ test "validate reports independent 5.5.1 violations in file order through damage
     }
 }
 
-test "GEDCOM 5.5.1 chapter 3 encoding errors point to their physical lines and preserve following violations" {
+test "GEDCOM 5.5.1 chapter 3 encoding errors precede independent violations in CLI output" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
         let file = legacy_document("0 @N@ NOTE Café\n0 @I@ INDI\n1 SEX X\n").replace("UTF-8", "ASCII")
         std.sys.write_text("tree.ged", file)?
         assert run(["validate", "tree.ged"])? == 1
-        check_diagnostics_551(file, std.sys.Stdio.Capture.stderr_text()?, [(10, "invalid ASCII"), (12, "SEX_VALUE")])?
+        let diagnostics = std.sys.Stdio.Capture.stderr_text()?
+        assert diagnostics == fixture_diagnostics_551(file)?
+        let lines = independent_diagnostics_551(file, diagnostics, [(10, "invalid ASCII"), (12, "SEX_VALUE")])?.lines()
+        assert lines.len() == 2
+        assert lines[0].starts_with("tree.ged:") && lines[0].contains("invalid ASCII")
+        assert lines[1].starts_with("tree.ged:12:") && lines[1].contains("SEX_VALUE")
     }
 }
 
