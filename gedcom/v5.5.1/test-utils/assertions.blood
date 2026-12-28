@@ -5,16 +5,17 @@ priv fn case_errors_551(text: str) -> Vec<Problem> fails { std.sys.IoError } {
 }
 
 priv fn file_problems_551(bytes: [u8], move errors: Vec<Problem>) -> Vec<Problem> fails { std.sys.IoError } {
-    if isolated_schema_551(errors) is .Some(schema) {
-        let parsed = parse_file_551(bytes, header_551(bytes), false)
-        let (_, isolated) = provide { std.sys.Random.Fixed } {
-            check_records_551(move parsed, false, move schema)?
-        }
-        isolated.sort_by_key() { error => error.line }
-        errors = move isolated
-    }
     if errors.is_empty() { return [] }
-    let (text, _) = decode_551(bytes, header_551(bytes))
+    let header = header_551(bytes)
+    let parsed = parse_file_551(bytes, header, false)
+    provide { std.sys.Random.Fixed } {
+        if isolated_schema_551(parsed.nodes, errors)? is .Some(schema) {
+            let (_, isolated) = check_records_551(move parsed, false, move schema)?
+            isolated.sort_by_key() { error => error.line }
+            errors = move isolated
+        }
+    }
+    let (text, _) = decode_551(bytes, header)
     independent_errors_551(text, move errors)?
 }
 
@@ -33,21 +34,6 @@ priv fn independent_errors_551(text: str, move errors: Vec<Problem>) -> Vec<Prob
         if !shared { independent.push(error.clone()) }
     }
     move independent
-}
-
-priv fn fixture_forbids_551(context: str) -> bool fails { std.sys.IoError } {
-    for error in violations(legacy_document(""))? {
-        if error.kind is .ForbiddenChild { parent, child } {
-            if ".$context.".contains(".$parent.$child.") { return true }
-        }
-    }
-    false
-}
-
-priv fn blocked_value_551(example: str) -> bool fails { std.sys.IoError } {
-    if !example.contains(" SUBM\n") { return false }
-    let line = example.split("{value}")[0].lines().len()
-    fixture_forbids_551(fixture_path_551(example, line))?
 }
 
 priv fn legacy_accept(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {
@@ -97,11 +83,6 @@ priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, vali
         compare_rule(mut report, primitive, "a GEDCOM example", "missing fixture")
         return
     }
-    if blocked_value_551(example)? {
-        let error = legacy_value_error(primitive, value)
-        compare_rule(mut report, primitive, "$value valid=$valid", "$value valid=${error.is_empty()}")
-        return
-    }
     check_field_551(mut report, primitive, example, value, valid)?
 }
 
@@ -114,7 +95,7 @@ priv fn record_result_551(text: str, move parsed: Parsed, details: bool) -> (Vec
     fails { std.sys.IoError } {
     let (notices, problems) = provide { std.sys.Random.Fixed } {
         let original = check_records_551(parsed.clone(), details, LegacySchema {})?
-        if isolated_schema_551(original.1) is .Some(schema) {
+        if isolated_schema_551(parsed.nodes, original.1)? is .Some(schema) {
             check_records_551(move parsed, details, move schema)?
         } else { move original }
     }

@@ -247,7 +247,6 @@ test "5.5.1 pp. 11, 17 and 23–65 with errata apply field size recommendations 
             continue
         }
         let example = size_example_551(primitive)
-        if blocked_value_551(example)? { example = "" }
         if minimum > 1 {
             check_size_boundary_551(mut report, primitive, example, minimum - 1, true)?
             check_size_boundary_551(mut report, primitive, example, minimum, false)?

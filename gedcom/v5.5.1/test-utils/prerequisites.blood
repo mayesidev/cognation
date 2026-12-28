@@ -11,10 +11,29 @@ priv struct Prerequisite551 {
 priv fn prerequisites_551() -> Vec<Prerequisite551> {
     let fixtures: Vec<Prerequisite551> = [
         Prerequisite551 {
+            context: "name", prefix: "0 @I@ INDI\n1 NAME Jo\n", level: 2,
+            fields: [
+                (branch("FONE", .Many, "NAME_PHONETIC_VARIATION", "name-FONE"), " Jo\n3 TYPE kana"),
+                (branch("ROMN", .Many, "NAME_ROMANIZED_VARIATION", "name-ROMN"), " Jo\n3 TYPE romaji")
+            ]
+        },
+        Prerequisite551 {
+            context: "PLAC", prefix: "0 @I@ INDI\n1 BIRT\n2 PLAC Rome\n", level: 3,
+            fields: [
+                (branch("FONE", .Many, "PLACE_PHONETIC_VARIATION", "place-FONE"), " Roma\n4 TYPE kana"),
+                (branch("ROMN", .Many, "PLACE_ROMANIZED_VARIATION", "place-ROMN"), " Roma\n4 TYPE romaji"),
+                (branch("MAP", .Optional, "", "MAP"), "\n4 LATI N1.00\n4 LONG E1.00")
+            ]
+        },
+        Prerequisite551 {
             context: "record-INDI", prefix: "0 @I@ INDI\n", level: 1, suffix: "0 @F@ FAM\n1 NCHI 1\n",
             fields: [
                 (branch("NAME", .Many, "NAME_PERSONAL", "name"), " Jo"),
                 (field("SEX", .Optional, "SEX_VALUE"), " U"),
+                (branch("BAPL", .Many, "", "BAPL"), "\n2 DATE 1900"),
+                (branch("CONL", .Many, "", "BAPL"), "\n2 DATE 1900"),
+                (branch("ENDL", .Many, "", "ENDL"), "\n2 DATE 1900"),
+                (branch("SLGC", .Many, "", "SLGC"), "\n2 FAMC @F@"),
                 (branch("BIRT", .Many, "Y", "birth"), " Y"),
                 (branch("CHR", .Many, "Y", "birth"), " Y"),
                 (branch("ADOP", .Many, "", "adoption"), "\n2 DATE 1900"),
@@ -30,6 +49,7 @@ priv fn prerequisites_551() -> Vec<Prerequisite551> {
             context: "record-FAM", prefix: "0 @F@ FAM\n", level: 1,
             fields: [
                 (field("NCHI", .Optional, "COUNT_OF_CHILDREN"), " 1"),
+                (branch("SLGS", .Many, "", "SLGS"), "\n2 DATE 1900"),
                 (branch("MARR", .Many, "Y", "family-event"), " Y")
             ]
         }
@@ -51,38 +71,90 @@ priv fn prerequisites_551() -> Vec<Prerequisite551> {
     move fixtures
 }
 
-priv fn isolated_schema_551(errors: Vec<Problem>) -> Option<LegacySchema> {
+priv fn minimum_rules_551(context: str) -> Vec<LegacyRule> {
+    match context {
+        "HEAD" => [
+            branch("SOUR", .Required, "APPROVED_SYSTEM_ID", "HEAD-SOUR"), field("SUBM", .Required, "@SUBM"),
+            branch("GEDC", .Required, "", "GEDC"), branch("CHAR", .Required, "CHARACTER_SET", "CHAR")
+        ],
+        "GEDC" => [field("VERS", .Required, "VERSION_NUMBER"), field("FORM", .Required, "GEDCOM_FORM")],
+        "record-SUBM" => [field("NAME", .Required, "SUBMITTER_NAME")],
+        _ => []
+    }
+}
+
+priv fn restore_field_551(mut rules: Vec<LegacyRule>, expected: LegacyRule) -> bool {
+    for rule in rules {
+        if rule.tag == expected.tag { return false }
+    }
+    rules.push(expected.clone())
+    true
+}
+
+priv fn blocked_paths_551(nodes: Vec<Structure>, errors: Vec<Problem>) -> Set<str>
+    needs { std.sys.Random } fails { std.sys.IoError } {
     let blocked = Set.new<str>()
+    let missing = Map.new<u64, Vec<str>>()
+    let forbidden = Set.new<u64>()
     for error in errors {
         match error.kind {
-            .ForbiddenChild { child, .. } | .MissingChild { child, .. } => { let _ = blocked.insert(child.clone()) },
+            .ForbiddenChild { .. } => { let _ = forbidden.insert(error.line) },
+            .MissingChild { child, .. } => missing.push_entry(error.line, child.clone()),
             _ => ()
         }
     }
-    if blocked.is_empty() { return .None }
-    let schema = LegacySchema {}
-    for fixture in prerequisites_551() {
-        let primitive = if fixture.context == "description" { "PHYSICAL_DESCRIPTION" } else { "" }
-        let rules = legacy_child_rules(fixture.context, primitive)
-        let changed = false
-        for rule in mut rules {
-            if !blocked.contains(rule.tag) || (fixture.context == "classified" && rule.tag == "TYPE") { continue }
-            if rule.count is .Required { rule.count = .Optional }
-            else if rule.count is .OneOrMore { rule.count = .Many }
-            else { continue }
-            changed = true
+    if forbidden.is_empty() && missing.is_empty() { return move blocked }
+    let problems: Vec<Problem> = []
+    let notices: Vec<Notice> = []
+    let records = index_records(nodes, false, mut problems)?
+    let structures = legacy_structures(nodes, records, false, LegacySchema {}, mut notices, mut problems)
+    for i in 0..nodes.len() {
+        let node = nodes[i]
+        if forbidden.contains(node.line) {
+            let parent = structures[structures[i].parent].kind
+            let _ = blocked.insert("$parent.${node.tag}")
         }
-        for (expected, _) in fixture.fields {
-            if !blocked.contains(expected.tag) { continue }
-            let present = for rule in rules {
-                if rule.tag == expected.tag { break true }
-            } else { false }
-            if !present {
-                rules.push(expected.clone())
+        if missing.lookup(node.line) is .Some(tags) {
+            for tag in tags { let _ = blocked.insert("${structures[i].kind}.$tag") }
+        }
+    }
+    move blocked
+}
+
+priv fn isolated_schema_551(nodes: Vec<Structure>, errors: Vec<Problem>) -> Option<LegacySchema>
+    needs { std.sys.Random } fails { std.sys.IoError } {
+    let schema = LegacySchema {}
+    if !nodes.is_empty() && nodes[0].tag == "HEAD" {
+        for context in ["HEAD", "GEDC", "record-SUBM"] {
+            let rules = legacy_child_rules(context, "")
+            let count = rules.len()
+            for expected in minimum_rules_551(context) { let _ = restore_field_551(mut rules, expected) }
+            if rules.len() != count { schema.children.insert(context.clone(), move rules) }
+        }
+    }
+    let blocked = blocked_paths_551(nodes, errors)?
+    if !blocked.is_empty() {
+        for fixture in prerequisites_551() {
+            let context = fixture.context
+            let primitive = match context {
+                "description" => "PHYSICAL_DESCRIPTION", "PLAC" => "PLACE_NAME", _ => ""
+            }
+            let rules = legacy_child_rules(context, primitive)
+            let changed = false
+            for rule in mut rules {
+                if !blocked.contains("$context.${rule.tag}") || (context == "classified" && rule.tag == "TYPE") { continue }
+                if rule.count is .Required { rule.count = .Optional }
+                else if rule.count is .OneOrMore { rule.count = .Many }
+                else { continue }
                 changed = true
             }
+            for (expected, _) in fixture.fields {
+                if blocked.contains("$context.${expected.tag}") && restore_field_551(mut rules, expected) {
+                    changed = true
+                }
+            }
+            if changed { schema.children.insert(context.clone(), move rules) }
         }
-        if changed { schema.children.insert(fixture.context.clone(), move rules) }
     }
     if schema.children.is_empty() { .None } else { .Some(move schema) }
 }

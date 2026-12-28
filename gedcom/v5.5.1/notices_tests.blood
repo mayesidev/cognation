@@ -2,16 +2,7 @@ namespace cognation
 
 test "5.5.1 pp. 42–43, 57 and 63 registrations need external evidence" {
     let report = Report {}
-    let blocked = fixture_forbids_551("HEAD.SOUR")?
-    if blocked {
-        let source = Structure { line: 2, level: 1, tag: "SOUR", value: "Test", pointer: false, xref: "" }
-        let notices: Vec<Notice> = []
-        review_legacy_value(source, "APPROVED_SYSTEM_ID", mut notices)
-        let unverified = notices.len() == 1 && notices[0].kind == .LegacyRegistration && notices[0].unverified
-        compare_rule(mut report, "APPROVED_SYSTEM_ID", "true", "$unverified")
-    } else {
-        check_notice_551(mut report, "APPROVED_SYSTEM_ID", legacy_document(""), .LegacyRegistration, true, [2])?
-    }
+    check_notice_551(mut report, "APPROVED_SYSTEM_ID", legacy_document(""), .LegacyRegistration, true, [2])?
     let cases: Vec<(str, str, u64)> = [
         ("SUBMITTER_REGISTERED_RFN", "1 RFN 123", 10),
         ("ANCESTRAL_FILE_NUMBER", "0 @I@ INDI\n1 AFN 123", 11),
@@ -20,7 +11,7 @@ test "5.5.1 pp. 42–43, 57 and 63 registrations need external evidence" {
         ("TEMPLE_CODE in an ordinance", "0 @I@ INDI\n1 BAPL\n2 TEMP SLAKE", 12)
     ]
     for (rule, record, line) in cases {
-        let lines: Vec<u64> = if blocked || report.failures.contains("APPROVED_SYSTEM_ID") { [line] } else { [2, line] }
+        let lines: Vec<u64> = if report.failures.contains("APPROVED_SYSTEM_ID") { [line] } else { [2, line] }
         check_notice_551(mut report, rule, legacy_document("$record\n"), .LegacyRegistration, true, lines)?
     }
     finish_gedcom_report(report, "5.5.1 registration evidence")
@@ -103,13 +94,6 @@ test "5.5.1 pp. 41–44 validate omits optional registration and field size noti
 test "5.5.1 p. 23 CONC and CONT inherit the source copyright size recommendation" {
     let report = Report {}
     for tag in ["CONC", "CONT"] {
-        if fixture_forbids_551("HEAD.SOUR.DATA.COPR")? {
-            let field_type = for child in legacy_child_rules("continued", "COPYRIGHT_SOURCE_DATA") {
-                if child.tag == tag { break child.primitive.clone() }
-            } else { "missing" }
-            compare_rule(mut report, "p. 23 COPR.$tag", "COPYRIGHT_SOURCE_DATA", field_type)
-            continue
-        }
         for length in [90u64, 91] {
             let value = std.text.repeat("界", length)
             let data = "2 DATA Register\n3 COPR Owner\n4 $tag $value\n"

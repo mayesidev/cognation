@@ -327,7 +327,7 @@ test "5.5.1 pp. 27–28 and 39–40 source records, repositories and citation al
     finish_gedcom_report(report, "5.5.1 SOURCE_RECORD, SOURCE_REPOSITORY_CITATION and SOURCE_CITATION")
 }
 
-test "5.5.1 pp. 24–26 and 31–35 shared record and event fields are independently optional" {
+test "5.5.1 pp. 24–26 and 31–39 shared record and structure fields are independently optional" {
     let report = Report {}
     let seen: Vec<ProblemKind> = []
     for fixture in prerequisites_551() {

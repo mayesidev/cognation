@@ -95,9 +95,7 @@ test "validate --details distinguishes GEDCOM 5.5.1 registration and storage gui
                 case_errors_551(text)?.is_empty() {
                 if details {
                     check_notice_551(mut report, rule, text, .LegacyFieldSize, false, [11])?
-                    if !fixture_forbids_551("HEAD.SOUR")? {
-                        check_notice_551(mut report, rule, text, .LegacyRegistration, true, [2])?
-                    }
+                    check_notice_551(mut report, rule, text, .LegacyRegistration, true, [2])?
                 } else { legacy_accept(mut report, rule, text)? }
                 continue
             }

@@ -34,7 +34,7 @@ priv struct LegacySchema {
 
 priv fn child_rules_551(mut schema: LegacySchema, spec: LegacyRule) -> Vec<LegacyRule> {
     if spec.context.is_empty() { return [] }
-    if contains_token("PLAC continued", spec.context) {
+    if spec.context == "continued" || (spec.context == "PLAC" && spec.primitive != "PLACE_NAME") {
         return legacy_child_rules(spec.context, spec.primitive)
     }
     if schema.children.get_cloned(spec.context) is .Some(rules) { return move rules }
