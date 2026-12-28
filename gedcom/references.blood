@@ -13,7 +13,6 @@ priv fn index_records(nodes: Vec<Structure>, incomplete: bool, mut problems: Vec
         let node = nodes[i]
         if node.xref.is_empty() { continue }
         if node.damaged_xref {
-            records.incomplete = true
             let _ = records.ambiguous.insert(i)
             continue
         }

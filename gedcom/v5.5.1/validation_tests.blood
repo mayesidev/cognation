@@ -143,6 +143,17 @@ test "5.5.1 pp. 10, 23 and 78 a malformed level before GEDC or CHAR preserves ve
     assert report.rules.len() == 2
 }
 
+priv fn damaged_utf8_551(text: str) -> std.bytes.Bytes {
+    let bytes = std.bytes.Bytes.new()
+    let parts = text.split("?")
+    bytes.push_str(parts[0])
+    for i in 1..parts.len() {
+        bytes.push_byte(if i == 1 { 0xFF } else { 0xFE })
+        bytes.push_str(parts[i])
+    }
+    move bytes
+}
+
 test "5.5.1 pp. 11, 16, 26 and 79 invalid bytes cannot establish identifier or family links" {
     let report = Report {}
     let bad = ProblemKind.Legacy { rule: .InvalidEncoding { encoding: "UTF-8" } }
@@ -156,13 +167,7 @@ test "5.5.1 pp. 11, 16, 26 and 79 invalid bytes cannot establish identifier or f
         ("0 @I�@ INDI\n1 SEX F\n0 @I�@ INDI\n1 SEX M\n", [.DuplicateIdentifier { id: "@I�@", first_line: 10 }])
     ]
     for (records, expected) in cases {
-        let bytes = std.bytes.Bytes.new()
-        let parts = legacy_document(records).split("?")
-        bytes.push_str(parts[0])
-        for i in 1..parts.len() {
-            bytes.push_byte(if i == 1 { 0xFF } else { 0xFE })
-            bytes.push_str(parts[i])
-        }
+        let bytes = damaged_utf8_551(legacy_document(records))
         compare_problem_kinds(mut report, "identifier recovery", records, file_errors_551(bytes)?, expected)
     }
     finish_gedcom_report(report, "5.5.1 damaged cross-references")
@@ -205,4 +210,36 @@ test "5.5.1 pp. 11–14, 23–24 and 77–79 recover header declarations across 
     }
     finish_gedcom_report(report, "5.5.1 header delimiters")
     assert report.rules.len() == 24
+}
+
+test "5.5.1 pp. 11 and 16 a damaged extension identifier cannot supply a missing record" {
+    let report = Report {}
+    let records = "0 @I@ INDI\n1 @I!?@ _EXT x\n"
+    for tag in ["FAMC", "FAMS", "ALIA", "NOTE", "SOUR", "OBJE", "SUBM", "ANCI", "DESI", "ASSO", "HEAD.SUBM"] {
+        let relation = if tag == "ASSO" { "2 RELA Friend\n" } else { "" }
+        let header = tag == "HEAD.SUBM"
+        let text = if header { legacy_document(records).replace("1 SUBM @S@", "1 SUBM @F@") }
+            else { legacy_document("${records}1 $tag @F@\n$relation") }
+        let errors = file_errors_551(damaged_utf8_551(text))?
+        compare_rule(mut report, tag, "2 errors", "${errors.len()} errors")
+        compare_problem(mut report, tag, text, errors.get_cloned(if header { 1 } else { 0 }), 11,
+            .Legacy { rule: .InvalidEncoding { encoding: "UTF-8" } })
+        compare_problem(mut report, tag, text, errors.get_cloned(if header { 0 } else { 1 }), if header { 3 } else { 12 },
+            .UnresolvedPointer { id: "@F@" })
+    }
+    finish_gedcom_report(report, "5.5.1 pointers after encoding errors")
+}
+
+test "5.5.1 p. 17 tag prefixes remain significant when an identifier is damaged" {
+    let report = Report {}
+    for (root, child, line) in [("@I@", "@I!?@", 11u64), ("@I?@", "@I!A@", 10u64)] {
+        let text = legacy_document("0 $root INDI\n1 $child _12345678901234A x\n1 _12345678901234B y\n")
+        let errors = file_errors_551(damaged_utf8_551(text))?
+        compare_rule(mut report, root, "2 errors", "${errors.len()} errors")
+        compare_problem(mut report, root, text, errors.get_cloned(0), line, .Legacy { rule: .InvalidEncoding { encoding: "UTF-8" } })
+        compare_problem(mut report, root, text, errors.get_cloned(1), 12, .Legacy { rule: .TagCollision {
+            tag: "_12345678901234B", first: "_12345678901234A", line: 11
+        } })
+    }
+    finish_gedcom_report(report, "5.5.1 extension tag prefixes")
 }
