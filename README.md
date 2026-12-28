@@ -20,14 +20,16 @@ the path to your `.ged` or `.gdz` file.
 blood run -- validate family.ged
 ```
 
+A file passes when Cognation finds no violations of the applicable rules.
+Cognation doesn’t verify the historical accuracy of the family tree.
+
 Validation works offline and doesn’t fetch remote media. Add `--details`
 before the filename to see warnings and checks that need more evidence.
 Neither makes the file invalid.
 
 Use the reported locations to correct errors, then validate again. Some
 checks need a readable record or an unambiguous reference before they
-can run. Passing Cognation’s checks doesn’t guarantee full conformance
-or historical accuracy.
+can run.
 
 Cognation uses the version declared in a `.ged` file to select the
 [GEDCOM 5.5.1](https://gedcom.io/specifications/ged551-with-inline-errata.html)
