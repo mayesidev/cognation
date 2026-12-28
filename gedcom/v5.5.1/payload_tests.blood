@@ -48,14 +48,39 @@ test "5.5.1 pp. 32–35 allow only the declared event assertions and descriptors
     finish_gedcom_report(report, "5.5.1 event assertions")
 }
 
-test "5.5.1 pp. 32–35 EVEN accepts a descriptor while CENS does not" {
+test "5.5.1 pp. 32–35 and errata restrict event descriptors to EVEN" {
     let report = Report {}
-    for owner in ["INDI", "FAM"] {
+    for (owner, tags) in [("INDI", individual_events_551()), ("FAM", family_events_551())] {
         expect_valid_records_551(mut report, "$owner EVEN", "0 @1@ $owner\n1 EVEN Lease\n")?
         expect_valid_records_551(mut report, "$owner EVEN", "0 @1@ $owner\n1 EVEN\n2 TYPE Lease\n")?
-        expect_record_message_551(mut report, "$owner CENS", "0 @1@ $owner\n1 CENS Y\n", 2, "cannot have a value")?
+        for tag in tags {
+            if tag == "EVEN" || tag == "BIRT" || tag == "CHR" || tag == "DEAT" || tag == "MARR" { continue }
+            let event = "0 @1@ $owner\n1 $tag"
+            expect_valid_records_551(mut report, "$owner $tag", "$event\n2 DATE 1900\n")?
+            expect_record_message_551(mut report, "$owner $tag", "$event Y\n2 DATE 1900\n", 2, "cannot have a value")?
+        }
     }
     finish_gedcom_report(report, "5.5.1 events and p. 35 erratum")
+}
+
+test "5.5.1 pp. 27 and 37 only inline notes can start with a continuation" {
+    let report = Report {}
+    for tag in ["CONC", "CONT"] {
+        expect_valid_records_551(mut report, tag, "0 @I@ INDI\n1 NOTE\n2 $tag Text\n")?
+        expect_valid_records_551(mut report, tag, "0 @N@ NOTE First\n1 $tag Text\n")?
+        expect_record_error_551(mut report, tag, "0 @N@ NOTE\n1 $tag Text\n", 1,
+            .Legacy { rule: .MissingValue { tag: "NOTE", primitive: "SUBMITTER_TEXT" } })?
+    }
+    finish_gedcom_report(report, "5.5.1 NOTE_RECORD and NOTE_STRUCTURE")
+}
+
+test "5.5.1 p. 40 erratum allows a repository citation without a pointer and forbids literal text" {
+    let report = Report {}
+    let source = "0 @B@ SOUR\n1 REPO"
+    expect_valid_records_551(mut report, "REPO", "$source\n2 NOTE Family archive\n")?
+    expect_record_error_551(mut report, "REPO", "$source Archive\n2 NOTE Family archive\n", 2,
+        .RequiredPointer { tag: "REPO", expected: "REPO" })?
+    finish_gedcom_report(report, "5.5.1 SOURCE_REPOSITORY_CITATION")
 }
 
 test "5.5.1 pp. 25 and 61 SEX takes a literal value" {
