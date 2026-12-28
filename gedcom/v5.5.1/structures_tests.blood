@@ -7,42 +7,44 @@ test "5.5.1 pp. 23–28 records and required identifiers" {
         ("REPO", "\n1 NAME Archive"), ("SOUR", "\n1 TITL Book"), ("NOTE", " Text"), ("OBJE", "\n1 FILE a.jpg\n2 FORM jpg")
     ]
     for (tag, content) in records {
-        legacy_accept(mut report, tag, legacy_document("0 @1@ $tag$content\n"))?
-        legacy_reject(mut report, tag, legacy_document("0 $tag$content\n"), 10, "identifier")?
+        let support = if tag == "SUBN" { SUBMITTER_551 } else { "" }
+        expect_valid_records_551(mut report, tag, "0 @1@ $tag$content\n$support")?
+        expect_record_error_551(mut report, tag, "0 $tag$content\n$support", 1,
+            .Legacy { rule: .MissingIdentifier { tag: tag.clone() } })?
     }
     finish_gedcom_report(report, "5.5.1 required record identifiers")
 }
 
 test "5.5.1 pp. 23 and 28 allow at most one submission record" {
     let report = Report {}
-    legacy_accept(mut report, "zero submissions", legacy_document(""))?
-    legacy_accept(mut report, "one submission", legacy_document("0 @A@ SUBN\n1 SUBM @S@\n"))?
+    expect_valid_records_551(mut report, "zero submissions", SUBMITTER_551)?
+    expect_valid_records_551(mut report, "one submission", "0 @A@ SUBN\n1 SUBM @S@\n$SUBMITTER_551")?
     let submission = "0 @A@ SUBN\n1 SUBM @S@\n0 @B@ SUBN\n1 SUBM @S@\n"
-    legacy_reject(mut report, "SUBN", legacy_document(submission), 12, "one SUBN")?
+    expect_record_error_551(mut report, "SUBN", "$submission$SUBMITTER_551", 3, .Legacy { rule: .RepeatedSubmission })?
     finish_gedcom_report(report, "5.5.1 SUBMISSION_RECORD")
 }
 
 test "5.5.1 pp. 10 and 21 require a value, pointer or child even in extensions" {
     let report = Report {}
     let person = "0 @I@ INDI\n"
-    legacy_reject(mut report, "record", legacy_document(person), 10, "value or a child")?
-    legacy_accept(mut report, "record", legacy_document("${person}1 NAME Jo\n"))?
+    expect_record_error_551(mut report, "record", person, 1, .EmptyStructure { tag: "INDI" })?
+    expect_valid_records_551(mut report, "record", "${person}1 NAME Jo\n")?
     for field in ["0 _FLAG", "${person}1 _FLAG", "${person}1 _GROUP\n2 _FLAG"] {
-        let line = 9 + field.lines().len()
-        legacy_reject(mut report, "_FLAG", legacy_document("$field\n"), line, "_FLAG needs a value or a child")?
+        let line = field.lines().len()
+        expect_record_error_551(mut report, "_FLAG", "$field\n$SUBMITTER_551", line, .EmptyStructure { tag: "_FLAG" })?
         for value in [" Y", " @S@"] {
-            legacy_accept(mut report, "_FLAG", legacy_document("$field$value\n"))?
+            expect_valid_records_551(mut report, "_FLAG", "$field$value\n$SUBMITTER_551")?
         }
     }
-    legacy_accept(mut report, "child", legacy_document("${person}1 _FLAG\n2 _TYPE Custom\n"))?
+    expect_valid_records_551(mut report, "child", "${person}1 _FLAG\n2 _TYPE Custom\n")?
     finish_gedcom_report(report, "5.5.1 empty structures")
 }
 
 test "5.5.1 p. 31 contact fields are part of an address structure" {
     let report = Report {}
     for field_text in ["PHON 5551234", "EMAIL a@@b.co", "FAX 5554567", "WWW example.org"] {
-        legacy_reject(mut report, field_text, legacy_document("1 $field_text\n"), 8, "requires ADDR")?
-        legacy_accept(mut report, field_text, legacy_document("1 ADDR Street\n1 $field_text\n"))?
+        expect_record_message_551(mut report, field_text, "${SUBMITTER_551}1 $field_text\n", 1, "requires ADDR")?
+        expect_valid_records_551(mut report, field_text, "${SUBMITTER_551}1 ADDR Street\n1 $field_text\n")?
     }
     finish_gedcom_report(report, "5.5.1 ADDRESS_STRUCTURE")
 }
@@ -50,8 +52,8 @@ test "5.5.1 p. 31 contact fields are part of an address structure" {
 test "5.5.1 p. 36 SLGC requires a family link even when the ordinance has a date" {
     let report = Report {}
     let dated = "0 @F@ FAM\n1 NCHI 1\n0 @I@ INDI\n1 SLGC\n2 DATE 1900\n"
-    legacy_reject(mut report, "SLGC.FAMC", legacy_document(dated), 13, "SLGC requires FAMC")?
-    legacy_accept(mut report, "SLGC.FAMC", legacy_document("${dated}2 FAMC @F@\n"))?
+    expect_record_message_551(mut report, "SLGC.FAMC", dated, 4, "SLGC requires FAMC")?
+    expect_valid_records_551(mut report, "SLGC.FAMC", "${dated}2 FAMC @F@\n")?
     finish_gedcom_report(report, "5.5.1 LDS_INDIVIDUAL_ORDINANCE")
 }
 
@@ -81,11 +83,11 @@ test "5.5.1 pp. 23–24 and Appendix A restrict level zero to the declared recor
     for tag in tags {
         let _ = distinct.insert(tag.clone())
         if records.contains(tag) { continue }
-        legacy_reject(mut report, tag, legacy_document("0 @A@ $tag\n"), 10, "unknown record type $tag")?
+        expect_record_error_551(mut report, tag, "0 @A@ $tag\n", 1, .UnknownRecord { tag: tag.clone() })?
     }
     compare_rule(mut report, "Appendix A", "137", "${distinct.len()}")
     for tag in records { compare_rule(mut report, "Appendix A $tag", "true", "${distinct.contains(tag)}") }
-    legacy_reject(mut report, "unknown record", legacy_document("0 @N@ SNOTE Text\n"), 10, "unknown record")?
+    expect_record_error_551(mut report, "unknown record", "0 @N@ SNOTE Text\n", 1, .UnknownRecord { tag: "SNOTE" })?
     finish_gedcom_report(report, "5.5.1 RECORD")
 }
 
@@ -94,14 +96,14 @@ test "5.5.1 p. 20 each occurrence of a parent has independent limits" {
     let family = "0 @F@ FAM\n"
     let first = "1 MARR\n2 DATE 1900\n2 HUSB\n3 AGE 20y\n"
     let second = "1 MARR\n2 DATE 1910\n2 HUSB\n3 AGE 30y\n"
-    legacy_accept(mut report, "event limits", legacy_document("$family$first$second"))?
-    legacy_reject(mut report, "required per spouse", legacy_document("$family$first${second.replace("3 AGE 30y\n", "")}"),
-        17, "HUSB requires AGE")?
-    legacy_reject(mut report, "single date per event", legacy_document("$family$first${second}2 DATE 1911\n"),
-        19, "duplicate DATE")?
+    expect_valid_records_551(mut report, "event limits", "$family$first$second")?
+    expect_record_message_551(mut report, "required per spouse", "$family$first${second.replace("3 AGE 30y\n", "")}",
+        8, "HUSB requires AGE")?
+    expect_record_error_551(mut report, "single date per event", "$family$first${second}2 DATE 1911\n",
+        10, .DuplicateChild { parent: "MARR", child: "DATE" })?
     let media = "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n1 FILE b.wav\n"
-    legacy_accept(mut report, "file format", legacy_document("${media}2 FORM wav\n"))?
-    legacy_reject(mut report, "second file format", legacy_document(media), 13, "FILE requires FORM")?
+    expect_valid_records_551(mut report, "file format", "${media}2 FORM wav\n")?
+    expect_record_message_551(mut report, "second file format", media, 4, "FILE requires FORM")?
     finish_gedcom_report(report, "5.5.1 Minimum and maximum occurrences")
 }
 

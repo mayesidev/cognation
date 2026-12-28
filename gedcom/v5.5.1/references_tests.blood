@@ -3,8 +3,9 @@ namespace cognation
 test "5.5.1 pp. 16–17 each cross-reference identifier is unique within the transmission" {
     let report = Report {}
     let person = "0 @i-1@ INDI\n1 NAME Jo\n"
-    legacy_accept(mut report, "distinct", legacy_document("$person${person.replace("@i-1@", "@i-2@")}"))?
-    legacy_reject(mut report, "duplicate", legacy_document("$person$person"), 12, "first defined on line 10")?
+    expect_valid_records_551(mut report, "distinct", "$person${person.replace("@i-1@", "@i-2@")}")?
+    expect_record_error_551(mut report, "duplicate", "$person$person", 3,
+        .DuplicateIdentifier { id: "@i-1@", first_line: 1 })?
     finish_gedcom_report(report, "5.5.1 xref_ID")
 }
 
@@ -15,9 +16,9 @@ test "5.5.1 pp. 16 and 25 pointers must resolve in either record order" {
         for tag in ["FAMS", "_REF"] {
             let person = "0 @I@ INDI\n1 $tag $id\n"
             for records in ["$person$family", "$family$person"] {
-                legacy_accept(mut report, "$tag $id", legacy_document(records))?
+                expect_valid_records_551(mut report, "$tag $id", records)?
             }
-            legacy_reject(mut report, "$tag $id", legacy_document(person), 11, "unresolved pointer $id")?
+            expect_record_error_551(mut report, "$tag $id", person, 2, .UnresolvedPointer { id: id.clone() })?
         }
     }
     finish_gedcom_report(report, "5.5.1 pointer")
@@ -27,9 +28,11 @@ test "5.5.1 pp. 25 and 40 FAMS must point to a family" {
     let report = Report {}
     let person = "0 @I@ INDI\n1 FAMS "
     let family = "0 @F@ FAM\n1 NCHI 1\n"
-    legacy_accept(mut report, "family", legacy_document("${person}@F@\n$family"))?
-    legacy_reject(mut report, "wrong type", legacy_document("${person}@S@\n$family"), 11, "expected FAM")?
-    legacy_reject(mut report, "pointer required", legacy_document("${person}F\n$family"), 11, "pointer to FAM")?
+    expect_valid_records_551(mut report, "family", "${person}@F@\n$family")?
+    expect_record_error_551(mut report, "wrong type", "${person}@I@\n$family", 2,
+        .WrongTarget { tag: "FAMS", target: "INDI", expected: "FAM" })?
+    expect_record_error_551(mut report, "pointer required", "${person}F\n$family", 2,
+        .RequiredPointer { tag: "FAMS", expected: "FAM" })?
     finish_gedcom_report(report, "5.5.1 SPOUSE_TO_FAMILY_LINK")
 }
 
@@ -61,11 +64,12 @@ test "5.5.1 pp. 24–26 and 31 CHIL requires the child's pedigree link to this f
     let family = "0 @F@ FAM\n1 CHIL @I@\n"
     let linked = "${person}1 FAMC @F@\n"
     for records in ["$linked$family", "$family$linked"] {
-        legacy_accept(mut report, "CHIL", legacy_document(records))?
+        expect_valid_records_551(mut report, "CHIL", records)?
     }
-    legacy_reject(mut report, "absent", legacy_document("$person$family"), 13, "FAMC")?
-    legacy_reject(mut report, "other family", legacy_document("${person}1 FAMC @B@\n${family}0 @B@ FAM\n1 NCHI 0\n"),
-        14, "FAMC")?
+    expect_record_error_551(mut report, "absent", "$person$family", 4,
+        .MissingFamilyLink { person: "@I@", required: "FAMC", family_line: 3 })?
+    expect_record_error_551(mut report, "other family", "${person}1 FAMC @B@\n${family}0 @B@ FAM\n1 NCHI 0\n",
+        5, .MissingFamilyLink { person: "@I@", required: "FAMC", family_line: 4 })?
     finish_gedcom_report(report, "5.5.1 CHILD_TO_FAMILY_LINK")
 }
 
@@ -74,8 +78,8 @@ test "5.5.1 pp. 24–26 and 40 permit zero or more spouse links" {
     let person = "0 @I@ INDI\n1 NAME Jo\n"
     for tag in ["HUSB", "WIFE"] {
         let family = "0 @F@ FAM\n1 $tag @I@\n"
-        legacy_accept(mut report, tag, legacy_document("$person$family"))?
-        legacy_accept(mut report, tag, legacy_document("${person}1 FAMS @F@\n$family"))?
+        expect_valid_records_551(mut report, tag, "$person$family")?
+        expect_valid_records_551(mut report, tag, "${person}1 FAMS @F@\n$family")?
     }
     finish_gedcom_report(report, "5.5.1 SPOUSE_TO_FAMILY_LINK")
 }
@@ -84,8 +88,9 @@ test "5.5.1 p. 26 event links cannot supply the pedigree link" {
     let report = Report {}
     let person = "0 @I@ INDI\n1 BIRT\n2 FAMC @F@\n"
     let family = "0 @F@ FAM\n1 CHIL @I@\n"
-    legacy_reject(mut report, "event only", legacy_document("$person$family"), 14, "FAMC")?
-    legacy_accept(mut report, "pedigree", legacy_document("${person}1 FAMC @F@\n$family"))?
+    expect_record_error_551(mut report, "event only", "$person$family", 5,
+        .MissingFamilyLink { person: "@I@", required: "FAMC", family_line: 4 })?
+    expect_valid_records_551(mut report, "pedigree", "${person}1 FAMC @F@\n$family")?
     finish_gedcom_report(report, "5.5.1 CHILD_TO_FAMILY_LINK")
 }
 
