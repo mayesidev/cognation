@@ -154,6 +154,8 @@ priv fn check_children_551(mut report: Report, context: str, document: str, exam
                 }
             } else {
                 if count == "0:3" && tag != "CONT" && tag != "LANG" { prefix.push("$level ADDR Street\n") }
+                if tag == "ADR2" || tag == "ADR3" { prefix.push("$level CONT Two\n") }
+                if tag == "ADR3" { prefix.push("$level CONT Three\n") }
                 prefix.push("$entry\n")
                 expect_valid_records_551(mut report, rule, "$prefix$suffix")?
                 valid_parent = !report.failures.contains(rule)

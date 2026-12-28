@@ -11,6 +11,7 @@ pub enum Problem551 {
     LineTooLong,
     ConflictingBom,
     MissingSubmitterAddress,
+    MissingAddressLine { tag: str, index: u64 },
     OrdinanceDestination,
     ReservedRecordId,
     SubstructureId { record_line: u64 },
@@ -47,6 +48,7 @@ priv fn message_551(rule: Problem551) -> str {
         .ReservedRecordId => "! is reserved for substructure references",
         .SubstructureId { record_line } =>
             "use the record identifier from line $record_line followed by ! and the substructure identifier",
+        .MissingAddressLine { tag, index } => "$tag requires CONT line $index under ADDR",
         .MissingSubmitterAddress => "the ANSTFILE submitter requires ADDR",
         .RepeatedSubmission => "at most one SUBN record is allowed",
         .SplitSpace => "carry the trailing space to the start of the next CONC value",

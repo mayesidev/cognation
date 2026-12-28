@@ -19,6 +19,7 @@ priv fn check_records_551(move parsed: Parsed, details: bool) -> (Vec<Notice>, V
     let records = index_records(nodes, parsed.lost_record, mut problems)?
     let notices = move parsed.notices
     let structures = legacy_structures(nodes, records, details, mut notices, mut problems)
+    check_addresses_551(nodes, structures, details, mut notices, mut problems)
     check_places(nodes, structures, mut problems)
     check_reciprocal_family_links(nodes, structures, records, mut problems)
     check_legacy_identifiers(nodes, structures, mut problems)?
