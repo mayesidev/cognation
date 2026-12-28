@@ -30,6 +30,8 @@ priv fn check_legacy_value(node: Structure, rule: LegacyRule, records: Records, 
         "" => "cannot have a value",
         "Y" if node.value != "Y" && node.value != "y" => "permits only Y or no value",
         "Y" => "",
+        "VERSION_NUMBER" if nodes[resolved.parent].tag == "GEDC" && node.value != VERSION_551 =>
+            "expected $VERSION_551 after a single space",
         "EVENT_DESCRIPTOR" if node.value == "N" || node.value == "n" =>
             "cannot use N as a negative assertion that an event did not occur",
         "AGE_AT_EVENT" | "CHANGE_DATE" | "DATE_LDS_ORD" | "DATE_PERIOD" | "DATE_VALUE" |
