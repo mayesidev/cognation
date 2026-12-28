@@ -1,5 +1,10 @@
 namespace cognation
 
+priv struct Isolation551 {
+    tested_requirement: str = "",
+    restored: Map<str, str> = Map.new(),
+}
+
 priv fn restore_field_551(mut rules: Vec<LegacyRule>, expected: LegacyRule) -> bool {
     for rule in rules {
         if rule.tag == expected.tag { return false }
@@ -65,7 +70,7 @@ priv fn context_examples_551(kind: str) -> Examples551 {
 }
 
 priv fn restore_context_551(mut schema: LegacySchema, context: str, blocked: Map<str, str>,
-    mut restored: Map<str, str>) -> bool {
+    mut isolation: Isolation551) -> bool {
     let primitive = match context {
         "description" => "PHYSICAL_DESCRIPTION", "PLAC" => "PLACE_NAME",
         "inline-note" | "record-NOTE" => "SUBMITTER_TEXT", "inline-source" => "SOURCE_DESCRIPTION", _ => ""
@@ -91,7 +96,7 @@ priv fn restore_context_551(mut schema: LegacySchema, context: str, blocked: Map
                 }
                 if !required { continue }
             }
-            restored.insert(move path, move message)
+            isolation.restored.insert(move path, move message)
             changed = true
         }
     }
@@ -117,19 +122,30 @@ priv fn required_contexts_551(nodes: Vec<Structure>) -> Set<str> {
     move contexts
 }
 
-priv fn restore_required_551(mut schema: LegacySchema, nodes: Vec<Structure>) -> bool {
+priv fn restore_required_551(mut schema: LegacySchema, nodes: Vec<Structure>, tested: str) -> bool {
     let changed = false
     for context in required_contexts_551(nodes).items_view() {
         let rules = schema.children.get_cloned(context) ?? legacy_child_rules(context, "")
-        let before = rules.len()
+        let repaired = false
         let examples = context_examples_551(context)
         for (count, entries) in [(LegacyCount.Required, examples.required.clone()), (.OneOrMore, examples.one_or_more.clone())] {
             for entry in entries {
                 let tag = entry.lines()[0].split(" ")[1]
-                let _ = restore_field_551(mut rules, fixture_field_551(context, tag, count))
+                if restore_field_551(mut rules, fixture_field_551(context, tag, count)) {
+                    repaired = true
+                    continue
+                }
+                if tested == "$context.$tag" { continue }
+                for rule in mut rules {
+                    if rule.tag != tag { continue }
+                    if rule.count is .Optional { rule.count = .Required }
+                    else if rule.count is .Many { rule.count = .OneOrMore }
+                    else { continue }
+                    repaired = true
+                }
             }
         }
-        if rules.len() > before {
+        if repaired {
             schema.children.insert(context.clone(), move rules)
             changed = true
         }
@@ -138,7 +154,7 @@ priv fn restore_required_551(mut schema: LegacySchema, nodes: Vec<Structure>) ->
 }
 
 priv fn recheck_551(parsed: Parsed, details: bool, move result: (Vec<Notice>, Vec<Problem>),
-    mut restored: Map<str, str>) -> (Vec<Notice>, Vec<Problem>, bool) needs { std.sys.Random } fails { std.sys.IoError } {
+    mut isolation: Isolation551) -> (Vec<Notice>, Vec<Problem>, bool) needs { std.sys.Random } fails { std.sys.IoError } {
     let schema = LegacySchema {}
     let checked_required = false
     while true {
@@ -148,10 +164,10 @@ priv fn recheck_551(parsed: Parsed, details: bool, move result: (Vec<Notice>, Ve
         for path in blocked.keys_view() {
             let context = path.split(".")[0].clone()
             if context.is_empty() || !seen.insert(context.clone()) { continue }
-            if restore_context_551(mut schema, context, blocked, mut restored) { changed = true }
+            if restore_context_551(mut schema, context, blocked, mut isolation) { changed = true }
         }
         if !changed && !checked_required {
-            if restore_required_551(mut schema, parsed.nodes) { changed = true }
+            if restore_required_551(mut schema, parsed.nodes, isolation.tested_requirement) { changed = true }
             checked_required = true
         }
         if !changed { break }
@@ -174,13 +190,13 @@ priv fn reported_in_minimum_551(context: str, key: str) -> bool fails { std.sys.
 
 priv fn check_placement_example_551(mut report: Report, fixture: Context551, rule: str, text: str)
     fails { std.sys.IoError } {
-    let restored = Map.new<str, str>()
-    let (_, errors) = checked_fixture_551(text, parse_551(text, false), false, mut restored)?
+    let isolation = Isolation551 {}
+    let (_, errors) = checked_fixture_551(text, parse_551(text, false), false, mut isolation)?
     let context = fixture.kind
     let name = fixture.name
-    for key in restored.keys_view() {
+    for key in isolation.restored.keys_view() {
         if !key.starts_with("$context.") || reported_in_minimum_551(context, key)? { continue }
-        let message = restored.get_cloned(key) ?? continue
+        let message = isolation.restored.get_cloned(key) ?? continue
         let detail = "$name: $message"
         if report.failures.lookup(key) is .Some(cases) && cases.contains(detail) { continue }
         let _ = report.rules.insert(key.clone())

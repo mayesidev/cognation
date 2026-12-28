@@ -94,6 +94,14 @@ priv fn check_contexts_551(mut report: Report, contexts: Vec<Context551>)
     }
 }
 
+priv fn check_absent_child_551(mut report: Report, fixture: Context551, rule: str, text: str, line: u64,
+    missing: ProblemKind) fails { std.sys.IoError } {
+    let isolation = Isolation551 {}
+    if missing is .MissingChild { child, .. } { isolation.tested_requirement = "${fixture.kind}.$child" }
+    let (_, errors) = checked_fixture_551(text, parse_551(text, false), false, mut isolation)?
+    compare_single_problem_551(mut report, rule, text, errors, line, missing)
+}
+
 priv fn check_children_551(mut report: Report, fixture: Context551)
     needs { std.r#test.Asserts } fails { std.sys.IoError } {
     let context = fixture.name
@@ -125,12 +133,12 @@ priv fn check_children_551(mut report: Report, fixture: Context551)
             if count == "1:1" || count == "1:M" {
                 let absent = base.replace("$entry\n", "")
                 let missing = ProblemKind.MissingChild { parent: parent.clone(), tag: parent.clone(), child: tag.clone() }
-                expect_record_error_551(mut report, rule, "$absent$suffix", lines.len(), missing)?
+                check_absent_child_551(mut report, fixture, rule, "$absent$suffix", lines.len(), missing)?
                 if count == "1:M" && !examples.optional.is_empty() {
                     let sibling = examples.optional[0]
                     absent.push("$sibling\n")
                     prefix.push("$sibling\n")
-                    expect_record_error_551(mut report, rule, "$absent$suffix", lines.len(), missing)?
+                    check_absent_child_551(mut report, fixture, rule, "$absent$suffix", lines.len(), missing)?
                     expect_valid_records_551(mut report, rule, "$prefix$suffix")?
                 }
             } else {
