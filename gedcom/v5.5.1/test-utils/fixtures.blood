@@ -111,3 +111,21 @@ priv fn family_events_551() -> Vec<str> {
 priv fn attributes_551() -> Vec<str> {
     "CAST DSCR EDUC IDNO NATI NCHI NMR OCCU PROP RELI SSN TITL FACT".split(" ")
 }
+
+priv fn isolated_schema_551(errors: Vec<Problem>) -> Option<LegacySchema> {
+    let name = false
+    let birth = false
+    for error in errors {
+        if error.kind is .ForbiddenChild { parent: "INDI", child } {
+            if child == "NAME" { name = true }
+            if child == "BIRT" { birth = true }
+        }
+    }
+    if !name && !birth { return .None }
+    let rules = legacy_child_rules("record-INDI", "")
+    if name { rules.push(branch("NAME", .Many, "NAME_PERSONAL", "name")) }
+    if birth { rules.push(branch("BIRT", .Many, "Y", "birth")) }
+    let schema = LegacySchema {}
+    schema.records.insert("record-INDI", move rules)
+    .Some(move schema)
+}

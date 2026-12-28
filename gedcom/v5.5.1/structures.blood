@@ -9,7 +9,7 @@ priv struct LegacyFrame {
     invalid: bool,
 }
 
-priv fn legacy_structures(nodes: Vec<Structure>, records: Records, details: bool,
+priv fn legacy_structures(nodes: Vec<Structure>, records: Records, details: bool, move schema: LegacySchema,
     mut notices: Vec<Notice>, mut problems: Vec<Problem>) -> Vec<Resolved> {
     let structures = Vec.with_capacity<Resolved>(nodes.len())
     let stack: Vec<LegacyFrame> = []
@@ -57,7 +57,7 @@ priv fn legacy_structures(nodes: Vec<Structure>, records: Records, details: bool
                 stack[node.level - 1].last_text = .Some(i)
             }
             check_legacy_value(node, spec, records, nodes, details, mut resolved, mut notices, mut problems)
-            legacy_child_rules(spec.context, spec.primitive)
+            child_rules_551(mut schema, spec)
         } else {
             if node.pointer {
                 match try resolve_pointer(node, "", records, nodes) {

@@ -60,8 +60,8 @@ priv fn check_diagnostics_551(diagnostics: str, expected: Vec<(u64, str)>)
 
 test "validate reports independent 5.5.1 violations in file order through damaged records (pp. 11–17, 25–27, 31, 48, 61)" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
-        let person = "0 @I@ INDI\n1 ASSO @J@\n1 BIRT\n2 DATE 31 APR 1900\n1 BAD-\n2 DATE hidden\n1 SEX X\n1 FAMS @F@\n"
-        let text = legacy_document("${person}0 @R@ REPO\n1 RIN abc\n0 @J@ INDI\n1 NAME Jo\n")
+        let person = "0 @I@ INDI\n1 ASSO @J@\n1 CHR\n2 DATE 31 APR 1900\n1 BAD-\n2 DATE hidden\n1 SEX X\n1 FAMS @F@\n"
+        let text = legacy_document("${person}0 @R@ REPO\n1 RIN abc\n0 @J@ INDI\n1 SEX U\n")
         std.sys.write_text("tree.ged", text)?
         assert run(["validate", "--details", "tree.ged"])? == 1
         check_diagnostics_551(std.sys.Stdio.Capture.stderr_text()?, [

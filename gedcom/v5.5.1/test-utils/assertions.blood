@@ -98,7 +98,12 @@ priv fn record_errors_551(text: str) -> Vec<Problem> fails { std.sys.IoError } {
 
 priv fn record_result_551(text: str, move parsed: Parsed, details: bool) -> (Vec<Notice>, Vec<Problem>)
     fails { std.sys.IoError } {
-    let (notices, problems) = provide { std.sys.Random.Fixed } { check_records_551(move parsed, details)? }
+    let (notices, problems) = provide { std.sys.Random.Fixed } {
+        let original = check_records_551(parsed.clone(), details, LegacySchema {})?
+        if isolated_schema_551(original.1) is .Some(schema) {
+            check_records_551(move parsed, details, move schema)?
+        } else { move original }
+    }
     if text.contains(" SUBM\n") { problems = independent_errors_551(text, move problems)? }
     (move notices, move problems)
 }

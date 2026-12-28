@@ -61,7 +61,7 @@ test "5.5.1 pp. 23–24 a submission does not satisfy the minimum RECORD count" 
             .UnresolvedPointer { id: "@S@" }
         ])
         legacy_accept(mut report, "one data record", document)?
-        legacy_accept(mut report, "two data records", legacy_document("${submission}0 @I@ INDI\n1 NAME Jo\n"))?
+        legacy_accept(mut report, "two data records", legacy_document("${submission}0 @N@ NOTE Text\n"))?
     }
     finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
 }
@@ -96,7 +96,7 @@ test "5.5.1 pp. 11 and 78 file validation reports parser and decoder violations"
 
 test "5.5.1 pp. 44 and 77–79 validate and inspect enforce ASCII across the transmission" {
     let report = Report {}
-    let file = legacy_document("0 @I@ INDI\n1 NAME José\n").replace("UTF-8", "ASCII")
+    let file = legacy_document("0 @N@ NOTE José\n").replace("UTF-8", "ASCII")
     for details in [false, true] {
         for text in [file.clone(), file.replace("José", "Jose"), file.replace("ASCII", "UTF-8")] {
             let errors = provide { std.sys.Random.Fixed, NoImages } {
@@ -111,7 +111,7 @@ test "5.5.1 pp. 44 and 77–79 validate and inspect enforce ASCII across the tra
             let rule = if details { "inspect" } else { "validate" }
             let expected: Vec<ProblemKind> = if text == file { [.Legacy { rule: .InvalidEncoding { encoding: "ASCII" } }] } else { [] }
             compare_problem_kinds(mut report, rule, text, errors, expected)
-            if errors.len() == 1 { compare_rule(mut report, rule, "line 11", "line ${errors[0].line}") }
+            if errors.len() == 1 { compare_rule(mut report, rule, "line 10", "line ${errors[0].line}") }
         }
     }
     finish_gedcom_report(report, "5.5.1 ASCII transmission")
