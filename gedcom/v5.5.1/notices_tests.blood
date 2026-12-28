@@ -277,3 +277,52 @@ test "5.5.1 p. 42 flag repeated Ancestral File numbers within the transmission" 
     expect_advice_551(mut report, "AFN", "${first}1 RIN 123\n", .RepeatedAfn, [])?
     finish_gedcom_report(report, "5.5.1 ANCESTRAL_FILE_NUMBER")
 }
+
+test "5.5.1 p. 57 permanent file numbers identify individuals within a resource" {
+    let report = Report {}
+    let first = "0 @A@ INDI\n1 RFN Archive:I23\n0 @B@ INDI\n"
+    for number in ["Archive:I23", "Other:I23", "Archive:I24"] {
+        let lines: Vec<u64> = if number == "Archive:I23" { [4] } else { [] }
+        expect_advice_551(mut report, number, "${first}1 RFN $number\n", .RepeatedRfn, lines)?
+    }
+    let submitter = "${SUBMITTER_551}1 RFN Archive:I23\n0 @A@ INDI\n1 RFN Archive:I23\n"
+    expect_advice_551(mut report, "submitter", submitter, .RepeatedRfn, [])?
+    finish_gedcom_report(report, "5.5.1 PERMANENT_RECORD_FILE_NUMBER")
+}
+
+test "5.5.1 Appendix A p. 84 ALIA links different descriptions" {
+    let report = Report {}
+    let first = "0 @A@ INDI\n1 ALIA"
+    expect_advice_551(mut report, "self", "$first @A@\n", .SelfAlias, [2])?
+    expect_advice_551(mut report, "different", "$first @B@\n0 @B@ INDI\n1 ALIA @A@\n", .SelfAlias, [])?
+    finish_gedcom_report(report, "5.5.1 ALIA")
+}
+
+test "5.5.1 p. 25 the same person cannot fill both spouse roles in one family" {
+    let report = Report {}
+    for sex in ["", "1 SEX U\n"] {
+        let person = "0 @I@ INDI\n1 FAMS @F@\n$sex"
+        for (a, b) in [("HUSB", "WIFE"), ("WIFE", "HUSB")] {
+            let family = "0 @F@ FAM\n1 $a @I@\n"
+            expect_advice_551(mut report, a, "${family}1 $b @I@\n$person", .FamilyRole, [3])?
+            expect_advice_551(mut report, a, "${family}0 @G@ FAM\n1 $b @I@\n${person}1 FAMS @G@\n", .FamilyRole, [])?
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 spouse roles")
+}
+
+test "5.5.1 pp. 25, 35 and 84 inspect enables record recommendations" {
+    let report = Report {}
+    let family = "0 @F@ FAM\n1 CHIL @A@\n1 CHIL @B@\n"
+    let a = "0 @A@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE 1901\n"
+    let b = "0 @B@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE 1900\n"
+    for (records, kind, line) in [("$family$a$b", NoticeKind.BirthOrder, 12u64),
+        ("0 @I@ INDI\n1 ALIA @I@\n", NoticeKind.SelfAlias, 11u64),
+        ("0 @I@ INDI\n1 GRAD\n2 DATE FROM 1900\n", NoticeKind.EventPeriod, 12u64)] {
+        let text = legacy_document(records)
+        let plain = observed_notices_551(mut report, records, text, false)?
+        compare_rule(mut report, records, "0", "${plain.len()}")
+        check_notice_551(mut report, records, text, kind, false, [line])?
+    }
+    finish_gedcom_report(report, "5.5.1 optional record reviews")
+}
