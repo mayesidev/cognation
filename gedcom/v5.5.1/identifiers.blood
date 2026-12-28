@@ -10,9 +10,9 @@ priv fn check_legacy_identifiers(nodes: Vec<Structure>, structures: Vec<Resolved
         if node.level == 0 {
             root = i
             if node.xref.contains("!") { problems.push(problem_551(node.line, .ReservedRecordId)) }
-        } else if !node.xref.is_empty() && node.tag.starts_with("_") {
+        } else if !node.xref.is_empty() && node.tag.starts_with("_")
+            && !node.damaged_xref && !nodes[root].damaged_xref {
             let record = nodes[root].xref
-            if nodes[root].damaged_xref || node.damaged_xref { continue }
             if record.is_empty() || node.xref.len() <= record.len() + 1 ||
                 !node.xref.starts_with("${record[0..record.len() - 1]}!") {
                 problems.push(problem_551(node.line, .SubstructureId { record_line: nodes[root].line }))
