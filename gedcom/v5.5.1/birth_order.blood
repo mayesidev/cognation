@@ -1,31 +1,5 @@
 namespace cognation
 
-priv fn comparable_date_551(value: str) -> Option<CalendarDate> {
-    let text = std.text.ascii_upper_str(value)
-    let calendar = "GREGORIAN"
-    if text.starts_with("@#") {
-        let end = text.find_from("@", 2) ?? return .None
-        calendar = calendar_name_551(text[2..end])
-        if calendar.is_empty() || calendar == "FUTURE" { return .None }
-        text = text[end + 1..text.len()].clone().trim().clone()
-    }
-    let bce = text.ends_with("B.C.")
-    if bce { text = text[0..text.len() - 4].clone().trim().clone() }
-    let parts = text.split(" ")
-    if parts.len() > 3 { return .None }
-    let year = parts[parts.len() - 1]
-    if !digits(year) { return .None }
-    let start: u64 = 0
-    while start + 1 < year.len() && year.byte(start) == '0' { start += 1 }
-    let date = CalendarDate { calendar: calendar.clone(), year: year[start..year.len()].clone(), bce }
-    if parts.len() > 1 {
-        date.month = month_number(calendar, parts[parts.len() - 2])
-        if date.month == 0 { return .None }
-    }
-    if parts.len() == 3 { date.day = std.num.parse_u64(parts[0]) ?? return .None }
-    .Some(move date)
-}
-
 priv fn review_birth_order_551(nodes: Vec<Structure>, structures: Vec<Resolved>, mut notices: Vec<Notice>) {
     let births = Map.new<u64, CalendarDate>()
     for person in 0..structures.len() {
