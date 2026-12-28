@@ -24,18 +24,16 @@ Validation works offline and doesn’t fetch remote media. Add `--details`
 before the filename to see warnings and checks that need more evidence.
 Neither makes the file invalid.
 
-Cognation checks `.ged` files against
+Use the reported locations to correct errors, then validate again. Some
+checks need a readable record or an unambiguous reference before they
+can run.
+
+Cognation uses the version declared in a `.ged` file to select the
 [GEDCOM 5.5.1](https://gedcom.io/specifications/ged551-with-inline-errata.html)
 or [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
-based on the version declared in the file. For newer 7.x minor releases,
-it applies the rules it knows and flags the version as unverified.
-
-For a missing field, the line number points to the enclosing tag. For
-5.5.1 encoding errors, check that `HEAD.CHAR` matches the file’s encoding.
-Fix errors and validate again to run any previously blocked checks.
-
-Passing these checks doesn’t guarantee full conformance or historical
-accuracy.
+rules. For newer 7.x minor releases, it applies the rules it knows and
+flags the version as unverified. Passing these checks doesn’t guarantee
+full conformance or historical accuracy.
 
 ### Troubleshoot a GEDZIP archive
 
