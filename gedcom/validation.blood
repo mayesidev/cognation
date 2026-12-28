@@ -1,11 +1,11 @@
 namespace cognation
 
 pub fn validate(text: str) -> Assessment needs { std.sys.Random, Images } fails { Violations, std.sys.IoError } {
-    assess(text, false, .None)?
+    assess_text(text, false)?
 }
 
 pub fn inspect(text: str) -> Assessment needs { std.sys.Random, Images } fails { Violations, std.sys.IoError } {
-    assess(text, true, .None)?
+    assess_text(text, true)?
 }
 
 pub struct Assessment {
@@ -18,10 +18,21 @@ pub struct Violations {
     pub problems: Vec<Problem>,
 }
 
-priv fn assess(text: str, details: bool, files: Option<view PackagedFiles>) -> Assessment needs { std.sys.Random, Images }
+priv fn assess_text(text: str, details: bool) -> Assessment needs { std.sys.Random, Images }
     fails { Violations, std.sys.IoError } {
-    if files.is_none() && declares_551(text) { return assess_551(text, details, [])? }
-    assess_7(text, details, files)?
+    if header_551(text).declared { return assess_551(text, details, [])? }
+    assess_7(text, details, .None)?
+}
+
+priv fn assess_bytes(bytes: [u8], details: bool) -> Assessment needs { std.sys.Random, Images }
+    fails { std.Malformed, Violations, std.sys.IoError } {
+    let header = header_551(bytes)
+    if header.declared {
+        let (text, problems) = decode_551(bytes, header)
+        return assess_551(text, details, move problems)?
+    }
+    let text = std.text.from_utf8_slice(bytes)?
+    if details { inspect(text)? } else { validate(text)? }
 }
 
 priv fn check_document(mut parsed: Parsed) {

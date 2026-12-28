@@ -28,7 +28,7 @@ test "validate accepts GEDCOM 5.5.1 files in each chapter 3 encoding" {
             let diagnostics = std.sys.Stdio.Capture.stderr_text()?
             if status == 1 && !diagnostics.is_empty() && diagnostics == fixture_diagnostics_551()? {
                 let bytes = std.sys.Fs.read("tree.ged")?
-                let (_, errors) = decode_551(bytes)
+                let (_, errors) = decode_551(bytes, header_551(bytes))
                 compare_problem_kinds(mut report, charset, "decode", errors, [])
                 continue
             }

@@ -41,14 +41,10 @@ priv fn validate_file(path: str, details: bool) -> u8 needs { std.sys.Fs, std.sy
     let result = try {
         if archive {
             validate_gedzip(bytes, details)?
-        } else if declares_551(bytes) {
-            let (text, problems) = decode_551(bytes)
-            assess_551(text, details, move problems)?
         } else {
             let directory = std.path.parent(path) ?? ""
-            let text = std.text.from_utf8(bytes)?
             provide { LocalImages(move directory) } {
-                if details { inspect(text)? } else { validate(text)? }
+                assess_bytes(bytes, details)?
             }
         }
     } catch {

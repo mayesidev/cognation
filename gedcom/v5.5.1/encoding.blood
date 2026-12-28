@@ -6,7 +6,7 @@ priv enum Units551 { Narrow, Little, Big }
 priv struct Header551 {
     units: Units551 = .Narrow,
     bom: u64 = 0,
-    version: str = "",
+    declared: bool = false,
     charset: str = "",
     charset_line: u64 = 0,
 }
@@ -72,7 +72,7 @@ priv fn ascii_header_prefix_551(bytes: [u8], units: Units551) -> str {
     move result
 }
 
-priv fn header_551(bytes: [u8], version_only: bool) -> Header551 {
+priv fn header_551(bytes: [u8]) -> Header551 {
     let header = layout_551(bytes)
     let start = header.bom
     let line: u64 = 0
@@ -95,16 +95,13 @@ priv fn header_551(bytes: [u8], version_only: bool) -> Header551 {
                 header.charset = raw[7..raw.len()].clone()
                 header.charset_line = line
             }
-        } else if gedc && raw.starts_with("2 VERS ") && header.version.is_empty() {
-            header.version = raw[7..raw.len()].clone()
+        } else if gedc && raw.starts_with("2 VERS ") && !header.declared {
+            if raw != "2 VERS $VERSION_551" { break }
+            header.declared = true
         }
-        if !header.version.is_empty() && (version_only || header.charset_line != 0) { break }
+        if header.declared && header.charset_line != 0 { break }
     }
     move header
-}
-
-priv fn declares_551(bytes: [u8]) -> bool {
-    header_551(bytes, true).version == "5.5.1"
 }
 
 priv fn ansel_scalar(b: u8) -> u32 {
@@ -182,8 +179,7 @@ priv fn encoding_551(header: Header551, mut problems: Vec<Problem>) -> str {
     move actual
 }
 
-priv fn decode_551(bytes: [u8]) -> (str, Vec<Problem>) {
-    let header = header_551(bytes, false)
+priv fn decode_551(bytes: [u8], header: Header551) -> (str, Vec<Problem>) {
     let problems: Vec<Problem> = []
     if (header.bom == 3 && header.units != .Narrow)
         || (header.bom == 2 && (header.units == .Narrow || (bytes[0] == 0xFF) != (header.units == .Little))) {
