@@ -62,7 +62,11 @@ priv fn legacy_reject(mut report: Report, rule: str, text: str, line: u64, expec
 
 priv fn expect_invalid_value_551(mut report: Report, rule: str, text: str, line: u64, tag: str, primitive: str)
     fails { std.sys.IoError } {
-    let errors = field_errors_551(text, line)?
+    compare_invalid_value_551(mut report, rule, text, field_errors_551(text, line)?, line, tag, primitive)
+}
+
+priv fn compare_invalid_value_551(mut report: Report, rule: str, text: str, errors: Vec<Problem>,
+    line: u64, tag: str, primitive: str) {
     let _ = report.rules.insert(rule.clone())
     if errors.len() == 1 && errors[0].line == line &&
         errors[0].kind is .Legacy { rule: .InvalidValue { tag: field_tag, primitive: field_type, .. } } &&

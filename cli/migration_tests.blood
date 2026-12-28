@@ -1,16 +1,27 @@
 namespace cognation
 
+priv enum GuideInput {
+    Valid,
+    InvalidValue { line: u64, tag: str, primitive: str },
+    Problem { line: u64, kind: ProblemKind },
+}
+
 // Compare whole records, including parent levels, multiplicity and both ends
 // of pointers. The guide's fragments need a header, submitter and trailer.
 priv fn guide_example(mut report: Report, rule: str, records: str, expected: str,
-    strict: bool = true, review: str = "", source_header: str = "", target_header: str = "")
+    review: str = "", input: GuideInput = .Valid, source_header: str = "", target_header: str = "")
     fails { std.sys.IoError, std.Malformed } {
     let source = if source_header.is_empty() { legacy_document(records) }
         else { "$source_header$SUBMITTER_551${records}0 TRLR\n" }
     let header = if target_header.is_empty() { "1 SOUR Test\n1 SUBM @S@\n" } else { target_header.clone() }
     let target = "\u{FEFF}0 HEAD\n1 GEDC\n2 VERS 7.0\n$header$SUBMITTER_551${expected}0 TRLR\n"
     let input_errors = violations(source)?
-    compare_rule(mut report, "$rule input", "$strict", "${input_errors.is_empty()}")
+    match input {
+        .Valid => compare_problem_kinds(mut report, "$rule input", source, input_errors, []),
+        .Problem { line, kind } => compare_single_problem_551(mut report, "$rule input", source, input_errors, line, kind),
+        .InvalidValue { line, tag, primitive } =>
+            compare_invalid_value_551(mut report, "$rule input", source, input_errors, line, tag, primitive)
+    }
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
         std.sys.write_text("in.ged", source)?
         let status = run(["convert", "in.ged", "out.ged"])?
@@ -30,17 +41,24 @@ priv fn guide_example(mut report: Report, rule: str, records: str, expected: str
     }
 }
 
-test "migration guide SEX and WAC are conversion-only exceptions" {
+test "migration guide SEX maps initial letters and defaults to U" {
     let report = Report {}
     let cases = [("M", "M"), ("f", "F"), ("U", "U"), ("Male", "M"), ("Female", "F"),
         ("Unknown", "U"), ("X", "X"), ("x-other", "X"), ("other", "U")]
     for (value, code) in cases {
         let strict = value == "M" || value == "f" || value == "U"
+        let input: GuideInput = if strict { .Valid } else { .InvalidValue { line: 11, tag: "SEX", primitive: "SEX_VALUE" } }
         guide_example(mut report, "SEX $value", "0 @I@ INDI\n1 SEX $value\n", "0 @I@ INDI\n1 SEX $code\n",
-            strict, if strict { "" } else { "SEX" })?
+            if strict { "" } else { "SEX" }, input)?
     }
+    finish_report(report, "https://gedcom.io/migrate/#sex-values")
+}
+
+test "migration guide WAC preserves ordinance details under INIL" {
+    let report = Report {}
     let details = "2 DATE 1900\n2 TEMP ABC\n2 STAT COMPLETED\n3 DATE 1 JAN 1900\n2 NOTE Text\n2 SOUR @B@\n0 @B@ SOUR\n1 TITL Book\n"
-    guide_example(mut report, "WAC", "0 @I@ INDI\n1 WAC\n$details", "0 @I@ INDI\n1 INIL\n$details", false, "WAC")?
+    guide_example(mut report, "WAC", "0 @I@ INDI\n1 WAC\n$details", "0 @I@ INDI\n1 INIL\n$details", "WAC",
+        .Problem { line: 11, kind: .ForbiddenChild { parent: "INDI", child: "WAC" } })?
     finish_report(report, "https://gedcom.io/migrate/#wac")
 }
 
@@ -52,30 +70,42 @@ test "migration guide multimedia table and GEDCOM 7 section 2.10 extension media
     for (form, mime) in types {
         let strict = form != "jpeg" && form != "tiff"
         let warning = if strict { "" } else { "FORM" }
+        let inline: GuideInput = if strict { .Valid } else { .InvalidValue { line: 13, tag: "FORM", primitive: "MULTIMEDIA_FORMAT" } }
+        let record: GuideInput = if strict { .Valid } else { .InvalidValue { line: 12, tag: "FORM", primitive: "MULTIMEDIA_FORMAT" } }
         let file = "FILE media/item.$form"
         guide_example(mut report, "inline $form", "0 @I@ INDI\n1 OBJE\n2 $file\n3 FORM $form\n",
-            "0 @I@ INDI\n1 OBJE @C1@\n0 @C1@ OBJE\n1 $file\n2 FORM $mime\n", strict, warning)?
+            "0 @I@ INDI\n1 OBJE @C1@\n0 @C1@ OBJE\n1 $file\n2 FORM $mime\n", warning, inline)?
         guide_example(mut report, "record $form", "0 @M@ OBJE\n1 $file\n2 FORM $form\n",
-            "0 @M@ OBJE\n1 $file\n2 FORM $mime\n", strict, warning)?
+            "0 @M@ OBJE\n1 $file\n2 FORM $mime\n", warning, record)?
     }
-    let person = "0 @I1@ INDI\n1 NAME John /Smith/\n"
-    let title = "2 TITL John Smith, February 4, 1896\n"
-    guide_example(mut report, "drive letter", "${person}1 OBJE\n2 FILE d:\\Media\\1896-02-04-John-Smith.jpg\n3 FORM jpg\n$title",
-        "${person}1 OBJE @C1@\n0 @C1@ OBJE\n1 FILE file:///d:/Media/1896-02-04-John-Smith.jpg\n2 FORM image/jpeg\n$title", true, "Absolute")?
     finish_report(report, "https://gedcom.io/migrate/#non-pointer-obje-substructures")
 }
 
-test "migration guide name pieces and every ROMN and FONE system" {
+test "migration guide inline OBJE keeps the Windows drive and moves the title under FILE" {
+    let report = Report {}
+    let person = "0 @I1@ INDI\n1 NAME John /Smith/\n"
+    let title = "2 TITL John Smith, February 4, 1896\n"
+    guide_example(mut report, "drive letter", "${person}1 OBJE\n2 FILE d:\\Media\\1896-02-04-John-Smith.jpg\n3 FORM jpg\n$title",
+        "${person}1 OBJE @C1@\n0 @C1@ OBJE\n1 FILE file:///d:/Media/1896-02-04-John-Smith.jpg\n2 FORM image/jpeg\n$title", "Absolute")?
+    finish_report(report, "https://gedcom.io/migrate/#non-pointer-obje-substructures")
+}
+
+test "migration guide name pieces distinguish alternatives from compound names" {
     let report = Report {}
     let name = "0 @I@ INDI\n1 NAME Velislava Velcheva /Marinova/\n2 GIVN Velislava Velcheva\n"
     guide_example(mut report, "alternatives", "${name}2 SURN Marinova, Marinov, Marinovi\n",
-        "${name}2 SURN Marinova\n2 SURN Marinov\n2 SURN Marinovi\n", true, "SURN")?
+        "${name}2 SURN Marinova\n2 SURN Marinov\n2 SURN Marinovi\n", "SURN")?
     let juan = "0 @I@ INDI\n1 NAME Juan /Hernandez Martinez/\n2 GIVN Juan\n"
-    guide_example(mut report, "compound", "${juan}2 SURN Hernandez, Martinez\n", "${juan}2 SURN Hernandez Martinez\n", true, "SURN")?
+    guide_example(mut report, "compound", "${juan}2 SURN Hernandez, Martinez\n", "${juan}2 SURN Hernandez Martinez\n", "SURN")?
     guide_example(mut report, "articles", "0 @I@ INDI\n1 NAME /de la Cruz/\n2 SPFX de, la\n",
-        "0 @I@ INDI\n1 NAME /de la Cruz/\n2 SPFX de la\n", true, "SPFX")?
+        "0 @I@ INDI\n1 NAME /de la Cruz/\n2 SPFX de la\n", "SPFX")?
     guide_example(mut report, "multiword alternatives", "0 @I@ INDI\n1 NAME /de la Cruz/\n2 SURN de la Cruz, del Rio\n",
-        "0 @I@ INDI\n1 NAME /de la Cruz/\n2 SURN de la Cruz\n2 SURN del Rio\n", true, "SURN")?
+        "0 @I@ INDI\n1 NAME /de la Cruz/\n2 SURN de la Cruz\n2 SURN del Rio\n", "SURN")?
+    finish_report(report, "https://gedcom.io/migrate/#name-piece-values")
+}
+
+test "migration guide ROMN and FONE preserve transcriptions and identify each script" {
+    let report = Report {}
     let original = "0 @I@ INDI\n1 NAME /橘/ 逸勢\n"
     guide_example(mut report, "scripts", "${original}2 ROMN /Tachibana/ no Hayanari\n3 TYPE romaji\n2 FONE /たちばな/ の はやなり\n3 TYPE kana\n",
         "${original}2 TRAN /Tachibana/ no Hayanari\n3 LANG ja-Latn\n2 TRAN /たちばな/ の はやなり\n3 LANG ja-Hrkt\n")?
@@ -83,7 +113,7 @@ test "migration guide name pieces and every ROMN and FONE system" {
         ("ROMN", "romaji", "ja-Latn"), ("ROMN", "wadegiles", "zh-Latn-wadegile")]
     for (tag, system, language) in scripts {
         guide_example(mut report, system, "${original}2 $tag Test\n3 TYPE $system\n", "${original}2 TRAN Test\n3 LANG $language\n",
-            true, if system == "pinyin" { "Pinyin" } else { "" })?
+            if system == "pinyin" { "Pinyin" } else { "" })?
     }
-    finish_report(report, "https://gedcom.io/migrate/#name-piece-values")
+    finish_report(report, "https://gedcom.io/migrate/#romn-fone")
 }

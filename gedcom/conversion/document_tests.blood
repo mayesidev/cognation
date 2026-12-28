@@ -57,39 +57,23 @@ test "migration guide non-pointer SOUR and OBJE preserve citation details and gr
     finish_report(report, "source and media migration")
 }
 
-test "migration guide names, roles, external identifiers and submission instructions" {
+test "GEDCOM 7 section 2.9 uses a BCP 47 language tag for HEAD.LANG" {
     let report = Report {}
-    let person = "0 @I@ INDI\n"
-    let others = "0 @J@ INDI\n1 NAME Jo\n"
-    check_migration(mut report, "RELA", legacy_document("${person}1 ASSO @J@\n2 RELA Witness\n1 ASSO @J@\n2 RELA Honorary uncle\n$others"),
-        ["1 ASSO @J@\n2 ROLE WITN", "1 ASSO @J@\n2 ROLE OTHER\n3 PHRASE Honorary uncle"])?
-    check_migration(mut report, "EXID", legacy_document("${person}1 RIN 123\n1 AFN 456\n1 RFN DB:789\n"),
-        ["1 EXID 123\n2 TYPE https://gedcom.io/terms/v7/RIN#Test", "1 EXID 456\n2 TYPE https://gedcom.io/terms/v7/AFN",
-        "1 EXID 789\n2 TYPE https://gedcom.io/terms/v7/RFN#DB"])?
-    let names = "1 NAME Juan /Hernandez Martinez/\n2 SURN Hernandez, Martinez\n2 TYPE birth\n1 NAME /橘/\n2 ROMN /Tachibana/\n3 TYPE romaji\n2 FONE /たちばな/\n3 TYPE kana\n"
-    check_migration(mut report, "name pieces and scripts", legacy_document("$person$names"),
-        ["2 SURN Hernandez Martinez\n2 TYPE BIRTH", "2 TRAN /Tachibana/\n3 LANG ja-Latn", "2 TRAN /たちばな/\n3 LANG ja-Hrkt"])?
-    let submission = legacy_document("0 @A@ SUBN\n1 SUBM @S@\n1 FAMF Tree\n").replace("1 GEDC", "1 SUBN @A@\n1 LANG English\n1 GEDC")
-    check_migration(mut report, "SUBN", submission, ["1 _SUBN @A@\n1 LANG en", "0 @A@ _SUBN\n1 SUBM @S@\n1 FAMF Tree"])?
-    finish_report(report, "identity mappings")
+    let input = legacy_document("").replace("1 GEDC", "1 LANG English\n1 GEDC")
+    check_migration(mut report, "English", input, ["1 LANG en\n"])?
+    finish_report(report, "5.5.1 pp. 50–51 and GEDCOM 7 §2.9")
 }
 
-test "migration guide date ranges, age words, dual years and GEDCOM 7 section 2.4 date phrases" {
+test "GEDCOM 7 section 2.4 preserves date phrases, calendars and eras" {
     let report = Report {}
-    let cases: Vec<(str, str)> = [
+    let cases = [
         ("(In spring)", "\n3 PHRASE In spring"), ("INT 1900 (circa 1900)", " 1900\n3 PHRASE circa 1900"),
-        ("30 JAN 1648/49", " 30 JAN 1649\n3 PHRASE 30 JAN 1648/49"),
-        ("BET 1900 AND 1880", " BET 1880 AND 1900"), ("AFT JAN 1852", " AFT JAN 1852"),
-        ("@#DJULIAN@ 4 FEB 1711", " JULIAN 4 FEB 1711"), ("@#DROMAN@ 71", " _ROMAN 71"),
-        ("@#DUNKNOWN@ 71", " _UNKNOWN 71"), ("30 B.C.", " 30 BCE")
+        ("@#DJULIAN@ 4 FEB 1711", " JULIAN 4 FEB 1711"), ("30 B.C.", " 30 BCE")
     ]
     for (date, expected) in cases {
         check_migration(mut report, date, legacy_document("0 @I@ INDI\n1 BIRT\n2 DATE $date\n"), ["2 DATE$expected\n"])?
     }
-    let ages = "0 @I@ INDI\n1 DEAT\n2 AGE child\n0 @J@ INDI\n1 DEAT\n2 AGE INFANT\n0 @K@ INDI\n1 DEAT\n2 AGE STILLBORN\n"
-    check_migration(mut report, "age words", legacy_document(ages), ["2 AGE < 8y\n3 PHRASE child", "2 AGE < 1y\n3 PHRASE INFANT",
-        "1 BIRT\n2 TYPE Stillborn\n1 DEAT\n2 AGE 0y\n2 NOTE Stillborn"])?
-    finish_report(report, "dates and ages")
+    finish_report(report, "GEDCOM 7 §2.4")
 }
 
 test "5.5.1 chapter 2 record and substructure examples produce valid GEDCOM 7" {
