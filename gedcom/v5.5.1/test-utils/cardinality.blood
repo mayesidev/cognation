@@ -110,12 +110,8 @@ priv fn declaration_551(fixture: Context551) -> str {
     fixture.name.clone()
 }
 
-priv fn name_piece_551(tag: str) -> bool {
-    contains_token("NPFX GIVN NICK SPFX SURN NSFX", tag)
-}
-
 priv fn occurrence_rule_551(fixture: Context551, tag: str, count: str) -> str {
-    let declaration = if name_piece_551(tag) { "PERSONAL_NAME_PIECES" } else { declaration_551(fixture) }
+    let declaration = if contains_token(NAME_PIECES_551, tag) { "PERSONAL_NAME_PIECES" } else { declaration_551(fixture) }
     "$declaration.$tag {$count}"
 }
 
@@ -197,7 +193,7 @@ priv fn check_children_551(mut report: Report, fixture: Context551)
                 let duplicate = ProblemKind.DuplicateChild { parent: parent.clone(), child: tag.clone() }
                 let line = prefix.lines().len() + 1
                 expect_occurrence_error_551(mut report, rule, "$twice$suffix", line, duplicate)?
-                if name_piece_551(tag) {
+                if contains_token(NAME_PIECES_551, tag) {
                     expect_occurrence_error_551(mut report, rule, "$prefix$level $tag la\n$suffix", line, duplicate)?
                 }
             } else {

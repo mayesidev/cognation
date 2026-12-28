@@ -1,5 +1,7 @@
 namespace cognation
 
+priv const NAME_PIECES_551: str = "NPFX GIVN NICK SPFX SURN NSFX"
+
 priv fn fixture_field_551(context: str, tag: str, count: LegacyCount) -> LegacyRule {
     let (primitive, child) = match "$context.$tag" {
         "HEAD.SOUR" => ("APPROVED_SYSTEM_ID", "HEAD-SOUR"),
