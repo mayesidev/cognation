@@ -52,34 +52,6 @@ priv fn field_sizes_551() -> Vec<str> {
     ]
 }
 
-test "GEDCOM 5.5.1 pp. 41–65 with errata count characters at both field size boundaries" {
-    let report = Report {}
-    let sizes = field_sizes_551()
-    compare_rule(mut report, "size declarations", "143", "${sizes.len()}")
-    for declaration in sizes {
-        let fields = declaration.split(":")
-        let minimum = std.num.parse_u64(fields[1])?
-        let maximum = std.num.parse_u64(fields[2])?
-        if minimum > 1 { check_legacy_size(mut report, fields[0], minimum - 1, true) }
-        check_legacy_size(mut report, fields[0], minimum, false)
-        check_legacy_size(mut report, fields[0], maximum, false)
-        check_legacy_size(mut report, fields[0], maximum + 1, true)
-    }
-    finish_report(report, "GEDCOM 5.5.1 field size recommendations")
-}
-
-test "5.5.1 pp. 31 and 41 count characters in ADDR.CITY and treat field size as storage guidance" {
-    let report = Report {}
-    for length in 59..=61 {
-        let city = std.text.repeat("界", length)
-        let document = legacy_document("1 ADDR Street\n2 CITY $city\n")
-        legacy_accept(mut report, "ADDRESS_CITY", document)?
-        let lines: Vec<u64> = if length > 60 { [11] } else { [] }
-        check_notice_551(mut report, "ADDRESS_CITY $length", document, .LegacyFieldSize, false, lines)?
-    }
-    finish_gedcom_report(report, "5.5.1 ADDRESS_CITY")
-}
-
 test "5.5.1 pp. 36 and 51 expressly allow short child sealing codes BIC and DNS" {
     let report = Report {}
     let records = "0 @F@ FAM\n1 NCHI 1\n0 @I@ INDI\n1 SLGC\n2 FAMC @F@\n"
@@ -156,8 +128,12 @@ priv fn size_example_551(primitive: str) -> str {
     }
 }
 
-priv fn inspect_size_551(mut report: Report, primitive: str, example: str, length: u64, expected: bool)
+priv fn check_size_boundary_551(mut report: Report, primitive: str, example: str, length: u64, expected: bool)
     fails { std.sys.IoError } {
+    if example.is_empty() {
+        check_legacy_size(mut report, primitive, length, expected)
+        return
+    }
     let rule = "$primitive ($length characters)"
     let value = match primitive {
         "CHANGE_DATE" | "PUBLICATION_DATE" | "TRANSMISSION_DATE" => "1 JAN ${std.text.repeat("1", length - 6)}",
@@ -185,23 +161,31 @@ priv fn inspect_size_551(mut report: Report, primitive: str, example: str, lengt
     check_notice_551(mut report, rule, text, .LegacyFieldSize, false, lines)?
 }
 
-test "5.5.1 pp. 23–65 inspect reports storage guidance at the affected field in a valid document" {
+test "5.5.1 pp. 23–65 with errata apply field size recommendations in characters" {
     let report = Report {}
-    let checked = Set.new<str>()
+    let declarations = Set.new<str>()
+    let documents = Set.new<str>()
     for declaration in field_sizes_551() {
         let fields = declaration.split(":")
-        let example = size_example_551(fields[0])
-        if example.is_empty() { continue }
-        let _ = checked.insert(fields[0].clone())
+        let primitive = fields[0]
+        let _ = declarations.insert(primitive.clone())
+        let example = size_example_551(primitive)
+        if !example.is_empty() { let _ = documents.insert(primitive.clone()) }
         let minimum = std.num.parse_u64(fields[1])?
         let maximum = std.num.parse_u64(fields[2])?
         if minimum > 1 {
-            inspect_size_551(mut report, fields[0], example, minimum - 1, true)?
-            inspect_size_551(mut report, fields[0], example, minimum, false)?
+            check_size_boundary_551(mut report, primitive, example, minimum - 1, true)?
+            check_size_boundary_551(mut report, primitive, example, minimum, false)?
+        } else if maximum > 1 {
+            check_legacy_size(mut report, primitive, minimum, false)
         }
-        inspect_size_551(mut report, fields[0], example, maximum, false)?
-        inspect_size_551(mut report, fields[0], example, maximum + 1, true)?
+        if !example.is_empty() && maximum > minimum + 1 {
+            check_size_boundary_551(mut report, primitive, example, maximum - 1, false)?
+        }
+        check_size_boundary_551(mut report, primitive, example, maximum, false)?
+        check_size_boundary_551(mut report, primitive, example, maximum + 1, true)?
     }
-    compare_rule(mut report, "complete document examples", "83", "${checked.len()}")
-    finish_gedcom_report(report, "5.5.1 field sizes through inspect")
+    compare_rule(mut report, "size declarations", "143", "${declarations.len()}")
+    compare_rule(mut report, "complete document examples", "83", "${documents.len()}")
+    finish_gedcom_report(report, "5.5.1 field sizes")
 }
