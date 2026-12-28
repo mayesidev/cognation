@@ -17,10 +17,13 @@ test "GEDCOM 5.5.1 pp. 54–56 personal names and their variants have five surna
 test "GEDCOM 5.5.1 pp. 54–56 and 69 allow diacritics and ellipses but remove quoted nicknames" {
     let report = Report {}
     for primitive in ["NAME_PERSONAL", "NAME_PHONETIC_VARIATION", "NAME_ROMANIZED_VARIATION"] {
-        for value in ["Élodie", "E\u{301}lodie", "Anne-Marie", "O’Neil", "O'Neil", "山田", "Pa..."] {
+        for value in ["Élodie", "E\u{301}lodie", "A\u{301}nn", "A\u{323}\u{301}nn", "किरण",
+                      "Anne-Marie", "O’Neil", "O'Neil", "山田", "Pa..."] {
             expect_legacy_value(mut report, primitive, value, true)?
         }
-        for value in ["Lee, William", "William 2", "William ２", "William + Lee", "William@@Lee", "William \"Will", "Edward \"Ted\" /Hill/"] {
+        for value in ["Lee, William", "William 2", "William ２", "Ann Ⅳ", "Ⓐnn",
+                      "A\u{1F3FB}nn", "A\u{20E3}nn", "A\u{FE0F}nn", "William + Lee", "William@@Lee",
+                      "William \"Will", "Edward \"Ted\" /Hill/"] {
             expect_legacy_value(mut report, primitive, value, false)?
         }
     }
