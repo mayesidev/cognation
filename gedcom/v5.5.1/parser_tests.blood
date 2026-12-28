@@ -20,13 +20,12 @@ test "5.5.1 pp. 12–14 non_at may follow an escape directly and @@ is literal t
     assert parsed.nodes[2].value == "@I-1@" && parsed.nodes[2].pointer
 }
 
-priv fn check_551_line(mut report: Report, rule: str, raw: str, expected: Vec<ProblemKind>)
-    fails { std.sys.IoError } {
-    let text = legacy_document("$raw\n")
-    let errors = case_errors_551(text)?
-    compare_problem_kinds(mut report, rule, std.json.encode(text), errors, expected)
+priv fn check_551_line(mut report: Report, rule: str, raw: str, expected: Vec<ProblemKind>) {
+    let errors = parse_551("$raw\n").problems
+    compare_problem_kinds(mut report, rule, std.json.encode(raw), errors, expected)
     if errors.len() == 1 && expected.len() == 1 {
-        compare_rule(mut report, rule, "line ${9 + raw.lines().len()}", "line ${errors[0].line}")
+        compare_rule(mut report, rule, "${std.json.encode(raw)} line ${raw.lines().len()}",
+            "${std.json.encode(raw)} line ${errors[0].line}")
     }
 }
 
@@ -45,12 +44,12 @@ test "5.5.1 pp. 10–17 and 21 malformed lines report the violated production" {
         ("3 NOTE a", .SkippedParent), ("0 @I@ INDI\n2 NAME A", .SkippedParent)
     ]
     for (raw, expected) in cases {
-        check_551_line(mut report, "line grammar", raw, [expected.clone()])?
+        check_551_line(mut report, "line grammar", raw, [expected.clone()])
     }
     for raw in ["0 _A-B", "0 _a"] {
         check_551_line(mut report, "tag alphabet", raw, [
             .Legacy { rule: .InvalidTag }
-        ])?
+        ])
     }
     finish_gedcom_report(report, "5.5.1 pp. 10–17 physical lines")
 }
@@ -58,46 +57,50 @@ test "5.5.1 pp. 10–17 and 21 malformed lines report the violated production" {
 test "5.5.1 pp. 11–17 XREF and pointer allow 22 characters with initial alphanum" {
     let report = Report {}
     for id in ["@_@", "@a.b-1@", "@1 2@", "@I132!1@", "@a123456789123456789é@"] {
-        check_551_line(mut report, "valid XREF", "0 $id FAM\n1 NCHI 1\n0 @I@ INDI\n1 FAMS $id", [])?
+        let parsed = parse_551("0 $id INDI\n1 ALIA $id\n")
+        compare_problem_kinds(mut report, "valid XREF", id, parsed.problems, [])
+        let retained = parsed.nodes.len() == 2 && parsed.nodes[0].xref == id &&
+            parsed.nodes[1].pointer && parsed.nodes[1].value == id
+        compare_rule(mut report, "valid XREF", "$id retained=true", "$id retained=$retained")
     }
     for id in ["@a123456789123456789é1@", "@#x@", "@-@", "@a:b@", "@a@b@", "@a", "@@"] {
         check_551_line(mut report, "invalid XREF", "0 $id INDI", [
             .Legacy { rule: .InvalidIdentifier }
-        ])?
+        ])
     }
     for id in ["@a123456789123456789é1@", "@-@", "@a:b@", "@a@b@", "@a"] {
-        check_551_line(mut report, "invalid pointer", "0 @I@ INDI\n1 FAMS $id", [.InvalidPointer { tag: "FAMS" }])?
+        check_551_line(mut report, "invalid pointer", "0 @I@ INDI\n1 FAMS $id", [.InvalidPointer { tag: "FAMS" }])
     }
     finish_gedcom_report(report, "5.5.1 XREF")
 }
 
 test "5.5.1 pp. 10–13 allow levels through 99" {
     let report = Report {}
-    let chain = "0 _ROOT abc\n"
-    for i in 1..100 { chain.push("$i 1MIXED_TAG abc\n") }
-    legacy_accept(mut report, "levels", legacy_document(chain))?
-    legacy_reject(mut report, "levels", legacy_document("${chain}100 NAME A\n"), 110, "0 through 99")?
+    let chain = "0 _ROOT abc"
+    for i in 1..100 { chain.push("\n$i 1MIXED_TAG abc") }
+    check_551_line(mut report, "levels", chain, [])
+    check_551_line(mut report, "levels", "$chain\n100 NAME A", [.Legacy { rule: .InvalidLevel }])
     finish_gedcom_report(report, "5.5.1 levels")
 }
 
 test "5.5.1 pp. 11–13 allow alphanum tags through 31 characters" {
     let report = Report {}
     let tag = "_123456789012345678901234567890"
-    legacy_accept(mut report, "tag length", legacy_document("0 $tag 1\n0 $tag 2\n"))?
-    legacy_reject(mut report, "tag length", legacy_document("0 ${tag}A 3\n"), 10, "31")?
+    check_551_line(mut report, "tag length", "0 $tag 1", [])
+    check_551_line(mut report, "tag length", "0 ${tag}A 1", [.Legacy { rule: .InvalidTag }])
     finish_gedcom_report(report, "5.5.1 tag")
 }
 
 test "5.5.1 p. 11 counts characters through the terminator before unescaping" {
     let report = Report {}
-    let value = "@@"
-    for i in 0..244 { value.push("é") }
+    let value = "@@${std.text.repeat("é", 244)}"
     for ending in ["\r", "\n", "\r\n", "\n\r"] {
         let label = std.json.encode(ending)
         let extra = if ending.len() == 1 { "a" } else { "" }
-        let line = "1 NOTE $value$extra"
-        legacy_accept(mut report, label, legacy_document("$line$ending"))?
-        legacy_reject(mut report, label, legacy_document("${line}a$ending"), 10, "255 characters")?
+        let line = "0 NOTE $value$extra"
+        compare_problem_kinds(mut report, "255 characters", label, parse_551("$line$ending").problems, [])
+        compare_problem_kinds(mut report, "256 characters", label, parse_551("${line}a$ending").problems,
+            [.Legacy { rule: .LineTooLong }])
     }
     finish_gedcom_report(report, "5.5.1 line length")
 }
@@ -105,7 +108,7 @@ test "5.5.1 p. 11 counts characters through the terminator before unescaping" {
 test "5.5.1 p. 15 recovery keeps siblings and the unterminated record, excluding orphaned descendants" {
     let parsed = parse_551("0 INDI\n1 BIRT\n1 BAD-\n2 DATE 1900\n1 SEX X\n0 TRLR")
     assert parsed.problems.len() == 2
-    assert parsed.problems[0].line == 3 && parsed.problems[0].message.contains("invalid tag")
+    assert parsed.problems[0].line == 3 && parsed.problems[0].kind is .Legacy { rule: .InvalidTag }
     assert parsed.problems[1].line == 6 && parsed.problems[1].kind is .MissingTerminator
     assert parsed.nodes.len() == 4
     assert parsed.nodes[0].incomplete && !parsed.nodes[1].incomplete
