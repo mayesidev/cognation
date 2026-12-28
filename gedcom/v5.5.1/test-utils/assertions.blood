@@ -89,7 +89,7 @@ priv fn check_field_551(mut report: Report, primitive: str, example: str, value:
     let text = example.replace("{value}", value)
     let line = example.split("{value}")[0].lines().len()
     if valid {
-        check_record_case_551(mut report, primitive, std.json.encode(text), text, line, .None)?
+        expect_valid_field_551(mut report, primitive, text, line)?
     } else {
         let path = fixture_path_551(example, line).split(".")
         expect_invalid_value_551(mut report, primitive, text, line, path[path.len() - 1], primitive)?
@@ -113,7 +113,7 @@ priv fn record_errors_551(text: str) -> Vec<Problem> fails { std.sys.IoError } {
 
 priv fn record_result_551(text: str, move parsed: Parsed, details: bool) -> (Vec<Notice>, Vec<Problem>)
     fails { std.sys.IoError } {
-    let isolation = Isolation551 { restore_values: details }
+    let isolation = Isolation551 { restore_values: true }
     checked_fixture_551(text, move parsed, details, mut isolation)?
 }
 
@@ -150,6 +150,10 @@ priv fn expect_record_error_551(mut report: Report, rule: str, text: str, line: 
     fails { std.sys.IoError } {
     let errors = field_errors_551(text, line)?
     compare_single_problem_551(mut report, rule, text, errors, line, expected)
+}
+
+priv fn expect_valid_field_551(mut report: Report, rule: str, text: str, line: u64) fails { std.sys.IoError } {
+    check_record_case_551(mut report, rule, std.json.encode(text), text, line, .None)?
 }
 
 priv fn expect_valid_records_551(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {

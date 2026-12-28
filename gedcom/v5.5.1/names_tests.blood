@@ -31,7 +31,7 @@ test "GEDCOM 5.5.1 pp. 54–56 and 69 allow diacritics and ellipses but remove q
     }
     expect_legacy_value(mut report, "NAME_PERSONAL", "William /Lee2/", false)?
     expect_legacy_value(mut report, "NAME_PERSONAL", "William /Lee/ 2", false)?
-    expect_valid_records_551(mut report, "NICK", "0 @I@ INDI\n1 NAME Edward /Hill/\n2 NICK Ted\n")?
+    expect_valid_field_551(mut report, "NICK", "0 @I@ INDI\n1 NAME Edward /Hill/\n2 NICK Ted\n", 3)?
     finish_report(report, "GEDCOM 5.5.1 name text")
 }
 

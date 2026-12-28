@@ -45,7 +45,7 @@ test "5.5.1 pp. 16, 24–28 and 64–65 typed pointers require records, even whe
         let orders: Vec<(str, u64, u64)> = [("$extension$person", 2, 4), ("$person$extension", 4, 2)]
         for (text, target_line, link_line) in orders {
             let errors: Vec<Problem> = []
-            for error in record_errors_551(text)? {
+            for error in field_errors_551(text, link_line)? {
                 if error.line == link_line { errors.push(error.clone()) }
             }
             compare_problem_kinds(mut report, link, text, errors, [.Legacy { rule: .NestedTarget {
