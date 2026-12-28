@@ -18,6 +18,8 @@ test "section 1.4 header and trailer ordering" {
 test "sections 1.3 and 1.4 a discarded record does not hide independent header and trailer errors" {
     let report = Report {}
     let cases: Vec<(str, Vec<ProblemKind>)> = [
+        ("0 @I@ INDI\n1 SEX F\n0\n0 TRLR\n", [.MissingHeader, .MissingTag]),
+        ("0\n0 @I@ INDI\n1 SEX F\n0\n0 TRLR\n", [.MissingTag, .MissingTag]),
         (document("0\n"), [.MissingTag]),
         (document("0\n0 HEAD\n1 GEDC\n2 VERS 7.0\n"), [.MissingTag, .RepeatedHeader]),
         (document("0\n0 @I@ INDI\n1 SEX F\n").replace("0 TRLR\n", ""), [.MissingTag, .MissingTrailer]),

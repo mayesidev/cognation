@@ -20,6 +20,7 @@ pub struct Parsed {
     pub nodes: Vec<Structure> = [],
     pub problems: Vec<Problem> = [],
     notices: Vec<Notice> = [],
+    lost_first_record: bool = false,
     last_lost_record: u64 = 0,
 }
 

@@ -23,7 +23,10 @@ priv fn recovery_level(mut parsed: Parsed, raw: str, line: u64, resume: Option<u
     let level = std.num.parse_u64(raw[start..end]) ?? 0
     // Descendants of a discarded node have no parent in the retained tree.
     if resume is .Some(boundary) && level >= boundary { return boundary }
-    if level == 0 { parsed.last_lost_record = line }
+    if level == 0 {
+        if parsed.nodes.is_empty() { parsed.lost_first_record = true }
+        parsed.last_lost_record = line
+    }
     let i = parsed.nodes.len()
     while i > 0 && level > 0 {
         i -= 1
