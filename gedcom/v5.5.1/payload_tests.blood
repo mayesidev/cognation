@@ -177,3 +177,21 @@ test "5.5.1 pp. 26, 37, 54 and 62 separate multimedia formats from media types" 
     }
     finish_gedcom_report(report, "5.5.1 multimedia")
 }
+
+test "5.5.1 pp. 34, 38–39, 49 and 57–61 TYPE needs a descriptive classification or method" {
+    let report = Report {}
+    for parent in ["FACT Veteran", "IDNO 42", "EVEN Lease"] {
+        let prefix = "0 @I@ INDI\n1 $parent\n2 TYPE "
+        expect_valid_records_551(mut report, parent, "${prefix}Service\n")?
+        expect_invalid_value_551(mut report, parent, "$prefix \n", 3, "TYPE", "EVENT_OR_FACT_CLASSIFICATION")?
+    }
+    for (tag, primitive, method) in [("FONE", "PHONETIC_TYPE", "kana"), ("ROMN", "ROMANIZED_TYPE", "romaji")] {
+        for (parent, level) in [("1 NAME Jo", 2u64), ("1 BIRT\n2 PLAC Rome", 3u64)] {
+            let prefix = "0 @I@ INDI\n$parent\n$level $tag Jo\n${level + 1} TYPE "
+            expect_valid_records_551(mut report, tag, "$prefix$method\n")?
+            expect_invalid_value_551(mut report, tag, "$prefix \n", level + 2, "TYPE", primitive)?
+        }
+    }
+    expect_valid_records_551(mut report, "free text", "0 @N@ NOTE  \n1 CONT  \n")?
+    finish_gedcom_report(report, "5.5.1 classification text")
+}
