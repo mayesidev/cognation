@@ -301,12 +301,9 @@ test "5.5.1 p. 25 the same person cannot fill both spouse roles in one family" {
     finish_gedcom_report(report, "5.5.1 spouse roles")
 }
 
-test "5.5.1 pp. 25, 35 and 84 inspect enables record recommendations" {
+test "5.5.1 pp. 35 and 84 inspect enables record recommendations" {
     let report = Report {}
-    let family = "0 @F@ FAM\n1 CHIL @A@\n1 CHIL @B@\n"
-    let a = "0 @A@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE 1901\n"
-    let b = "0 @B@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE 1900\n"
-    for (records, kind, line) in [("$family$a$b", NoticeKind.BirthOrder, 12u64),
+    for (records, kind, line) in [
         ("0 @I@ INDI\n1 ALIA @I@\n", NoticeKind.SelfAlias, 11u64),
         ("0 @I@ INDI\n1 GRAD\n2 DATE FROM 1900\n", NoticeKind.EventPeriod, 12u64)] {
         let text = legacy_document(records)

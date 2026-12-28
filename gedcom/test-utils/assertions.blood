@@ -38,3 +38,14 @@ priv fn violations(text: str) -> Vec<Problem> fails { std.sys.IoError } {
         }
     }
 }
+
+priv fn compare_notice_lines(mut report: Report, rule: str, example: str, notices: Vec<Notice>, kind: NoticeKind,
+    unverified: bool, lines: Vec<u64>) {
+    let actual: Vec<u64> = []
+    for item in notices {
+        if item.kind != kind { continue }
+        actual.push(item.line)
+        compare_rule(mut report, rule, "$example unverified=$unverified", "$example unverified=${item.unverified}")
+    }
+    compare_rule(mut report, rule, "$example ${std.json.encode(lines)}", "$example ${std.json.encode(actual)}")
+}

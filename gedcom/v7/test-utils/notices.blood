@@ -36,11 +36,5 @@ priv fn expect_notice_lines(mut report: Report, rule: str, text: str, kind: Noti
             _ => ?
         }
     }
-    let lines: Vec<u64> = []
-    for item in result.notices {
-        if item.kind != kind { continue }
-        lines.push(item.line)
-        compare_rule(mut report, rule, "unverified=$unverified", "unverified=${item.unverified}")
-    }
-    compare_rule(mut report, rule, std.json.encode(expected), std.json.encode(lines))
+    compare_notice_lines(mut report, rule, std.json.encode(text), result.notices, kind, unverified, expected)
 }
