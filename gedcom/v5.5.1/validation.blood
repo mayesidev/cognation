@@ -10,10 +10,10 @@ priv fn assess_551(text: str, details: bool, move encoding: Vec<Problem>) -> Ass
 priv fn check_transmission_551(text: str, details: bool, move encoding: Vec<Problem>) -> (Vec<Notice>, Vec<Problem>)
     needs { std.sys.Random } fails { std.sys.IoError } {
     let parsed = parse_551(text)
+    check_document(mut parsed)
     let problems = move parsed.problems
     for error in encoding { problems.push(error.clone()) }
     let nodes = parsed.nodes
-    if !parsed.lost_record { check_document(nodes, mut problems) }
     let records = index_records(nodes, parsed.lost_record, mut problems)?
     let notices: Vec<Notice> = []
     let structures = legacy_structures(nodes, records, details, mut notices, mut problems)
