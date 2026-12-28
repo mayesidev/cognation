@@ -1,0 +1,139 @@
+namespace cognation
+
+test "5.5.1 pp. 23–28 records and required identifiers" {
+    let report = Report {}
+    let records: Vec<(str, str)> = [
+        ("INDI", "\n1 SEX F"), ("FAM", "\n1 NCHI 1"), ("SUBM", "\n1 NAME Jo"), ("SUBN", "\n1 SUBM @S@"),
+        ("REPO", "\n1 NAME Archive"), ("SOUR", "\n1 TITL Book"), ("NOTE", " Text"), ("OBJE", "\n1 FILE a.jpg\n2 FORM jpg")
+    ]
+    for (tag, content) in records {
+        let support = if tag == "SUBN" { SUBMITTER_551 } else { "" }
+        expect_valid_records_551(mut report, tag, "0 @1@ $tag$content\n$support")?
+        expect_record_error_551(mut report, tag, "0 $tag$content\n$support", 1,
+            .Legacy { rule: .MissingIdentifier { tag: tag.clone() } })?
+    }
+    finish_gedcom_report(report, "5.5.1 required record identifiers")
+}
+
+test "5.5.1 pp. 23 and 28 allow at most one submission record" {
+    let report = Report {}
+    expect_valid_records_551(mut report, "zero submissions", SUBMITTER_551)?
+    expect_valid_records_551(mut report, "one submission", "0 @A@ SUBN\n1 SUBM @S@\n$SUBMITTER_551")?
+    let submission = "0 @A@ SUBN\n1 SUBM @S@\n0 @B@ SUBN\n1 SUBM @S@\n"
+    expect_record_error_551(mut report, "SUBN", "$submission$SUBMITTER_551", 3, .Legacy { rule: .RepeatedSubmission })?
+    finish_gedcom_report(report, "5.5.1 SUBMISSION_RECORD")
+}
+
+test "5.5.1 pp. 10 and 21 require a value, pointer or child even in extensions" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n"
+    expect_record_error_551(mut report, "record", person, 1, .EmptyStructure { tag: "INDI" })?
+    expect_valid_records_551(mut report, "record", "${person}1 NAME Jo\n")?
+    for field in ["0 _FLAG", "${person}1 _FLAG", "${person}1 _GROUP\n2 _FLAG"] {
+        let line = field.lines().len()
+        expect_record_error_551(mut report, "_FLAG", "$field\n$SUBMITTER_551", line, .EmptyStructure { tag: "_FLAG" })?
+        for value in [" Y", " @S@"] {
+            expect_valid_records_551(mut report, "_FLAG", "$field$value\n$SUBMITTER_551")?
+        }
+    }
+    expect_valid_records_551(mut report, "child", "${person}1 _FLAG\n2 _TYPE Custom\n")?
+    finish_gedcom_report(report, "5.5.1 empty structures")
+}
+
+test "5.5.1 p. 31 contact fields are part of an address structure" {
+    let report = Report {}
+    let contexts: Vec<(str, str, str, u64)> = [
+        ("SUBM", SUBMITTER_551, "1", 1), ("REPO", "0 @R@ REPO\n1 NAME Archive\n", "1", 1),
+        ("CORP", "0 HEAD\n1 SOUR Test\n2 CORP Publisher\n", "3", 3)
+    ]
+    for tag in individual_events_551() { contexts.push((tag.clone(), "0 @I@ INDI\n1 $tag\n", "2", 2)) }
+    for tag in family_events_551() { contexts.push((tag.clone(), "0 @F@ FAM\n1 $tag\n", "2", 2)) }
+    for tag in attributes_551() { contexts.push((tag.clone(), "0 @I@ INDI\n1 $tag 1\n2 TYPE Custom\n", "2", 2)) }
+    for (parent, prefix, level, line) in contexts {
+        let suffix = if parent == "CORP" { legacy_document("").split("1 SOUR Test\n")[1].clone() } else { "" }
+        for field in ["PHON 5551234", "EMAIL a@@b.co", "FAX 5554567", "WWW example.org"] {
+            let rule = "contact requires ADDR"
+            let contact = "$level $field\n$suffix"
+            let example = fixture_path_551("$prefix$contact", prefix.lines().len() + 1)
+            check_record_case_551(mut report, rule, "$example without ADDR", "$prefix$contact", line,
+                .Some(.MissingChild { parent: parent.clone(), tag: parent.clone(), child: "ADDR" }))?
+            check_record_case_551(mut report, rule, "$example with ADDR", "$prefix$level ADDR Street\n$contact", line, .None)?
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 ADDRESS_STRUCTURE")
+}
+
+test "5.5.1 p. 36 SLGC requires a family link even when the ordinance has a date" {
+    let report = Report {}
+    let dated = "0 @F@ FAM\n1 NCHI 1\n0 @I@ INDI\n1 SLGC\n2 DATE 1900\n"
+    expect_record_error_551(mut report, "SLGC.FAMC", dated, 4, .MissingChild { parent: "SLGC", tag: "SLGC", child: "FAMC" })?
+    expect_valid_records_551(mut report, "SLGC.FAMC", "${dated}2 FAMC @F@\n")?
+    finish_gedcom_report(report, "5.5.1 LDS_INDIVIDUAL_ORDINANCE")
+}
+
+test "5.5.1 pp. 10–11, 21 and 37 carry a split space onto the following CONC" {
+    let report = Report {}
+    for prefix in ["0 @N@ NOTE A", "0 @N@ NOTE Text\n1 CONT A", "0 @N@ NOTE Te\n1 CONC xt"] {
+        for gap in ["", "\n", " \t\r\n"] {
+            expect_valid_records_551(mut report, "CONC", "$prefix\n${gap}1 CONC  word\n")?
+            expect_record_error_551(mut report, "CONC", "$prefix \n${gap}1 CONC word\n",
+                prefix.lines().len(), .Legacy { rule: .SplitSpace })?
+        }
+        let source = "1 SOUR Book\n2 CONT Author"
+        expect_valid_records_551(mut report, "CONC", "$prefix\n$source \n1 CONC  word\n")?
+        expect_record_error_551(mut report, "CONC", "$prefix \n$source\n1 CONC word\n",
+            prefix.lines().len(), .Legacy { rule: .SplitSpace })?
+    }
+    expect_record_error_551(mut report, "damaged continuation", "0 @N@ NOTE A \n1 BAD-\n1 CONC word\n",
+        2, .Legacy { rule: .InvalidTag })?
+    finish_gedcom_report(report, "5.5.1 CONC")
+}
+
+test "5.5.1 pp. 23–24 and Appendix A restrict level zero to the declared record types" {
+    let report = Report {}
+    let tags = standard_tags_551()
+    let distinct = Set.new<str>()
+    let records: Vec<str> = ["HEAD", "SUBN", "FAM", "INDI", "OBJE", "NOTE", "REPO", "SOUR", "SUBM", "TRLR"]
+    for tag in tags {
+        let _ = distinct.insert(tag.clone())
+        if records.contains(tag) { continue }
+        expect_record_error_551(mut report, tag, "0 @A@ $tag\n", 1, .UnknownRecord { tag: tag.clone() })?
+    }
+    compare_rule(mut report, "Appendix A", "137", "${distinct.len()}")
+    for tag in records { compare_rule(mut report, "Appendix A $tag", "true", "${distinct.contains(tag)}") }
+    expect_record_error_551(mut report, "unknown record", "0 @N@ SNOTE Text\n", 1, .UnknownRecord { tag: "SNOTE" })?
+    finish_gedcom_report(report, "5.5.1 RECORD")
+}
+
+test "5.5.1 p. 20 each occurrence of a parent has independent limits" {
+    let report = Report {}
+    let family = "0 @F@ FAM\n"
+    let first = "1 MARR\n2 DATE 1900\n2 HUSB\n3 AGE 20y\n"
+    let second = "1 MARR\n2 DATE 1910\n2 HUSB\n3 AGE 30y\n"
+    expect_valid_records_551(mut report, "event limits", "$family$first$second")?
+    expect_occurrence_error_551(mut report, "required per spouse", "$family$first${second.replace("3 AGE 30y\n", "")}",
+        8, .MissingChild { parent: "HUSB", tag: "HUSB", child: "AGE" })?
+    expect_occurrence_error_551(mut report, "single date per event", "$family$first${second}2 DATE 1911\n",
+        10, .DuplicateChild { parent: "MARR", child: "DATE" })?
+    let media = "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n1 FILE b.wav\n"
+    expect_valid_records_551(mut report, "file format", "${media}2 FORM wav\n")?
+    expect_occurrence_error_551(mut report, "second file format", media, 4, .MissingChild { parent: "FILE", tag: "FILE", child: "FORM" })?
+    finish_gedcom_report(report, "5.5.1 Minimum and maximum occurrences")
+}
+
+test "5.5.1 pp. 17, 23 and 83 extensions use underscored tags at every level" {
+    let report = Report {}
+    for (parent, context, level) in [("_GROUP", "0 @I@ INDI\n1 _GROUP\n", "2"),
+                                     ("_ITEM", "0 @I@ INDI\n1 _GROUP\n2 _ITEM\n", "3")] {
+        for tag in ["CUSTOM", "TYPE"] {
+            let text = "$context$level $tag x\n"
+            compare_problem_kinds(mut report, tag, text, record_errors_551(text)?,
+                [.ForbiddenChild { parent: parent.clone(), child: tag.clone() }])
+            let valid = "$context$level _$tag x\n"
+            compare_problem_kinds(mut report, tag, valid, record_errors_551(valid)?, [])
+        }
+    }
+    let text = "0 @I@ INDI\n1 _GROUP\n2 _TYPE custom\n1 SEX X\n"
+    expect_invalid_value_551(mut report, "SEX", text, 4, "SEX", "SEX_VALUE")?
+    finish_gedcom_report(report, "5.5.1 extensions")
+}

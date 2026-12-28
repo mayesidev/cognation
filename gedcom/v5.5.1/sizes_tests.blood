@@ -1,0 +1,309 @@
+namespace cognation
+
+priv fn check_legacy_size(mut report: Report, primitive: str, size: u64, expected: bool) {
+    let notice = legacy_value_size_notice(primitive, std.text.repeat("界", size))
+    let want = if expected { "notice" } else { "no notice" }
+    let actual = if notice.is_empty() { "no notice" } else { "notice" }
+    compare_rule(mut report, primitive, "$size characters: $want", "$size characters: $actual")
+}
+
+priv fn field_sizes_551() -> Vec<str> {
+    [
+        "ADDRESS_CITY:1:60", "ADDRESS_COUNTRY:1:60", "ADDRESS_EMAIL:5:120", "ADDRESS_FAX:5:60",
+        "ADDRESS_LINE:1:60", "ADDRESS_LINE1:1:60", "ADDRESS_LINE2:1:60", "ADDRESS_LINE3:1:60",
+        "ADDRESS_POSTAL_CODE:1:10", "ADDRESS_STATE:1:60", "ADDRESS_WEB_PAGE:5:120",
+        "ADOPTED_BY_WHICH_PARENT:1:4", "AGE_AT_EVENT:1:12", "ANCESTRAL_FILE_NUMBER:1:12",
+        "APPROVED_SYSTEM_ID:1:20", "ATTRIBUTE_DESCRIPTOR:1:90", "ATTRIBUTE_TYPE:1:4",
+        "AUTOMATED_RECORD_ID:1:12", "CASTE_NAME:1:90", "CAUSE_OF_EVENT:1:90", "CERTAINTY_ASSESSMENT:1:1",
+        "CHANGE_DATE:10:11", "CHARACTER_SET:1:8", "CHILD_LINKAGE_STATUS:1:15", "COPYRIGHT_GEDCOM_FILE:1:90",
+        "COPYRIGHT_SOURCE_DATA:1:90", "COUNT_OF_CHILDREN:1:3", "COUNT_OF_MARRIAGES:1:3", "DATE:4:35",
+        "DATE_APPROXIMATED:4:35", "DATE_CALENDAR:4:35", "DATE_CALENDAR_ESCAPE:4:15", "DATE_EXACT:10:11",
+        "DATE_FREN:4:35", "DATE_GREG:4:35", "DATE_HEBR:4:35", "DATE_JULN:4:35", "DATE_LDS_ORD:4:35",
+        "DATE_PERIOD:7:35", "DATE_PHRASE:1:35", "DATE_RANGE:8:35", "DATE_VALUE:1:35", "DAY:1:2",
+        "DESCRIPTIVE_TITLE:1:248", "DIGIT:1:1", "ENTRY_RECORDING_DATE:1:90", "EVENT_ATTRIBUTE_TYPE:1:15",
+        "EVENT_DESCRIPTOR:1:90", "EVENT_OR_FACT_CLASSIFICATION:1:90", "EVENT_TYPE_CITED_FROM:1:15",
+        "EVENT_TYPE_FAMILY:3:4", "EVENT_TYPE_INDIVIDUAL:3:4", "EVENTS_RECORDED:1:90", "FILE_NAME:1:90",
+        "GEDCOM_CONTENT_DESCRIPTION:1:248", "GEDCOM_FORM:14:20", "GENERATIONS_OF_ANCESTORS:1:4",
+        "GENERATIONS_OF_DESCENDANTS:1:4", "LANGUAGE_ID:1:15", "LANGUAGE_OF_TEXT:1:15",
+        "LANGUAGE_PREFERENCE:1:90", "LDS_BAPTISM_DATE_STATUS:5:10", "LDS_CHILD_SEALING_DATE_STATUS:5:10",
+        "LDS_ENDOWMENT_DATE_STATUS:5:10", "LDS_SPOUSE_SEALING_DATE_STATUS:3:10", "MONTH:3:3", "MONTH_FREN:4:4",
+        "MONTH_HEBR:3:3", "MULTIMEDIA_FILE_REFERENCE:1:30", "MULTIMEDIA_FORMAT:3:3", "NAME_OF_BUSINESS:1:90",
+        "NAME_OF_FAMILY_FILE:1:120", "NAME_OF_PRODUCT:1:90", "NAME_OF_REPOSITORY:1:90",
+        "NAME_OF_SOURCE_DATA:1:90", "NAME_PERSONAL:1:120", "NAME_PHONETIC_VARIATION:1:120", "NAME_PIECE:1:90",
+        "NAME_PIECE_GIVEN:1:120", "NAME_PIECE_NICKNAME:1:30", "NAME_PIECE_PREFIX:1:30",
+        "NAME_PIECE_SUFFIX:1:30", "NAME_PIECE_SURNAME:1:120", "NAME_PIECE_SURNAME_PREFIX:1:30",
+        "NAME_ROMANIZED_VARIATION:1:120", "NAME_TEXT:1:120", "NAME_TYPE:3:30", "NATIONAL_ID_NUMBER:1:30",
+        "NATIONAL_OR_TRIBAL_ORIGIN:1:120", "NEW_TAG:1:15", "NOBILITY_TYPE_TITLE:1:120", "OCCUPATION:1:90",
+        "ORDINANCE_PROCESS_FLAG:2:3", "PEDIGREE_LINKAGE_TYPE:5:7", "PERMANENT_RECORD_FILE_NUMBER:1:90",
+        "PHONE_NUMBER:1:25", "PHONETIC_TYPE:4:30", "PHYSICAL_DESCRIPTION:1:248", "PLACE_HIERARCHY:1:120",
+        "PLACE_LATITUDE:5:10", "PLACE_LIVING_ORDINANCE:1:120", "PLACE_LONGITUDE:5:11", "PLACE_NAME:1:120",
+        "PLACE_PHONETIC_VARIATION:1:120", "PLACE_ROMANIZED_VARIATION:1:120", "PLACE_TEXT:1:120",
+        "POSSESSIONS:1:248", "PUBLICATION_DATE:10:11", "RECEIVING_SYSTEM_NAME:1:20", "RECORD_IDENTIFIER:1:18",
+        "REGISTERED_RESOURCE_IDENTIFIER:1:25", "RELATION_IS_DESCRIPTOR:1:25", "RELIGIOUS_AFFILIATION:1:90",
+        "RESPONSIBLE_AGENCY:1:120", "RESTRICTION_NOTICE:6:12", "ROLE_DESCRIPTOR:1:25", "ROLE_IN_EVENT:1:27",
+        "ROMANIZED_TYPE:5:30", "SCHOLASTIC_ACHIEVEMENT:1:248", "SEX_VALUE:1:7", "SOCIAL_SECURITY_NUMBER:9:11",
+        "SOURCE_CALL_NUMBER:1:120", "SOURCE_DESCRIPTION:1:248", "SOURCE_DESCRIPTIVE_TITLE:1:248",
+        "SOURCE_FILED_BY_ENTRY:1:60", "SOURCE_JURISDICTION_PLACE:1:120", "SOURCE_MEDIA_TYPE:3:10",
+        "SOURCE_ORIGINATOR:1:248", "SOURCE_PUBLICATION_FACTS:1:248", "SUBMITTER_NAME:1:60",
+        "SUBMITTER_REGISTERED_RFN:1:30", "SUBMITTER_TEXT:1:248", "TEMPLE_CODE:4:5", "TEXT:1:248",
+        "TEXT_FROM_SOURCE:1:248", "TIME_VALUE:1:12", "TRANSMISSION_DATE:10:11", "USER_REFERENCE_NUMBER:1:20",
+        "USER_REFERENCE_TYPE:1:40", "VERSION_NUMBER:1:15", "WHERE_WITHIN_SOURCE:1:248", "YEAR:3:4",
+        "YEAR_GREG:3:7"
+    ]
+}
+
+test "5.5.1 pp. 36 and 51 expressly allow short child sealing codes BIC and DNS" {
+    let report = Report {}
+    let example = value_records_551("LDS_CHILD_SEALING_DATE_STATUS")
+    for status in ["BIC", "bic", "DNS", "dns"] {
+        let text = example.replace("{value}", status)
+        let (notices, errors) = record_result_551(text, parse_551(text, true), true)?
+        let rule = std.text.ascii_upper_str(status)
+        compare_problem_kinds(mut report, rule, text, errors, [])
+        for item in notices {
+            if item.kind == .LegacyFieldSize { compare_rule(mut report, rule, "$status accepted", item.message) }
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 LDS_CHILD_SEALING_DATE_STATUS")
+}
+
+priv fn size_example_551(primitive: str) -> str {
+    match primitive {
+        "ADDRESS_CITY" => "${SUBMITTER_551}1 ADDR Street\n2 CITY {value}\n",
+        "ADDRESS_COUNTRY" => "${SUBMITTER_551}1 ADDR Street\n2 CTRY {value}\n",
+        "ADDRESS_EMAIL" => "${SUBMITTER_551}1 ADDR Street\n1 EMAIL {value}\n",
+        "ADDRESS_FAX" => "${SUBMITTER_551}1 ADDR Street\n1 FAX {value}\n",
+        "ADDRESS_LINE" => "${SUBMITTER_551}1 ADDR {value}\n",
+        "ADDRESS_LINE1" => "${SUBMITTER_551}1 ADDR Street\n2 ADR1 {value}\n",
+        "ADDRESS_LINE2" => "${SUBMITTER_551}1 ADDR Street\n2 CONT Two\n2 ADR2 {value}\n",
+        "ADDRESS_LINE3" => "${SUBMITTER_551}1 ADDR Street\n2 CONT Two\n2 CONT Three\n2 ADR3 {value}\n",
+        "ADDRESS_POSTAL_CODE" => "${SUBMITTER_551}1 ADDR Street\n2 POST {value}\n",
+        "ADDRESS_STATE" => "${SUBMITTER_551}1 ADDR Street\n2 STAE {value}\n",
+        "ADDRESS_WEB_PAGE" => "${SUBMITTER_551}1 ADDR Street\n1 WWW {value}\n",
+        "ANCESTRAL_FILE_NUMBER" => "0 @I@ INDI\n1 AFN {value}\n",
+        "ATTRIBUTE_DESCRIPTOR" => "0 @I@ INDI\n1 FACT {value}\n2 TYPE Other\n",
+        "AUTOMATED_RECORD_ID" => "${SUBMITTER_551}1 RIN {value}\n",
+        "CASTE_NAME" => "0 @I@ INDI\n1 CAST {value}\n",
+        "CAUSE_OF_EVENT" => "0 @I@ INDI\n1 DEAT\n2 CAUS {value}\n",
+        "COPYRIGHT_GEDCOM_FILE" => legacy_document("").replace("1 SUBM", "1 COPR {value}\n1 SUBM"),
+        "COPYRIGHT_SOURCE_DATA" => legacy_document("").replace("1 SUBM", "2 DATA Book\n3 COPR {value}\n1 SUBM"),
+        "EVENT_DESCRIPTOR" => "0 @I@ INDI\n1 EVEN {value}\n2 TYPE Award\n",
+        "EVENT_OR_FACT_CLASSIFICATION" => "0 @I@ INDI\n1 EVEN\n2 TYPE {value}\n",
+        "NAME_OF_BUSINESS" => legacy_document("").replace("1 SUBM", "2 CORP {value}\n1 SUBM"),
+        "NAME_OF_FAMILY_FILE" => "0 @A@ SUBN\n1 FAMF {value}\n${SUBMITTER_551}",
+        "NAME_OF_REPOSITORY" => "0 @R@ REPO\n1 NAME {value}\n",
+        "NAME_OF_SOURCE_DATA" => legacy_document("").replace("1 SUBM", "2 DATA {value}\n1 SUBM"),
+        "NAME_PIECE_GIVEN" => "0 @I@ INDI\n1 NAME Jo\n2 GIVN {value}\n",
+        "NAME_PIECE_NICKNAME" => "0 @I@ INDI\n1 NAME Jo\n2 NICK {value}\n",
+        "NAME_PIECE_PREFIX" => "0 @I@ INDI\n1 NAME Jo\n2 NPFX {value}\n",
+        "NAME_PIECE_SUFFIX" => "0 @I@ INDI\n1 NAME Jo\n2 NSFX {value}\n",
+        "NAME_PIECE_SURNAME" => "0 @I@ INDI\n1 NAME Jo\n2 SURN {value}\n",
+        "NAME_PIECE_SURNAME_PREFIX" => "0 @I@ INDI\n1 NAME Jo\n2 SPFX {value}\n",
+        "NATIONAL_ID_NUMBER" => "0 @I@ INDI\n1 IDNO {value}\n2 TYPE Passport\n",
+        "NATIONAL_OR_TRIBAL_ORIGIN" => "0 @I@ INDI\n1 NATI {value}\n",
+        "NOBILITY_TYPE_TITLE" => "0 @I@ INDI\n1 TITL {value}\n",
+        "OCCUPATION" => "0 @I@ INDI\n1 OCCU {value}\n",
+        "PHONE_NUMBER" => "${SUBMITTER_551}1 ADDR Street\n1 PHON {value}\n",
+        "PLACE_HIERARCHY" => "0 @I@ INDI\n1 BIRT\n2 PLAC Rome\n3 FORM {value}\n",
+        "PLACE_LIVING_ORDINANCE" => "0 @I@ INDI\n1 BAPL\n2 PLAC {value}\n",
+        "PLACE_NAME" => "0 @I@ INDI\n1 BIRT\n2 PLAC {value}\n",
+        "PLACE_PHONETIC_VARIATION" => "0 @I@ INDI\n1 BIRT\n2 PLAC Rome\n3 FONE {value}\n4 TYPE kana\n",
+        "PLACE_ROMANIZED_VARIATION" => "0 @I@ INDI\n1 BIRT\n2 PLAC Rome\n3 ROMN {value}\n4 TYPE romaji\n",
+        "RECEIVING_SYSTEM_NAME" => legacy_document("").replace("1 SUBM", "1 DEST {value}\n1 SUBM"),
+        "RELATION_IS_DESCRIPTOR" => "0 @I@ INDI\n1 ASSO @I@\n2 RELA {value}\n",
+        "RELIGIOUS_AFFILIATION" => "0 @I@ INDI\n1 RELI {value}\n",
+        "RESPONSIBLE_AGENCY" => "0 @B@ SOUR\n1 DATA\n2 AGNC {value}\n",
+        "SOURCE_CALL_NUMBER" => "0 @B@ SOUR\n1 REPO\n2 CALN {value}\n",
+        "SOURCE_FILED_BY_ENTRY" => "0 @B@ SOUR\n1 ABBR {value}\n",
+        "SOURCE_JURISDICTION_PLACE" => "0 @B@ SOUR\n1 DATA\n2 EVEN BIRT\n3 PLAC {value}\n",
+        "SUBMITTER_NAME" => "0 @S@ SUBM\n1 NAME {value}\n",
+        "TEMPLE_CODE" => "0 @A@ SUBN\n1 TEMP {value}\n${SUBMITTER_551}",
+        "USER_REFERENCE_NUMBER" => "0 @I@ INDI\n1 REFN {value}\n",
+        "USER_REFERENCE_TYPE" => "0 @I@ INDI\n1 REFN A\n2 TYPE {value}\n",
+        "VERSION_NUMBER" => legacy_document("").replace("1 SUBM", "2 VERS {value}\n1 SUBM"),
+        "DESCRIPTIVE_TITLE" => "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n2 TITL {value}\n",
+        "GEDCOM_CONTENT_DESCRIPTION" => legacy_document("").replace("1 SUBM", "1 NOTE {value}\n1 SUBM"),
+        "PHYSICAL_DESCRIPTION" => "0 @I@ INDI\n1 DSCR {value}\n",
+        "POSSESSIONS" => "0 @I@ INDI\n1 PROP {value}\n",
+        "SCHOLASTIC_ACHIEVEMENT" => "0 @I@ INDI\n1 EDUC {value}\n",
+        "SOURCE_DESCRIPTION" => "0 @I@ INDI\n1 SOUR {value}\n",
+        "SOURCE_DESCRIPTIVE_TITLE" => "0 @B@ SOUR\n1 TITL {value}\n",
+        "SOURCE_ORIGINATOR" => "0 @B@ SOUR\n1 AUTH {value}\n",
+        "SOURCE_PUBLICATION_FACTS" => "0 @B@ SOUR\n1 PUBL {value}\n",
+        "SUBMITTER_TEXT" => "0 @N@ NOTE {value}\n",
+        "TEXT_FROM_SOURCE" => "0 @B@ SOUR\n1 TEXT {value}\n",
+        "WHERE_WITHIN_SOURCE" => "0 @B@ SOUR\n1 TITL Book\n0 @I@ INDI\n1 SOUR @B@\n2 PAGE {value}\n",
+        "CHANGE_DATE" | "PUBLICATION_DATE" | "TRANSMISSION_DATE" |
+        "APPROVED_SYSTEM_ID" | "COUNT_OF_CHILDREN" | "COUNT_OF_MARRIAGES" | "EVENT_TYPE_CITED_FROM" |
+        "EVENTS_RECORDED" | "FILE_NAME" | "GENERATIONS_OF_ANCESTORS" | "GENERATIONS_OF_DESCENDANTS" |
+        "MULTIMEDIA_FILE_REFERENCE" | "NAME_OF_PRODUCT" | "NAME_PERSONAL" | "NAME_PHONETIC_VARIATION" |
+        "NAME_ROMANIZED_VARIATION" | "NAME_TYPE" | "PHONETIC_TYPE" | "ROMANIZED_TYPE" | "SOCIAL_SECURITY_NUMBER" |
+        "SUBMITTER_REGISTERED_RFN" | "PLACE_LATITUDE" | "PLACE_LONGITUDE" | "DATE_VALUE" | "DATE_LDS_ORD" |
+        "DATE_PERIOD" | "ENTRY_RECORDING_DATE" | "ROLE_IN_EVENT" |
+        "AGE_AT_EVENT" | "TIME_VALUE" => value_records_551(primitive),
+        _ => ""
+    }
+}
+
+priv fn component_examples_551(primitive: str) -> Vec<str> {
+    match primitive {
+        "NEW_TAG" => ["0 @I@ INDI\n1 {value} x\n", "0 @I@ INDI\n1 _GROUP\n2 {value} x\n"],
+        "REGISTERED_RESOURCE_IDENTIFIER" => ["0 @I@ INDI\n1 RFN {value}:1\n"],
+        "RECORD_IDENTIFIER" => ["0 @I@ INDI\n1 RFN DB:{value}\n"],
+        "PERMANENT_RECORD_FILE_NUMBER" => [value_records_551(primitive)],
+        "NAME_PIECE" => ["0 @I@ INDI\n1 NAME Jo\n2 GIVN Jo, {value}\n",
+                         "0 @I@ INDI\n1 NAME Jo\n2 SURN {value}, Li\n"],
+        "EVENT_ATTRIBUTE_TYPE" => ["0 @B@ SOUR\n1 DATA\n2 EVEN BIRT, {value}\n"],
+        _ => []
+    }
+}
+
+priv fn size_boundary_value_551(primitive: str, length: u64) -> str {
+    if length == 1 && contains_token("EVENTS_RECORDED NAME_PIECE_GIVEN NAME_PIECE_SURNAME", primitive) { return "X" }
+    if length == 1 && contains_token("DATE_VALUE ENTRY_RECORDING_DATE", primitive) { return "1" }
+    match primitive {
+        "NEW_TAG" => "_${std.text.repeat("A", length - 1)}",
+        "PERMANENT_RECORD_FILE_NUMBER" => "A:${std.text.repeat("1", length - 2)}",
+        "CHANGE_DATE" | "PUBLICATION_DATE" | "TRANSMISSION_DATE" => "1 JAN ${std.text.repeat("1", length - 6)}",
+        "PLACE_LATITUDE" => "N1.${std.text.repeat("1", length - 3)}",
+        "PLACE_LONGITUDE" => "E1.${std.text.repeat("1", length - 3)}",
+        "DATE_VALUE" | "DATE_LDS_ORD" | "ENTRY_RECORDING_DATE" | "ROLE_IN_EVENT" => "(${std.text.repeat("a", length - 2)})",
+        "DATE_PERIOD" => "TO ${std.text.repeat("1", length - 3)}",
+        "EVENTS_RECORDED" => {
+            let prefix = std.text.repeat("BIRT, ", 14)
+            "$prefix${std.text.repeat("a", length - prefix.len())}"
+        },
+        "NAME_PIECE_GIVEN" | "NAME_PIECE_SURNAME" => {
+            let prefix = "${std.text.repeat("界", 60)}, "
+            "$prefix${std.text.repeat("界", length - std.text.char_count(prefix))}"
+        },
+        "AGE_AT_EVENT" => "${std.text.repeat("1", length - 1)}y",
+        "TIME_VALUE" => "12:34:56.${std.text.repeat("1", length - 9)}",
+        "COUNT_OF_CHILDREN" | "COUNT_OF_MARRIAGES" | "GENERATIONS_OF_ANCESTORS" | "GENERATIONS_OF_DESCENDANTS" |
+        "SOCIAL_SECURITY_NUMBER" | "PHONE_NUMBER" | "ADDRESS_FAX" => std.text.repeat("1", length),
+        _ => std.text.repeat("界", length)
+    }
+}
+
+priv fn check_size_boundary_551(mut report: Report, primitive: str, example: str, length: u64, expected: bool)
+    fails { std.sys.IoError } {
+    if example.is_empty() {
+        check_legacy_size(mut report, primitive, length, expected)
+        return
+    }
+    let value = size_boundary_value_551(primitive, length)
+    let line = example.split("{value}")[0].lines().len()
+    let text = example.replace("{value}", value)
+    let physical = text.lines()[line - 1]
+    let parsed = if std.text.char_count(physical) + 1 <= 255 { parse_551(text, false) } else {
+        let short = parse_551(example, false)
+        if short.nodes.len() < line || short.nodes[line - 1].value != "{value}" {
+            compare_rule(mut report, primitive, "field on line $line", std.json.encode(example))
+            return
+        }
+        short.nodes[line - 1].value = move value
+        move short
+    }
+    let (notices, errors) = record_result_551(text, move parsed, true)?
+    let label = "$length characters in ${std.json.encode(example)}"
+    if !errors.is_empty() {
+        compare_rule(mut report, primitive, "$label accepted", errors[0].message)
+        return
+    }
+    let lines: Vec<u64> = []
+    for item in notices {
+        if item.kind != .LegacyFieldSize { continue }
+        if physical.contains(" DATE ") && !item.message.starts_with("DATE $primitive ") { continue }
+        if primitive == "PERMANENT_RECORD_FILE_NUMBER" && item.message.contains("RECORD_IDENTIFIER") { continue }
+        if !component_examples_551(primitive).is_empty() && primitive != "PERMANENT_RECORD_FILE_NUMBER" &&
+            !item.message.contains(primitive) {
+            compare_rule(mut report, primitive, "$label identifies $primitive", item.message)
+        }
+        lines.push(item.line)
+        compare_rule(mut report, primitive, "$label unverified=false", "$label unverified=${item.unverified}")
+    }
+    let want = if expected { "[$line]" } else { "[]" }
+    compare_rule(mut report, primitive, "$label notices $want", "$label notices ${std.json.encode(lines)}")
+}
+
+test "5.5.1 pp. 11, 17 and 23–65 with errata apply field size recommendations in characters" {
+    let report = Report {}
+    for declaration in field_sizes_551() {
+        let fields = declaration.split(":")
+        let primitive = fields[0]
+        let minimum = std.num.parse_u64(fields[1])?
+        let maximum = std.num.parse_u64(fields[2])?
+        let components = component_examples_551(primitive)
+        if !components.is_empty() {
+            for fixture in components {
+                if primitive != "PERMANENT_RECORD_FILE_NUMBER" {
+                    check_size_boundary_551(mut report, primitive, fixture, minimum, false)?
+                }
+                for length in [maximum - 1, maximum, maximum + 1] {
+                    check_size_boundary_551(mut report, primitive, fixture, length, length > maximum)?
+                }
+                if primitive == "NEW_TAG" { check_size_boundary_551(mut report, primitive, fixture, 31, true)? }
+            }
+            continue
+        }
+        let example = size_example_551(primitive)
+        if minimum > 1 {
+            check_size_boundary_551(mut report, primitive, example, minimum - 1, true)?
+            check_size_boundary_551(mut report, primitive, example, minimum, false)?
+        } else if maximum > 1 {
+            if contains_token("AGE_AT_EVENT TIME_VALUE ROLE_IN_EVENT", primitive) {
+                check_legacy_size(mut report, primitive, minimum, false)
+            } else {
+                check_size_boundary_551(mut report, primitive, example, minimum, false)?
+            }
+        }
+        if maximum > minimum + 1 {
+            check_size_boundary_551(mut report, primitive, example, maximum - 1, false)?
+        }
+        check_size_boundary_551(mut report, primitive, example, maximum, false)?
+        check_size_boundary_551(mut report, primitive, example, maximum + 1, true)?
+    }
+    finish_gedcom_report(report, "5.5.1 field sizes")
+    assert report.rules.len() == 143
+}
+
+test "5.5.1 pp. 45–48 and 65 date components have their own recommended lengths" {
+    let report = Report {}
+    let cases: Vec<(str, str, str, str)> = [
+        ("DATE_VALUE", "1234", "123", "DATE"),
+        ("DATE_VALUE", "ABT 1234567", "ABT 12345678", "YEAR_GREG"),
+        ("DATE_VALUE", "JAN 123", "JAN 12", "YEAR_GREG"),
+        ("DATE_VALUE", "BET 1900 AND 1234567", "BET 1900 AND 12345678", "YEAR_GREG"),
+        ("DATE_VALUE", "BEF 1234", "BEF 123", "DATE_RANGE"),
+        ("DATE_VALUE", "TO 1234", "TO 123", "DATE_PERIOD"),
+        ("DATE_PERIOD", "FROM 1900 TO 1234567", "FROM 1900 TO 12345678", "YEAR_GREG"),
+        ("DATE_LDS_ORD", "INT 1234567 (A)", "INT 12345678 (A)", "YEAR_GREG"),
+        ("ENTRY_RECORDING_DATE", "(${std.text.repeat("a", 33)})", "(${std.text.repeat("a", 34)})", "DATE_VALUE")
+    ]
+    for escape in ["@#DJULIAN@", "@#DHEBREW@", "@#DFRENCH R@"] {
+        cases.push(("DATE_VALUE", "$escape 1234", "$escape 12345", "YEAR"))
+        cases.push(("DATE_VALUE", "$escape 1234", "$escape 123", "DATE_CALENDAR"))
+    }
+    for (field, within, outside, component) in cases {
+        let fixture = value_records_551(field)
+        let line = fixture.split("{value}")[0].lines().len()
+        for date in [within.clone(), outside.clone()] {
+            let text = fixture.replace("{value}", date)
+            let (notices, problems) = record_result_551(text, parse_551(text, true), true)?
+            compare_problem_kinds(mut report, component, text, problems, [])
+            let actual: Vec<u64> = []
+            for item in notices {
+                if item.kind == .LegacyFieldSize {
+                    if item.unverified || !item.message.starts_with("DATE $component ") {
+                        compare_rule(mut report, component, "$field $date warning for $component", item.message)
+                    }
+                    actual.push(item.line)
+                }
+            }
+            let expected: Vec<u64> = if date == outside { [line] } else { [] }
+            compare_rule(mut report, component, "$field $date ${std.json.encode(expected)}",
+                "$field $date ${std.json.encode(actual)}")
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 date component sizes")
+}

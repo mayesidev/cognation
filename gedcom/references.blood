@@ -12,6 +12,10 @@ priv fn index_records(nodes: Vec<Structure>, incomplete: bool, mut problems: Vec
     for i in 0..nodes.len() {
         let node = nodes[i]
         if node.xref.is_empty() { continue }
+        if node.damaged_xref {
+            let _ = records.ambiguous.insert(i)
+            continue
+        }
         if records.first.get_cloned(node.xref) is .Some(previous) {
             problems.push(problem(node.line, .DuplicateIdentifier {
                 id: node.xref.clone(), first_line: nodes[previous].line
@@ -25,20 +29,16 @@ priv fn index_records(nodes: Vec<Structure>, incomplete: bool, mut problems: Vec
     move records
 }
 
-priv fn check_pointer(node: Structure, kind: str, records: Records, nodes: Vec<Structure>)
+priv fn resolve_pointer(node: Structure, datatype: str, records: Records, nodes: Vec<Structure>)
     -> Option<u64> fails { Problem } {
-    let datatype = payload_type(kind)
-    if !kind.is_empty() && !datatype.starts_with("@") {
-        fail problem(node.line, .UnexpectedPointer { tag: node.tag.clone() })
-    }
-    if node.value == "@VOID@" { return .None }
+    if node.damaged_value { return .None }
     let .Some(index) = records.first.get_cloned(node.value) else {
         if records.incomplete { return .None }
         fail problem(node.line, .UnresolvedPointer { id: node.value.clone() })
     }
     if records.ambiguous.contains(index) { return .None }
     let target = nodes[index].tag
-    if !kind.is_empty() && datatype != "@$target" {
+    if !datatype.is_empty() && datatype != "@$target" {
         fail problem(node.line, .WrongTarget {
             tag: node.tag.clone(), target: target.clone(), expected: datatype[1..datatype.len()].clone()
         })
@@ -49,8 +49,12 @@ priv fn check_pointer(node: Structure, kind: str, records: Records, nodes: Vec<S
 priv fn check_reciprocal_family_links(nodes: Vec<Structure>, structures: Vec<Resolved>,
     records: Records, mut problems: Vec<Problem>) {
     let links = Set.new<str>()
+    let damaged_links = Set.new<u64>()
     for i in 0..structures.len() {
         if nodes[i].level != 1 || structures[structures[i].parent].kind != "record-INDI" { continue }
+        if nodes[i].damaged_value && structures[i].kind == "INDI-FAMC" {
+            let _ = damaged_links.insert(structures[i].parent)
+        }
         let .Some(family) = structures[i].target else { continue }
         if structures[i].kind == "FAMS" || structures[i].kind == "INDI-FAMC" {
             let _ = links.insert("${structures[i].parent}:${nodes[i].tag}:$family")
@@ -60,7 +64,7 @@ priv fn check_reciprocal_family_links(nodes: Vec<Structure>, structures: Vec<Res
         let family = structures[i].parent
         if structures[family].kind != "record-FAM" || records.ambiguous.contains(family) { continue }
         let .Some(person) = structures[i].target else { continue }
-        if nodes[person].incomplete { continue }
+        if nodes[person].incomplete || damaged_links.contains(person) { continue }
         let required = match structures[i].kind {
             "FAM-HUSB" | "FAM-WIFE" => "FAMS",
             "CHIL" => "FAMC",
@@ -70,21 +74,6 @@ priv fn check_reciprocal_family_links(nodes: Vec<Structure>, structures: Vec<Res
             problems.push(problem(nodes[i].line, .MissingFamilyLink {
                 person: nodes[i].value.clone(), required: move required, family_line: nodes[family].line
             }))
-        }
-    }
-}
-
-priv fn check_uids(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>)
-    needs { std.sys.Random } fails { std.sys.IoError } {
-    let owners = std.SecureMap.new<str, (u64, u64)>()?
-    for i in 0..structures.len() {
-        if structures[i].kind != "UID" || structures[i].invalid { continue }
-        let parent = structures[i].parent
-        if owners.get_cloned(nodes[i].value) is .Some(previous) {
-            let (owner, first_line) = previous
-            if owner != parent { problems.push(problem(nodes[i].line, .DuplicateUid { first_line })) }
-        } else {
-            owners.insert(nodes[i].value.clone(), (parent, nodes[i].line))
         }
     }
 }

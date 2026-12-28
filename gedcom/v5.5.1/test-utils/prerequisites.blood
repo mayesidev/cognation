@@ -1,0 +1,275 @@
+namespace cognation
+
+priv struct Isolation551 {
+    tested_requirement: str = "",
+    tested_lines: Vec<u64> = [],
+    restored: Vec<(str, Option<str>, str)> = [],
+}
+
+priv fn restore_field_551(mut rules: Vec<LegacyRule>, expected: LegacyRule) -> bool {
+    for rule in rules {
+        if rule.tag == expected.tag { return false }
+    }
+    rules.push(expected.clone())
+    true
+}
+
+priv fn restore_binding_551(mut schema: LegacySchema, context: str, tag: str) -> bool {
+    let expected = fixture_field_551(context, tag, .Optional).primitive
+    if expected.is_empty() { return false }
+    let primitive = if context == "PLAC" { "PLACE_NAME" } else { "" }
+    let rules = schema.children.get_cloned(context) ?? legacy_child_rules(context, primitive)
+    for i in 0..rules.len() {
+        if rules[i].tag != tag || rules[i].primitive == expected { continue }
+        rules[i].primitive = move expected
+        schema.children.insert(context.clone(), move rules)
+        return true
+    }
+    false
+}
+
+priv fn blocked_paths_551(nodes: Vec<Structure>, errors: Vec<Problem>, mut schema: LegacySchema, mut isolation: Isolation551)
+    -> (Map<str, str>, bool) needs { std.sys.Random } fails { std.sys.IoError } {
+    let bindings = Map.new<u64, str>()
+    let blocked = Map.new<str, str>()
+    let missing = Map.new<u64, Vec<str>>()
+    let forbidden = Map.new<u64, str>()
+    for error in errors {
+        match error.kind {
+            .WrongTarget { .. } | .UnexpectedPointer { .. } | .Legacy { rule: .NestedTarget { .. } }
+                => bindings.insert(error.line, ""),
+            .Legacy { rule: .InvalidValue { primitive, .. } } => bindings.insert(error.line, primitive.clone()),
+            .ForbiddenChild { .. } => { forbidden.insert(error.line, error.message.clone()) },
+            .MissingChild { child, .. } => missing.push_entry(error.line, child.clone()),
+            _ => ()
+        }
+    }
+    if forbidden.is_empty() && missing.is_empty() && bindings.is_empty() { return (move blocked, false) }
+    let changed = false
+    let problems: Vec<Problem> = []
+    let notices: Vec<Notice> = []
+    let records = index_records(nodes, false, mut problems)?
+    let structures = legacy_structures(nodes, records, false, schema.clone(), mut notices, mut problems)
+    let tested = Set.new<str>()
+    for i in 0..nodes.len() {
+        if isolation.tested_lines.contains(nodes[i].line) && nodes[i].level > 0 {
+            let _ = tested.insert("${structures[structures[i].parent].kind}.${nodes[i].tag}")
+        }
+    }
+    for i in 0..nodes.len() {
+        let node = nodes[i]
+        if node.level > 0 && bindings.lookup(node.line) is .Some(primitive) {
+            let context = structures[structures[i].parent].kind
+            if !tested.contains("$context.${node.tag}") && restore_binding_551(mut schema, context, node.tag) {
+                changed = true
+                if !node.pointer {
+                    let message = "line ${node.line} rejected ${node.tag} ${node.value} as $primitive"
+                    isolation.restored.push(("$context.${node.tag}", .None, move message))
+                }
+            }
+        }
+        if forbidden.lookup(node.line) is .Some(message) {
+            let parent = structures[structures[i].parent].kind
+            blocked.insert("$parent.${node.tag}", message.clone())
+        }
+        if missing.lookup(node.line) is .Some(tags) {
+            for tag in tags { blocked.insert("${structures[i].kind}.$tag", "missing $tag under ${node.tag}") }
+        }
+    }
+    (move blocked, changed)
+}
+
+priv fn context_examples_551(kind: str) -> Examples551 {
+    let fixtures = match kind {
+        "date-value" => date_value_contexts_551(),
+        "continued" => continuation_contexts_551(),
+        "HEAD" | "HEAD-SOUR" | "HEAD-DATA" | "CORP" | "GEDC" | "CHAR" | "HEAD-PLAC" => header_contexts_551(),
+        "record-INDI" | "record-FAM" => family_and_individual_contexts_551(),
+        "record-SUBM" => submitter_contexts_551(),
+        "record-OBJE" | "record-SOUR" | "record-REPO" | "record-NOTE" | "record-SUBN" => other_record_contexts_551(),
+        "ADDR" | "REFN" | "CHAN" | "exact-date" => common_contexts_551(),
+        "family-event" | "spouse-age" => family_event_contexts_551(),
+        "birth" | "event" | "adoption" | "classified" | "attribute" | "description" => individual_event_contexts_551(),
+        "ASSO" | "INDI-FAMC" | "ADOP-FAMC" | "FAMS" => relationship_contexts_551(),
+        "BAPL" | "ENDL" | "SLGC" | "SLGS" | "ordinance-status" => ordinance_contexts_551(),
+        "OBJE-FILE" | "OBJE-FILE-FORM" | "inline-object" | "inline-file" | "inline-format" | "inline-note" =>
+            media_and_note_contexts_551(),
+        "name" | "name-FONE" | "name-ROMN" | "PLAC" | "place-FONE" | "place-ROMN" | "MAP" => name_and_place_contexts_551(),
+        "source-data" | "recorded-event" | "repository" | "CALN" | "citation" | "cited-event" |
+        "citation-data" | "inline-source" => source_contexts_551(),
+        _ => []
+    }
+    for fixture in fixtures {
+        if fixture.kind == kind { return fixture.examples.clone() }
+    }
+    Examples551 {}
+}
+
+priv fn restore_context_551(mut schema: LegacySchema, context: str, blocked: Map<str, str>,
+    mut isolation: Isolation551) -> bool {
+    let primitive = match context {
+        "description" => "PHYSICAL_DESCRIPTION", "PLAC" => "PLACE_NAME",
+        "inline-note" | "record-NOTE" => "SUBMITTER_TEXT", "inline-source" => "SOURCE_DESCRIPTION", _ => ""
+    }
+    let rules = schema.children.get_cloned(context) ?? legacy_child_rules(context, primitive)
+    let changed = false
+    for (count, examples) in example_groups_551(context_examples_551(context)) {
+        let expected: LegacyCount = match count {
+            "1:1" => .Required, "1:M" => .OneOrMore, "0:1" => .Optional, "0:3" => .UpToThree, _ => .Many
+        }
+        for example in examples {
+            let tag = example.lines()[0].split(" ")[1].clone()
+            let path = "$context.$tag"
+            let message = blocked.get_cloned(path) ?? continue
+            if !restore_field_551(mut rules, fixture_field_551(context, tag, expected)) {
+                if count == "1:1" || count == "1:M" { continue }
+                let required = false
+                for rule in mut rules {
+                    if rule.tag == tag && (rule.count is .Required || rule.count is .OneOrMore) {
+                        rule.count = expected
+                        required = true
+                    }
+                }
+                if !required { continue }
+            }
+            isolation.restored.push((move path, .Some(count.clone()), move message))
+            changed = true
+        }
+    }
+    if changed { schema.children.insert(context.clone(), move rules) }
+    changed
+}
+
+priv fn required_contexts_551(nodes: Vec<Structure>) -> Set<str> {
+    let contexts = Set.new<str>()
+    for node in nodes {
+        let kinds: Vec<str> = match node.tag {
+            "HEAD" => ["HEAD"], "GEDC" => ["GEDC"], "SUBM" if node.level == 0 => ["record-SUBM"],
+            "REPO" if node.level == 0 => ["record-REPO"], "OBJE" if node.level == 0 => ["record-OBJE"],
+            "OBJE" if !node.pointer => ["inline-object"], "FILE" => ["OBJE-FILE", "inline-file"],
+            "PLAC" if node.level == 1 => ["HEAD-PLAC"], "FONE" => ["name-FONE", "place-FONE"],
+            "ROMN" => ["name-ROMN", "place-ROMN"], "MAP" => ["MAP"], "ASSO" => ["ASSO"],
+            "IDNO" | "FACT" => ["classified"], "CHAN" => ["CHAN"], "SLGC" => ["SLGC"],
+            "HUSB" | "WIFE" if node.level == 2 => ["spouse-age"], "STAT" => ["ordinance-status"],
+            _ => continue
+        }
+        for kind in kinds { let _ = contexts.insert(kind.clone()) }
+    }
+    move contexts
+}
+
+priv fn restore_required_551(mut schema: LegacySchema, nodes: Vec<Structure>, tested: str) -> bool {
+    let changed = false
+    for context in required_contexts_551(nodes).items_view() {
+        let rules = schema.children.get_cloned(context) ?? legacy_child_rules(context, "")
+        let repaired = false
+        let examples = context_examples_551(context)
+        for (count, entries) in [(LegacyCount.Required, examples.required.clone()), (.OneOrMore, examples.one_or_more.clone())] {
+            for entry in entries {
+                let tag = entry.lines()[0].split(" ")[1]
+                if restore_field_551(mut rules, fixture_field_551(context, tag, count)) {
+                    repaired = true
+                    continue
+                }
+                if tested == "$context.$tag" { continue }
+                for rule in mut rules {
+                    if rule.tag != tag { continue }
+                    if rule.count is .Optional { rule.count = .Required }
+                    else if rule.count is .Many { rule.count = .OneOrMore }
+                    else { continue }
+                    repaired = true
+                }
+            }
+        }
+        if repaired {
+            schema.children.insert(context.clone(), move rules)
+            changed = true
+        }
+    }
+    changed
+}
+
+priv fn recheck_551(parsed: Parsed, details: bool, move result: (Vec<Notice>, Vec<Problem>),
+    mut isolation: Isolation551) -> (Vec<Notice>, Vec<Problem>, bool) needs { std.sys.Random } fails { std.sys.IoError } {
+    let schema = LegacySchema {}
+    let checked_required = false
+    while true {
+        let (blocked, changed) = blocked_paths_551(parsed.nodes, result.1, mut schema, mut isolation)?
+        let seen = Set.new<str>()
+        for path in blocked.keys_view() {
+            let context = path.split(".")[0].clone()
+            if context.is_empty() || !seen.insert(context.clone()) { continue }
+            if restore_context_551(mut schema, context, blocked, mut isolation) { changed = true }
+        }
+        if !changed && !checked_required {
+            if restore_required_551(mut schema, parsed.nodes, isolation.tested_requirement) { changed = true }
+            checked_required = true
+        }
+        if !changed { break }
+        result = check_records_551(parsed.clone(), details, schema.clone())?
+    }
+    (move result.0, move result.1, !schema.children.is_empty())
+}
+
+priv fn reported_in_minimum_551(context: str, key: str) -> bool fails { std.sys.IoError } {
+    if context != "HEAD" && context != "GEDC" && context != "record-SUBM" { return false }
+    for entry in context_examples_551(context).required {
+        let tag = entry.lines()[0].split(" ")[1]
+        if key != "$context.$tag" { continue }
+        for error in violations(legacy_document(""))? {
+            if error.kind is .ForbiddenChild { child, .. } && child == tag { return true }
+        }
+    }
+    false
+}
+
+priv fn directly_tested_value_551(fixture: Context551, tag: str) -> bool {
+    for (field, _, _, _) in event_value_cases_551(fixture) {
+        if field == tag { return true }
+    }
+    let kind = fixture.kind
+    if citation_value_tag_551(kind) == tag { return true }
+    if contains_token(NAME_PIECES_551, tag) && contains_token("name name-FONE name-ROMN", kind) { return true }
+    if tag == "TYPE" && contains_token("classified event name-FONE name-ROMN place-FONE place-ROMN OBJE-FILE-FORM", kind) {
+        return true
+    }
+    if tag == "DATE" && contains_token("CHAN BAPL ENDL SLGC SLGS ordinance-status", kind) { return true }
+    if tag == "TIME" && kind == "exact-date" { return true }
+    if tag == "STAT" && contains_token("BAPL ENDL SLGC SLGS", kind) { return true }
+    if contains_token("RESN NCHI", tag) && contains_token("record-FAM record-INDI", kind) { return true }
+    if tag == "FORM" && contains_token("inline-file OBJE-FILE", kind) { return true }
+    let example = value_records_551(fixture_field_551(kind, tag, .Optional).primitive)
+    if example.is_empty() { return false }
+    let path = fixture_path_551(example, example.split("{value}")[0].lines().len()).split(".")
+    if path.len() < 2 || path[path.len() - 1] != tag { return false }
+    let context = if path[0] == "HEAD" { "HEAD" } else { "record-${path[0]}" }
+    for i in 1..(path.len() - 1) {
+        context = fixture_field_551(context, path[i], .Optional).context
+        if context.is_empty() { return false }
+    }
+    context == kind
+}
+
+priv fn check_placement_example_551(mut report: Report, fixture: Context551, rule: str, text: str) -> bool
+    fails { std.sys.IoError } {
+    let isolation = Isolation551 {}
+    let (_, errors) = checked_fixture_551(text, parse_551(text, false), false, mut isolation)?
+    let context = fixture.kind
+    let name = fixture.name
+    for (key, count, message) in isolation.restored {
+        if !key.starts_with("$context.") || reported_in_minimum_551(context, key)? { continue }
+        let tag = key.split(".")[1]
+        let requirement = if count is .Some(limit) {
+            occurrence_rule_551(fixture, tag, limit)
+        } else {
+            if directly_tested_value_551(fixture, tag) { continue }
+            "${declaration_551(fixture)}.$tag"
+        }
+        let detail = "$name: $message"
+        if report.failures.lookup(requirement) is .Some(cases) && cases.contains(detail) { continue }
+        let _ = report.rules.insert(requirement.clone())
+        report.failures.push_entry(move requirement, move detail)
+    }
+    compare_problem_kinds(mut report, rule, std.json.encode(text), errors, [])
+    errors.is_empty()
+}

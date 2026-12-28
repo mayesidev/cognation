@@ -1,0 +1,202 @@
+namespace cognation
+
+priv struct Examples551 {
+    declaration: str = "",
+    required: Vec<str> = [],
+    optional: Vec<str> = [],
+    repeatable: Vec<str> = [],
+    up_to_three: Vec<str> = [],
+    one_or_more: Vec<str> = [],
+}
+
+priv fn standard_tags_551() -> Vec<str> {
+    let tags = "ABBR ADDR ADR1 ADR2 ADR3 ADOP AFN AGE AGNC ALIA ANCE ANCI ANUL ASSO AUTH BAPL BAPM BARM BASM BIRT"
+    tags.push(" BLES BURI CALN CAST CAUS CENS CHAN CHAR CHIL CHR CHRA CITY CONC CONF CONL CONT COPR CORP CREM CTRY")
+    tags.push(" DATA DATE DEAT DESC DESI DEST DIV DIVF DSCR EDUC EMAIL EMIG ENDL ENGA EVEN FACT FAM FAMC FAMF FAMS")
+    tags.push(" FAX FCOM FILE FORM FONE GEDC GIVN GRAD HEAD HUSB IDNO IMMI INDI LANG LATI LONG MAP MARB MARC MARL")
+    tags.push(" MARR MARS MEDI NAME NATI NATU NCHI NICK NMR NOTE NPFX NSFX OBJE OCCU ORDI ORDN PAGE PEDI PHON PLAC")
+    tags.push(" POST PROB PROP PUBL QUAY REFN RELA RELI REPO RESI RESN RETI RFN RIN ROLE ROMN SEX SLGC SLGS SOUR")
+    tags.push(" SPFX SSN STAE STAT SUBM SUBN SURN TEMP TEXT TIME TITL TRLR TYPE VERS WIFE WILL WWW")
+    tags.split(" ")
+}
+
+priv fn expect_occurrence_error_551(mut report: Report, rule: str, text: str, line: u64, expected: ProblemKind)
+    fails { std.sys.IoError } {
+    compare_single_problem_551(mut report, rule, text, record_errors_551(text)?, line, expected)
+}
+
+priv fn check_placements_551(mut report: Report, context: str, parent: str, level: u64,
+    prefix: str, suffix: str, allowed: Set<str>) fails { std.sys.IoError } {
+    let text = prefix.clone()
+    let first = prefix.lines().len() + 1
+    let forbidden: Vec<str> = []
+    for tag in standard_tags_551() {
+        if allowed.contains(tag) { continue }
+        text.push("$level $tag x\n")
+        forbidden.push(tag.clone())
+    }
+    text.push(suffix)
+    let errors = record_errors_551(text)?
+    let blocked = false
+    let found = Set.new<u64>()
+    for error in errors {
+        if error.line < first || error.line - first >= forbidden.len() {
+            if error.line == first - 1 && error.kind is .ForbiddenChild { .. } { blocked = true }
+            compare_rule(mut report, context, "valid surrounding records", "line ${error.line}: ${error.message}")
+            continue
+        }
+        let tag = forbidden[error.line - first]
+        let first_error = found.insert(error.line)
+        if first_error && error.kind is .ForbiddenChild { parent: owner, child } && owner == parent && child == tag { continue }
+        let single = "$prefix$level $tag x\n$suffix"
+        compare_rule(mut report, "$context.$tag (Appendix A, p. 83)", "one placement error",
+            "unexpected error on line ${error.line}: ${error.message}\n${std.json.encode(single)}")
+    }
+    if blocked { return }
+    for i in 0..forbidden.len() {
+        let rule = "$context.${forbidden[i]} (Appendix A, p. 83)"
+        let _ = report.rules.insert(rule.clone())
+        if found.contains(first + i) { continue }
+        let single = "$prefix$level ${forbidden[i]} x\n$suffix"
+        let isolated = record_errors_551(single)?
+        let result = if isolated.is_empty() { "accepted" } else { isolated[0].message.clone() }
+        compare_rule(mut report, rule, "placement error at line ${first + i} in the group",
+            "no placement error in the group, isolated result $result\n${std.json.encode(single)}")
+    }
+}
+
+priv fn terminal_field_551(context: str, parent: str, tag: str) -> bool {
+    match tag {
+        "ADDR" | "ASSO" | "AUTH" | "CHAN" | "CHAR" | "CORP" | "DATA" | "FAMS" | "FONE" |
+        "GEDC" | "MAP" | "NOTE" | "OBJE" | "PUBL" | "REFN" | "REPO" | "ROMN" | "SOUR" | "TEXT" |
+        "EVEN" | "CALN" => false,
+        "FAMC" => parent == "SLGC",
+        "DATE" => parent == "STAT" || context == "HEAD.SOUR.DATA" || context == "SOUR.DATA.EVEN",
+        "COPR" | "FILE" => parent == "HEAD",
+        "NAME" => parent != "INDI",
+        "PLAC" => context == "SOUR.DATA.EVEN" || parent == "BAPL" || parent == "CONL" || parent == "SLGC" ||
+            parent == "SLGS" || parent == "ENDL",
+        "HUSB" | "WIFE" => parent == "FAM",
+        "FORM" => parent != "FILE",
+        "STAT" => parent == "FAMC",
+        "TITL" => parent == "FILE" || parent == "OBJE",
+        "RELI" | "NCHI" => parent != "INDI",
+        "ADOP" => parent == "FAMC",
+        _ => true
+    }
+}
+
+priv fn example_groups_551(examples: Examples551) -> Vec<(str, Vec<str>)> {
+    [
+        ("1:1", examples.required.clone()), ("0:1", examples.optional.clone()),
+        ("0:M", examples.repeatable.clone()), ("0:3", examples.up_to_three.clone()),
+        ("1:M", examples.one_or_more.clone())
+    ]
+}
+
+priv fn declaration_551(fixture: Context551) -> str {
+    if !fixture.examples.declaration.is_empty() { return fixture.examples.declaration.clone() }
+    if !fixture.kind.is_empty() { return fixture.kind.clone() }
+    fixture.name.clone()
+}
+
+priv fn occurrence_rule_551(fixture: Context551, tag: str, count: str) -> str {
+    let declaration = if contains_token(NAME_PIECES_551, tag) { "PERSONAL_NAME_PIECES" } else { declaration_551(fixture) }
+    "$declaration.$tag {$count}"
+}
+
+priv fn check_contexts_551(mut report: Report, contexts: Vec<Context551>)
+    needs { std.r#test.Asserts } fails { std.sys.IoError } {
+    for fixture in contexts {
+        check_children_551(mut report, fixture)?
+    }
+}
+
+priv fn check_absent_child_551(mut report: Report, fixture: Context551, rule: str, text: str, line: u64,
+    missing: ProblemKind) fails { std.sys.IoError } {
+    let isolation = Isolation551 {}
+    if missing is .MissingChild { child, .. } { isolation.tested_requirement = "${fixture.kind}.$child" }
+    let (_, errors) = checked_fixture_551(text, parse_551(text, false), false, mut isolation)?
+    compare_single_problem_551(mut report, rule, text, errors, line, missing)
+}
+
+priv fn minimum_children_551(examples: Examples551) -> str {
+    let children = ""
+    for field in examples.required { children.push("$field\n") }
+    for field in examples.one_or_more { children.push("$field\n") }
+    move children
+}
+
+priv fn check_children_551(mut report: Report, fixture: Context551)
+    needs { std.r#test.Asserts } fails { std.sys.IoError } {
+    let context = fixture.name
+    let declaration = declaration_551(fixture)
+    let examples = fixture.examples
+    let document = fixture.document
+    let parts = document.split("{children}")
+    assert parts.len() == 2
+    let lines = parts[0].lines()
+    let owner = lines[lines.len() - 1].split(" ")
+    let index: u64 = if owner[1].starts_with("@") { 2 } else { 1 }
+    let parent = owner[index]
+    let level = (std.num.parse_u64(owner[0]) ?? 0) + 1
+    let base = parts[0].clone()
+    if owner.len() == index + 1 && examples.required.is_empty() && examples.one_or_more.is_empty() {
+        base.push("$level _TEST data\n")
+    }
+    base.push(minimum_children_551(examples))
+    let suffix = parts[1]
+    let valid_minimum = check_placement_example_551(mut report, fixture, "$declaration minimum", "$base$suffix")?
+    let allowed = Set.new<str>()
+    for (count, entries) in example_groups_551(examples) {
+        for entry in entries {
+            let tag = entry.lines()[0].split(" ")[1].clone()
+            let _ = allowed.insert(tag.clone())
+            let rule = occurrence_rule_551(fixture, tag, count)
+            let prefix = base.clone()
+            let valid_parent = valid_minimum
+            if count == "1:1" || count == "1:M" {
+                let absent = base.replace("$entry\n", "")
+                let missing = ProblemKind.MissingChild { parent: parent.clone(), tag: parent.clone(), child: tag.clone() }
+                check_absent_child_551(mut report, fixture, rule, "$absent$suffix", lines.len(), missing)?
+                if count == "1:M" && !examples.optional.is_empty() {
+                    let sibling = examples.optional[0]
+                    absent.push("$sibling\n")
+                    prefix.push("$sibling\n")
+                    check_absent_child_551(mut report, fixture, rule, "$absent$suffix", lines.len(), missing)?
+                    expect_valid_records_551(mut report, rule, "$prefix$suffix")?
+                }
+            } else {
+                if count == "0:3" && tag != "CONT" && tag != "LANG" { prefix.push("$level ADDR Street\n") }
+                if tag == "ADR2" || tag == "ADR3" { prefix.push("$level CONT Two\n") }
+                if tag == "ADR3" { prefix.push("$level CONT Three\n") }
+                prefix.push("$entry\n")
+                valid_parent = check_placement_example_551(mut report, fixture, rule, "$prefix$suffix")?
+            }
+            if valid_parent && !entry.contains("\n") && terminal_field_551(context, parent, tag) {
+                let leaf = if count == "1:1" { "${base.replace("$entry\n", "")}$entry\n" } else { prefix.clone() }
+                check_placements_551(mut report, "$declaration.$tag", tag, level + 1, leaf, suffix, Set.new<str>())?
+            }
+            let second = if tag == "RIN" { "$level RIN second" } else { entry.clone() }
+            let twice = "$prefix$second\n"
+            if count == "0:1" || count == "1:1" {
+                let duplicate = ProblemKind.DuplicateChild { parent: parent.clone(), child: tag.clone() }
+                let line = prefix.lines().len() + 1
+                expect_occurrence_error_551(mut report, rule, "$twice$suffix", line, duplicate)?
+                if contains_token(NAME_PIECES_551, tag) {
+                    expect_occurrence_error_551(mut report, rule, "$prefix$level $tag la\n$suffix", line, duplicate)?
+                }
+            } else {
+                expect_valid_records_551(mut report, rule, "$twice$suffix")?
+                if count == "0:M" || count == "1:M" {
+                    expect_valid_records_551(mut report, rule, "$twice$entry\n$entry\n$suffix")?
+                } else {
+                    expect_valid_records_551(mut report, rule, "$twice$entry\n$suffix")?
+                    expect_occurrence_error_551(mut report, rule, "$twice$entry\n$entry\n$suffix", twice.lines().len() + 2,
+                        .Legacy { rule: .TooManyChildren { parent: parent.clone(), tag: tag.clone() } })?
+                }
+            }
+        }
+    }
+    check_placements_551(mut report, declaration, parent, level, base, suffix, allowed)?
+}

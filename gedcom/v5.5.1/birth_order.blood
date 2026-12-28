@@ -1,0 +1,24 @@
+namespace cognation
+
+priv fn birth_date_551(nodes: Vec<Structure>, structures: Vec<Resolved>, person: u64) -> Option<CalendarDate> {
+    let birth: Option<CalendarDate> = .None
+    for event in structures[person].children {
+        if nodes[event].tag != "BIRT" { continue }
+        for child in structures[event].children {
+            if nodes[child].tag != "DATE" || structures[child].invalid { continue }
+            let .Some(date) = comparable_date_551(nodes[child].value) else { return .None }
+            if birth is .Some(prior) && prior != date { return .None }
+            birth = .Some(move date)
+        }
+    }
+    move birth
+}
+
+priv fn review_birth_order_551(nodes: Vec<Structure>, structures: Vec<Resolved>, mut notices: Vec<Notice>) {
+    let births = Map.new<u64, CalendarDate>()
+    for person in 0..structures.len() {
+        if structures[person].kind != "record-INDI" { continue }
+        if birth_date_551(nodes, structures, person) is .Some(date) { births.insert(person, move date) }
+    }
+    review_child_order(nodes, structures, births, mut notices)
+}

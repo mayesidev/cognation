@@ -1,0 +1,123 @@
+namespace cognation
+
+priv const NAME_PIECES_551: str = "NPFX GIVN NICK SPFX SURN NSFX"
+
+priv fn fixture_field_551(context: str, tag: str, count: LegacyCount) -> LegacyRule {
+    let (primitive, child) = match "$context.$tag" {
+        "HEAD.SOUR" => ("APPROVED_SYSTEM_ID", "HEAD-SOUR"),
+        "HEAD.DATE" => ("TRANSMISSION_DATE", "exact-date"),
+        "HEAD.PLAC" => ("", "HEAD-PLAC"),
+        "HEAD.NOTE" => ("GEDCOM_CONTENT_DESCRIPTION", "continued"),
+        "HEAD.FILE" => ("FILE_NAME", ""),
+        "HEAD.COPR" => ("COPYRIGHT_GEDCOM_FILE", ""),
+        "HEAD.LANG" => ("LANGUAGE_OF_TEXT", ""),
+        "HEAD-SOUR.NAME" => ("NAME_OF_PRODUCT", ""),
+        "HEAD-SOUR.DATA" => ("NAME_OF_SOURCE_DATA", "HEAD-DATA"),
+        "HEAD-DATA.DATE" => ("PUBLICATION_DATE", ""),
+        "HEAD-DATA.COPR" => ("COPYRIGHT_SOURCE_DATA", "continued"),
+        "HEAD-PLAC.FORM" => ("PLACE_HIERARCHY", "HEAD-PLAC-FORM"),
+        "GEDC.FORM" => ("GEDCOM_FORM", ""),
+        "record-REPO.NAME" => ("NAME_OF_REPOSITORY", ""),
+        "record-SUBM.NAME" => ("SUBMITTER_NAME", ""),
+        "record-SUBM.RFN" => ("SUBMITTER_REGISTERED_RFN", ""),
+        "record-INDI.FAMC" => ("@FAM", "INDI-FAMC"),
+        "adoption.FAMC" => ("@FAM", "ADOP-FAMC"),
+        "ADOP-FAMC.ADOP" => ("ADOPTED_BY_WHICH_PARENT", ""),
+        "INDI-FAMC.STAT" => ("CHILD_LINKAGE_STATUS", ""),
+        "record-INDI.TITL" => ("NOBILITY_TYPE_TITLE", "attribute"),
+        "record-INDI.NCHI" => ("COUNT_OF_CHILDREN", "attribute"),
+        "record-INDI.RELI" => ("RELIGIOUS_AFFILIATION", "attribute"),
+        "record-FAM.HUSB" | "record-FAM.WIFE" => ("@INDI", ""),
+        "record-OBJE.FILE" => ("MULTIMEDIA_FILE_REFERENCE", "OBJE-FILE"),
+        "OBJE-FILE.FORM" => ("MULTIMEDIA_FORMAT", "OBJE-FILE-FORM"),
+        "inline-file.FORM" => ("MULTIMEDIA_FORMAT", "inline-format"),
+        "record-SOUR.TITL" => ("SOURCE_DESCRIPTIVE_TITLE", "continued"),
+        "record-SOUR.DATA" => ("", "source-data"),
+        "source-data.EVEN" => ("EVENTS_RECORDED", "recorded-event"),
+        "recorded-event.DATE" => ("DATE_PERIOD", ""),
+        "recorded-event.PLAC" => ("SOURCE_JURISDICTION_PLACE", "PLAC"),
+        "citation.EVEN" => ("EVENT_TYPE_CITED_FROM", "cited-event"),
+        "citation.DATA" => ("", "citation-data"),
+        "citation-data.DATE" => ("ENTRY_RECORDING_DATE", "date-value"),
+        "CHAN.DATE" => ("CHANGE_DATE", "exact-date"),
+        "ordinance-status.DATE" => ("CHANGE_DATE", ""),
+        "BAPL.STAT" => ("LDS_BAPTISM_DATE_STATUS", "ordinance-status"),
+        "ENDL.STAT" => ("LDS_ENDOWMENT_DATE_STATUS", "ordinance-status"),
+        "SLGC.STAT" => ("LDS_CHILD_SEALING_DATE_STATUS", "ordinance-status"),
+        "SLGS.STAT" => ("LDS_SPOUSE_SEALING_DATE_STATUS", "ordinance-status"),
+        "BAPL.DATE" | "ENDL.DATE" | "SLGC.DATE" | "SLGS.DATE" => ("DATE_LDS_ORD", "date-value"),
+        "BAPL.PLAC" | "ENDL.PLAC" | "SLGC.PLAC" | "SLGS.PLAC" => ("PLACE_LIVING_ORDINANCE", "PLAC"),
+        "name.FONE" => ("NAME_PHONETIC_VARIATION", "name-FONE"),
+        "name.ROMN" => ("NAME_ROMANIZED_VARIATION", "name-ROMN"),
+        "name.TYPE" => ("NAME_TYPE", ""),
+        "place-FONE.TYPE" | "name-FONE.TYPE" => ("PHONETIC_TYPE", ""),
+        "place-ROMN.TYPE" | "name-ROMN.TYPE" => ("ROMANIZED_TYPE", ""),
+        "REFN.TYPE" => ("USER_REFERENCE_TYPE", ""),
+        "OBJE-FILE-FORM.TYPE" => ("SOURCE_MEDIA_TYPE", ""),
+        "ADDR.CONT" => ("ADDRESS_LINE", ""),
+        _ => fixture_tag_551(context, tag)
+    }
+    branch(tag.clone(), count, move primitive, move child)
+}
+
+priv fn fixture_tag_551(context: str, tag: str) -> (str, str) {
+    match tag {
+        "EVEN" if context == "record-FAM" => ("EVENT_DESCRIPTOR", "family-event"),
+        "MARR" => ("Y", "family-event"),
+        _ if context == "record-FAM" && family_events_551().contains(tag) => ("", "family-event"),
+        "EVEN" => ("EVENT_DESCRIPTOR", "event"),
+        "DEAT" => ("Y", "event"),
+        "ADOP" => ("", "adoption"),
+        "BIRT" | "CHR" => ("Y", "birth"),
+        _ if context == "record-INDI" && individual_events_551().contains(tag) => ("", "event"),
+        "BAPL" | "CONL" => ("", "BAPL"),
+        "SLGS" | "SLGC" | "ENDL" | "MAP" | "CHAN" | "GEDC" => ("", tag.clone()),
+        "SOUR" => ("@SOUR", "citation"), "OBJE" => ("@OBJE", "object-link"), "NOTE" => ("@NOTE", "note-link"),
+        "SUBM" => ("@SUBM", ""), "SUBN" => ("@SUBN", ""), "ANCI" | "DESI" => ("@SUBM", ""),
+        "FAMS" => ("@FAM", "FAMS"), "FAMC" => ("@FAM", ""), "CHIL" => ("@INDI", "CHIL"),
+        "ASSO" => ("@INDI", "ASSO"), "ALIA" => ("@INDI", ""), "REPO" => ("@REPO", "repository"),
+        "HUSB" | "WIFE" => ("", "spouse-age"),
+        "ADDR" => ("ADDRESS_LINE", "ADDR"), "CHAR" => ("CHARACTER_SET", "CHAR"),
+        "REFN" => ("USER_REFERENCE_NUMBER", "REFN"), "CORP" => ("NAME_OF_BUSINESS", "CORP"),
+        "CALN" => ("SOURCE_CALL_NUMBER", "CALN"), "FILE" => ("MULTIMEDIA_FILE_REFERENCE", "inline-file"),
+        "DATE" => ("DATE_VALUE", "date-value"), "FORM" => ("PLACE_HIERARCHY", "PLAC-FORM"),
+        "PLAC" => ("PLACE_NAME", "PLAC"), "NAME" => ("NAME_PERSONAL", "name"),
+        "FONE" => ("PLACE_PHONETIC_VARIATION", "place-FONE"), "ROMN" => ("PLACE_ROMANIZED_VARIATION", "place-ROMN"),
+        "AUTH" => ("SOURCE_ORIGINATOR", "continued"), "PUBL" => ("SOURCE_PUBLICATION_FACTS", "continued"),
+        "TEXT" => ("TEXT_FROM_SOURCE", "continued"),
+        "FACT" => ("ATTRIBUTE_DESCRIPTOR", "classified"), "IDNO" => ("NATIONAL_ID_NUMBER", "classified"),
+        "DSCR" => ("PHYSICAL_DESCRIPTION", "description"),
+        "CONT" | "CONC" if context == "description" => ("PHYSICAL_DESCRIPTION", ""),
+        "CONT" | "CONC" if context == "inline-source" => ("SOURCE_DESCRIPTION", ""),
+        "CONT" | "CONC" => ("SUBMITTER_TEXT", ""),
+        _ => {
+            let kind = if context == "record-INDI" && attributes_551().contains(tag) { "attribute" } else { "" }
+            (fixture_primitive_551(tag), move kind)
+        }
+    }
+}
+
+priv fn fixture_primitive_551(tag: str) -> str {
+    match tag {
+        "TYPE" => "EVENT_OR_FACT_CLASSIFICATION", "MEDI" => "SOURCE_MEDIA_TYPE",
+        "SEX" => "SEX_VALUE", "RESN" => "RESTRICTION_NOTICE", "AGE" => "AGE_AT_EVENT",
+        "RELI" => "RELIGIOUS_AFFILIATION", "AGNC" => "RESPONSIBLE_AGENCY", "CAUS" => "CAUSE_OF_EVENT",
+        "TITL" => "DESCRIPTIVE_TITLE", "TEMP" => "TEMPLE_CODE", "PEDI" => "PEDIGREE_LINKAGE_TYPE",
+        "RELA" => "RELATION_IS_DESCRIPTOR", "TIME" => "TIME_VALUE", "ROLE" => "ROLE_IN_EVENT",
+        "QUAY" => "CERTAINTY_ASSESSMENT", "PAGE" => "WHERE_WITHIN_SOURCE", "ABBR" => "SOURCE_FILED_BY_ENTRY",
+        "RIN" => "AUTOMATED_RECORD_ID", "AFN" => "ANCESTRAL_FILE_NUMBER", "RFN" => "PERMANENT_RECORD_FILE_NUMBER",
+        "CAST" => "CASTE_NAME", "EDUC" => "SCHOLASTIC_ACHIEVEMENT", "NATI" => "NATIONAL_OR_TRIBAL_ORIGIN",
+        "NCHI" => "COUNT_OF_CHILDREN", "NMR" => "COUNT_OF_MARRIAGES", "OCCU" => "OCCUPATION",
+        "SSN" => "SOCIAL_SECURITY_NUMBER", "PROP" => "POSSESSIONS",
+        "VERS" => "VERSION_NUMBER", "DEST" => "RECEIVING_SYSTEM_NAME", "LANG" => "LANGUAGE_PREFERENCE",
+        "FAMF" => "NAME_OF_FAMILY_FILE", "ANCE" => "GENERATIONS_OF_ANCESTORS",
+        "DESC" => "GENERATIONS_OF_DESCENDANTS", "ORDI" => "ORDINANCE_PROCESS_FLAG",
+        "LATI" => "PLACE_LATITUDE", "LONG" => "PLACE_LONGITUDE", "PHON" => "PHONE_NUMBER",
+        "EMAIL" => "ADDRESS_EMAIL", "FAX" => "ADDRESS_FAX", "WWW" => "ADDRESS_WEB_PAGE",
+        "ADR1" => "ADDRESS_LINE1", "ADR2" => "ADDRESS_LINE2", "ADR3" => "ADDRESS_LINE3",
+        "CITY" => "ADDRESS_CITY", "STAE" => "ADDRESS_STATE", "POST" => "ADDRESS_POSTAL_CODE", "CTRY" => "ADDRESS_COUNTRY",
+        "GIVN" => "NAME_PIECE_GIVEN", "SURN" => "NAME_PIECE_SURNAME", "NICK" => "NAME_PIECE_NICKNAME",
+        "NPFX" => "NAME_PIECE_PREFIX", "NSFX" => "NAME_PIECE_SUFFIX", "SPFX" => "NAME_PIECE_SURNAME_PREFIX",
+        _ => ""
+    }
+}

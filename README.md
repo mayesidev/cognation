@@ -20,6 +20,9 @@ the path to your `.ged` or `.gdz` file.
 blood run -- validate family.ged
 ```
 
+A file passes when Cognation finds no violations of the applicable rules.
+Cognation doesn’t verify the historical accuracy of the family tree.
+
 Validation works offline and doesn’t fetch remote media. Add `--details`
 before the filename to see warnings and checks that need more evidence.
 Neither makes the file invalid.
@@ -28,18 +31,19 @@ Use the reported locations to correct errors, then validate again. Some
 checks need a readable record or an unambiguous reference before they
 can run.
 
-Passing Cognation’s
-[GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
-checks doesn’t guarantee full conformance or historical accuracy. For
-newer minor releases, Cognation applies the rules it knows and flags the
-version as unverified.
+Cognation uses the version declared in a `.ged` file to select the
+[GEDCOM 5.5.1](https://gedcom.io/specifications/ged551-with-inline-errata.html)
+or [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
+rules. For newer 7.x minor releases, it applies the rules it knows and
+flags the version as unverified.
 
 ### Troubleshoot a GEDZIP archive
 
-For [GEDZIP](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html#gedzip),
-line numbers refer to `gedcom.ged` at the archive root. If media is missing,
-check the path and capitalization inside the archive. For example,
-`FILE media/Jo%20Lee.jpg` requires an entry named `media/Jo Lee.jpg`.
+[GEDZIP](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html#gedzip)
+requires GEDCOM 7. Line numbers refer to `gedcom.ged` at the archive root.
+If media is missing, check the path and capitalization inside the archive.
+For example, `FILE media/Jo%20Lee.jpg` requires an entry named
+`media/Jo Lee.jpg`.
 
 If the whole archive is unverified, validation didn’t finish. Export a
 copy without the unsupported feature, or try a smaller export if the

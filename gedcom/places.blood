@@ -14,25 +14,64 @@ priv fn place_format(node: Structure) -> PlaceFormat {
     PlaceFormat { line: node.line, count }
 }
 
-priv fn check_places(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>) {
-    let default_format: Option<PlaceFormat> = .None
+priv fn header_place_format(nodes: Vec<Structure>, structures: Vec<Resolved>) -> Option<PlaceFormat> {
+    let format: Option<PlaceFormat> = .None
     for i in 0..structures.len() {
         if !structures[i].invalid && structures[i].kind == "HEAD-PLAC-FORM" {
-            default_format = .Some(place_format(nodes[i]))
+            format = .Some(place_format(nodes[i]))
         }
     }
+    format
+}
+
+priv fn check_place_format(nodes: Vec<Structure>, structures: Vec<Resolved>, index: u64,
+    default_format: Option<PlaceFormat>, mut problems: Vec<Problem>) -> Option<PlaceFormat> {
+    let format = default_format
+    for child in structures[index].children {
+        if structures[child].kind == "PLAC-FORM" {
+            format = if structures[child].invalid { .None } else { .Some(place_format(nodes[child])) }
+        }
+    }
+    if structures[index].invalid { return format }
+    let place = place_format(nodes[index])
+    if format is .Some(form) && place.count != form.count {
+        problems.push(problem(place.line, .PlaceFormat { form_line: form.line, expected: form.count, actual: place.count }))
+        return format
+    }
+    .Some(place)
+}
+
+priv fn check_places(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>) {
+    let format = header_place_format(nodes, structures)
     for i in 0..structures.len() {
-        if structures[i].invalid || structures[i].kind != "PLAC" { continue }
-        let format = default_format
-        for child in structures[i].children {
-            if structures[child].kind == "PLAC-FORM" {
-                format = if structures[child].invalid { .None } else { .Some(place_format(nodes[child])) }
+        if structures[i].kind == "PLAC" && !structures[i].invalid {
+            let _ = check_place_format(nodes, structures, i, format, mut problems)
+        }
+    }
+}
+
+priv fn coordinate(value: str, latitude: bool, max_digits: Option<u64>) -> bool {
+    if value.len() < 2 { return false }
+    let direction = value.byte(0)
+    if latitude {
+        if direction != 'N' && direction != 'S' && direction != 'n' && direction != 's' { return false }
+    } else if direction != 'E' && direction != 'W' && direction != 'e' && direction != 'w' {
+        return false
+    }
+    let parts = value[1..value.len()].clone().split(".")
+    let limit: u64 = if latitude { 90 } else { 180 }
+    if parts.len() > 2 || !digits(parts[0]) { return false }
+    if max_digits is .Some(width) && parts[0].len() > width { return false }
+    let degrees = std.num.parse_u64(parts[0]) ?? 181
+    if degrees > limit { return false }
+    if parts.len() == 2 {
+        if !digits(parts[1]) { return false }
+        // Floating-point rounding can turn an out-of-range coordinate into exactly 90 or 180.
+        if degrees == limit {
+            for c in parts[1].chars() {
+                if c != '0' { return false }
             }
         }
-        let .Some(form) = format else { continue }
-        let actual = place_format(nodes[i]).count
-        if actual != form.count {
-            problems.push(problem(nodes[i].line, .PlaceFormat { form_line: form.line, expected: form.count, actual }))
-        }
     }
+    true
 }

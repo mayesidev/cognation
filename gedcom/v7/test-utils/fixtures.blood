@@ -2,7 +2,7 @@ namespace cognation
 
 priv fn fixture(name: str) -> str
     needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, FixtureError } {
-    let manifest = std.sys.Fs.read_text("gedcom/test-utils/release.sha256") catch {
+    let manifest = std.sys.Fs.read_text("gedcom/v7/test-utils/release.sha256") catch {
         std.Malformed { .. } => fail FixtureError { message: "Invalid GEDCOM checksum manifest" },
         _ => ?
     }

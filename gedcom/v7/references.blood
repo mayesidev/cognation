@@ -1,0 +1,26 @@
+namespace cognation
+
+priv fn check_pointer(node: Structure, kind: str, records: Records, nodes: Vec<Structure>)
+    -> Option<u64> fails { Problem } {
+    let datatype = payload_type(kind)
+    if !kind.is_empty() && !datatype.starts_with("@") {
+        fail problem(node.line, .UnexpectedPointer { tag: node.tag.clone() })
+    }
+    if node.value == "@VOID@" { return .None }
+    resolve_pointer(node, if kind.is_empty() { "" } else { datatype }, records, nodes)?
+}
+
+priv fn check_uids(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>)
+    needs { std.sys.Random } fails { std.sys.IoError } {
+    let owners = std.SecureMap.new<str, (u64, u64)>()?
+    for i in 0..structures.len() {
+        if structures[i].kind != "UID" || structures[i].invalid { continue }
+        let parent = structures[i].parent
+        if owners.get_cloned(nodes[i].value) is .Some(previous) {
+            let (owner, first_line) = previous
+            if owner != parent { problems.push(problem(nodes[i].line, .DuplicateUid { first_line })) }
+        } else {
+            owners.insert(nodes[i].value.clone(), (parent, nodes[i].line))
+        }
+    }
+}

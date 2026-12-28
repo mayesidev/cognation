@@ -1,0 +1,21 @@
+namespace cognation
+
+priv fn check_places_551(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>) {
+    let format = header_place_format(nodes, structures)
+    for i in 0..structures.len() {
+        if structures[i].kind != "PLAC" { continue }
+        let .Some(hierarchy) = check_place_format(nodes, structures, i, format, mut problems) else { continue }
+        for child in structures[i].children {
+            let kind = structures[child].kind
+            if kind != "place-FONE" && kind != "place-ROMN" { continue }
+            let node = nodes[child]
+            if !has_literal_551(node) { continue }
+            let actual = place_format(node).count
+            if actual != hierarchy.count {
+                problems.push(problem_551(node.line, .PlaceVariation {
+                    tag: node.tag.clone(), line: hierarchy.line, expected: hierarchy.count, actual
+                }))
+            }
+        }
+    }
+}

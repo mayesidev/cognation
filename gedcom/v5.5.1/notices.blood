@@ -1,0 +1,102 @@
+namespace cognation
+
+priv fn labeled_location_551(value: str) -> bool {
+    for pair in value.split(",") {
+        let colon = pair.find(":") ?? return false
+        if pair[0..colon].clone().trim().is_empty() || pair[colon + 1..pair.len()].clone().trim().is_empty() {
+            return false
+        }
+    }
+    true
+}
+
+priv fn review_legacy_value(node: Structure, primitive: str, mut notices: Vec<Notice>) {
+    review_field_sizes(node, primitive, mut notices)
+    match primitive {
+        "APPROVED_SYSTEM_ID" | "TEMPLE_CODE" | "ANCESTRAL_FILE_NUMBER" | "SUBMITTER_REGISTERED_RFN" |
+        "PERMANENT_RECORD_FILE_NUMBER" => notices.push(notice_with_detail(node.line, .LegacyRegistration, primitive)),
+        "SOURCE_DESCRIPTION" if node.tag == "SOUR" => notices.push(notice(node.line, .LegacySource)),
+        "MULTIMEDIA_FILE_REFERENCE" => notices.push(notice(node.line, .LegacyMedia)),
+        "WHERE_WITHIN_SOURCE" if !labeled_location_551(node.value) => notices.push(notice(node.line, .CitationLocator)),
+        _ => ()
+    }
+}
+
+priv fn review_date_551(node: Structure, review: DateReview551, mut notices: Vec<Notice>) {
+    if !review.size.is_empty() { notices.push(notice_with_detail(node.line, .LegacyFieldSize, "DATE ${review.size}")) }
+    if review.order_unknown { notices.push(notice(node.line, .DateOrderUnknown)) }
+    if review.reversed { notices.push(notice(node.line, .ReversedDates)) }
+    if review.unverified { notices.push(notice(node.line, .LegacyCalendar)) }
+    if review.has_day && std.text.ascii_upper_str(node.value).starts_with("ABT ") {
+        notices.push(notice(node.line, .ApproximateDay))
+    }
+}
+
+priv fn review_contexts_551(nodes: Vec<Structure>, structures: Vec<Resolved>, mut notices: Vec<Notice>) {
+    for i in 0..structures.len() {
+        let node = nodes[i]
+        let structure = structures[i]
+        if structure.invalid { continue }
+        match structure.kind {
+            "date-value" => {
+                let owner = structures[structure.parent]
+                if contains_token("BAPL ENDL SLGC SLGS", owner.kind) {
+                    let location = for child in owner.children {
+                        if nodes[child].tag == "TEMP" || (owner.kind == "BAPL" && nodes[child].tag == "PLAC") { break true }
+                    } else { false }
+                    if !location { notices.push(notice(node.line, .MissingTemple)) }
+                } else if contains_token("event birth adoption family-event", owner.kind) &&
+                    nodes[structure.parent].tag != "RESI" {
+                    let date = std.text.ascii_upper_str(node.value)
+                    if date.starts_with("FROM ") || date.starts_with("TO ") {
+                        notices.push(notice(node.line, .EventPeriod))
+                    }
+                }
+            },
+            "repository" if !node.pointer => {
+                let described = for child in structure.children {
+                    if nodes[child].tag == "NOTE" { break true }
+                } else { false }
+                if !described { notices.push(notice(node.line, .RepositoryNote)) }
+            },
+            "PLAC-FORM" => notices.push(notice(node.line, .LocalPlaceFormat)),
+            _ => ()
+        }
+    }
+}
+
+priv fn review_individual_links_551(nodes: Vec<Structure>, structures: Vec<Resolved>, mut notices: Vec<Notice>)
+    needs { std.sys.Random } fails { std.sys.IoError } {
+    let numbers = std.SecureMap.new<str, u64>()?
+    let sexes = Map.new<u64, u64>()
+    for i in 0..nodes.len() {
+        let parent = structures[i].parent
+        if structures[parent].kind != "record-INDI" || structures[i].invalid || nodes[i].damaged_value { continue }
+        let node = nodes[i]
+        if node.tag == "SEX" { sexes.insert(parent, i) }
+        if node.tag == "ALIA" && structures[i].target is .Some(target) && target == parent {
+            notices.push(notice(node.line, .SelfAlias))
+        }
+        if node.tag != "AFN" && node.tag != "RFN" { continue }
+        let key = "${node.tag}:${node.value}"
+        if numbers.get_cloned(key) is .Some(first) {
+            let kind = if node.tag == "AFN" { NoticeKind.RepeatedAfn } else { NoticeKind.RepeatedRfn }
+            notices.push(notice_with_detail(node.line, kind, "$first"))
+        } else { numbers.insert(move key, node.line) }
+    }
+    let spouses = Map.new<u64, u64>()
+    for i in 0..nodes.len() {
+        let node = nodes[i]
+        if node.tag != "HUSB" && node.tag != "WIFE" { continue }
+        let .Some(person) = structures[i].target else { continue }
+        let family = structures[i].parent
+        if spouses.get_cloned(family) is .Some(other) && other == person {
+            notices.push(notice_with_detail(node.line, .FamilyRole, "the same person in both spouse roles"))
+        } else { spouses.insert(family, person) }
+        let .Some(index) = sexes.get_cloned(person) else { continue }
+        let sex = std.text.ascii_upper_str(nodes[index].value)
+        if (node.tag == "HUSB" && sex == "F") || (node.tag == "WIFE" && sex == "M") {
+            notices.push(notice_with_detail(node.line, .FamilyRole, "${node.tag} with SEX $sex on line ${nodes[index].line}"))
+        }
+    }
+}

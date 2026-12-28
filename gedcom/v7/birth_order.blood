@@ -1,0 +1,31 @@
+namespace cognation
+
+priv fn birth_date(nodes: Vec<Structure>, structures: Vec<Resolved>, person: u64,
+    extensions: std.SecureMap<str, str>) -> Option<CalendarDate> {
+    let birth: Option<u64> = .None
+    for event in structures[person].children {
+        if structures[event].kind != "BIRT" { continue }
+        if birth is .Some(_) { return .None }
+        birth = .Some(event)
+    }
+    let .Some(event) = birth else { return .None }
+    for child in structures[event].children {
+        if structures[child].kind != "DATE" { continue }
+        let .Some(date) = parse_calendar_date(nodes[child].value, extensions, .Reviewed) else { return .None }
+        if !standard_calendar(date.calendar) { return .None }
+        return .Some(move date)
+    }
+    .None
+}
+
+priv fn review_birth_order(nodes: Vec<Structure>, structures: Vec<Resolved>,
+    extensions: std.SecureMap<str, str>, mut notices: Vec<Notice>) {
+    let births = Map.new<u64, CalendarDate>()
+    for person in 0..structures.len() {
+        if structures[person].kind != "record-INDI" { continue }
+        if birth_date(nodes, structures, person, extensions) is .Some(date) {
+            births.insert(person, move date)
+        }
+    }
+    review_child_order(nodes, structures, births, mut notices)
+}

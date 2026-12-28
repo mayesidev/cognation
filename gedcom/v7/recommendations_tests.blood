@@ -13,6 +13,13 @@ test "section 2.2 recommends omitting leading zeros once per affected payload" {
         expect_notices(mut report, fields, "\u{FEFF}$text", [(6, .LeadingZero, false)])?
     }
     expect_notices(mut report, "integer", "\u{FEFF}${document("0 INDI\n1 NCHI 01\n")}", [(5, .LeadingZero, false)])?
+    let family = "0 @F@ FAM\n1 CHIL @A@\n1 CHIL @VOID@\n1 CHIL @B@\n"
+    let a = "0 @A@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE"
+    let b = "0 @B@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE"
+    for (first, second, line) in [("1901", "01900", 15u64), ("01900", "1901", 11u64)] {
+        let text = document("$family$a $first\n$b $second\n")
+        expect_notice_lines(mut report, "birth year", "\u{FEFF}$text", .LeadingZero, false, [line])?
+    }
     let ordinary = "0 INDI\n1 NCHI 0\n1 DEAT\n2 AGE 0y 0m 0w 0d\n2 DATE 1 JAN 1900\n3 TIME 02:05:00.01\n"
     expect_notices(mut report, "zero and §2.5 time fields", "\u{FEFF}${document(ordinary)}", [])?
     finish_gedcom_report(report, "§§2.2, 2.4–2.6 integer spelling")

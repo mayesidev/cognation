@@ -16,10 +16,18 @@ pub enum NoticeKind {
     AddressConflict, RepeatedResidence, ReservedPath, ReservedEntry,
     MultipleFiles, ExtendedText, OrdinanceStatus, LocalPath,
     Delimiter, SortDate, CalendarSpelling, OrdinanceDate, MissingSealing, NameTranslation,
+    RecordSize, TransmissionWhitespace, EscapeSpace,
+    ReversedDates, DateOrderUnknown, BirthOrderUnknown, FamilyRole, RepeatedAfn, RepeatedRfn,
+    EventPeriod, ApproximateDay, MissingTemple, RepositoryNote, LocalPlaceFormat, CitationLocator, LegacyMedia,
+    EventClassification, LegacyFieldSize, LegacyRegistration, LegacySource, LegacyCalendar,
     NewerVersion, ExtensionMeaning, CropDimensions, FileHost,
 }
 
 priv fn notice(line: u64, move kind: NoticeKind) -> Notice {
+    notice_with_detail(line, move kind, "")
+}
+
+priv fn notice_with_detail(line: u64, move kind: NoticeKind, detail: str) -> Notice {
     let message = match kind {
         .MissingBom => "start the file with a UTF-8 byte order mark",
         .MixedEndings => "use the same line ending throughout the file",
@@ -56,34 +64,36 @@ priv fn notice(line: u64, move kind: NoticeKind) -> Notice {
         .MissingSealing => "PEDI SEALING has no corresponding SLGC for this family",
         .NameTranslation => "use the same name pieces in the original and its translation",
         .LocalPath => "prefer local media paths under media/",
+        .RecordSize => "keep each logical record under 32K characters for compatibility with older readers",
+        .TransmissionWhitespace => "omit blank lines and indentation when exporting GEDCOM",
+        .EscapeSpace => "write a space after the closing @ of an escape sequence",
+        .DateOrderUnknown => "cannot compare these date endpoints across calendars or overlapping dates",
+        .BirthOrderUnknown => "cannot verify the full child order without comparable birth dates",
+        .ReversedDates => "the end date precedes the start date",
+        .FamilyRole => "$detail conflicts with the role assumed by GEDCOM 5.5.1",
+        .RepeatedRfn => "RFN also appears on line $detail",
+        .RepeatedAfn => "AFN also appears on line $detail",
+        .EventPeriod => "prefer BET … AND … for an event that occurred sometime during a period",
+        .ApproximateDay => "consider giving the month and year if the exact day is uncertain",
+        .MissingTemple => "include TEMP with a temple ordinance date",
+        .RepositoryNote => "use NOTE to describe the repository when no REPO record is linked",
+        .LocalPlaceFormat => "prefer a common PLAC.FORM in the header when possible",
+        .EventClassification => "use TYPE to classify this EVEN",
+        .LegacyFieldSize => detail.clone(),
+        .LegacyRegistration => "cannot verify $detail against the external registry",
+        .LegacyCalendar => "GEDCOM 5.5.1 does not define the calendar rules for this date",
+        .CitationLocator => "write PAGE as comma-separated label and value pairs, such as Film: 123, Frame: 4",
+        .LegacyMedia => "verify that the linked file contains media in the format specified by FORM",
+        .LegacySource => "the contents of a source description require manual review",
         .NewerVersion => "newer minor version, only rules reviewed through GEDCOM $GEDCOM_RELEASE were checked",
         .ExtensionMeaning => "extension semantics require the defining specification",
         .FileHost => "cannot verify offline whether this file URL points to the local machine",
         .CropDimensions => "pixel units and crop bounds require the external file"
     }
     let unverified = match kind {
-        .NewerVersion | .ExtensionMeaning | .CropDimensions | .FileHost => true,
+        .DateOrderUnknown | .BirthOrderUnknown | .LegacyMedia | .LegacyRegistration | .LegacySource | .LegacyCalendar | .NewerVersion |
+        .ExtensionMeaning | .CropDimensions | .FileHost => true,
         _ => false
     }
     Notice { line, kind: move kind, unverified, message: move message }
-}
-
-priv fn review_encoding(mut notices: Vec<Notice>, text: str) {
-    if !text.starts_with("\u{FEFF}") { notices.push(notice(1, .MissingBom)) }
-    let first = ""
-    let line: u64 = 1
-    let i: u64 = 0
-    while i < text.len() {
-        let start = i
-        let c = text.byte(i)
-        i += 1
-        if c != '\r' && c != '\n' { continue }
-        if c == '\r' && i < text.len() && text.byte(i) == '\n' { i += 1 }
-        if line == 1 { first = text[start..i].clone() }
-        else if first != text[start..i] {
-            notices.push(notice(line, .MixedEndings))
-            return
-        }
-        line += 1
-    }
 }

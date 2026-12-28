@@ -1,0 +1,543 @@
+namespace cognation
+
+test "5.5.1 pp. 23 and 28 minimum transmission with one submitter" {
+    let report = Report {}
+    let minimal = legacy_document("")
+    let errors = violations(minimal)?
+    if !errors.is_empty() {
+        let parsed = parse_file_551(minimal, header_551(minimal), false)
+        let schema = LegacySchema {}
+        provide { std.sys.Random.Fixed } {
+            let isolation = Isolation551 {}
+            let (_, changed) = blocked_paths_551(parsed.nodes, errors, mut schema, mut isolation)?
+            if changed { errors = check_records_551(move parsed, false, move schema)?.1 }
+        }
+    }
+    compare_problem_kinds(mut report, "minimum transmission", std.json.encode(minimal), errors, [])
+    finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
+}
+
+test "5.5.1 p. 23 requires the trailer at the end of the file" {
+    let report = Report {}
+    legacy_reject(mut report, "TRLR order", legacy_document("0 TRLR\n"), 10, .MisplacedTrailer)?
+    legacy_reject(mut report, "TRLR required", legacy_document("").replace("0 TRLR\n", ""), 9, .MissingTrailer)?
+    finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
+}
+
+test "5.5.1 p. 23 misplaced identifiers do not hide the header version" {
+    let report = Report {}
+    let fields: Vec<(str, u64)> = [("HEAD", 1), ("GEDC", 4), ("VERS", 5), ("CHAR", 7)]
+    for (tag, line) in fields {
+        let text = legacy_document("").replace(" $tag", " @A B@ $tag")
+        legacy_reject(mut report, tag, text, line, .UnexpectedIdentifier { tag: tag.clone() })?
+    }
+    finish_gedcom_report(report, "5.5.1 HEAD")
+    assert report.rules.len() == fields.len()
+}
+
+test "5.5.1 p. 23 allows only one header" {
+    let report = Report {}
+    legacy_reject(mut report, "HEAD", legacy_document(legacy_header_551()), 10, .RepeatedHeader)?
+    finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
+}
+
+test "5.5.1 pp. 11 and 23 a discarded record does not hide independent header and trailer errors" {
+    let report = Report {}
+    let broken = "0\n"
+    let cases: Vec<(str, Vec<ProblemKind>)> = [
+        (legacy_document(broken), [.MissingTag]),
+        (legacy_document("$broken${legacy_header_551()}"), [.MissingTag, .RepeatedHeader]),
+        (legacy_document("0\n0 @I@ INDI\n1 SEX F\n").replace("0 TRLR\n", ""), [.MissingTag, .MissingTrailer]),
+        (legacy_document("0 TRLR\n$broken"), [.MisplacedTrailer, .MissingTag]),
+        (legacy_document("").replace("0 TRLR\n", broken), [.MissingTag])
+    ]
+    for (text, expected) in cases {
+        compare_problem_kinds(mut report, "record recovery", std.json.encode(text), case_errors_551(text)?, expected)
+    }
+    finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
+}
+
+test "5.5.1 pp. 23–24 a submission does not satisfy the minimum RECORD count" {
+    let report = Report {}
+    for submission in ["", "0 @A@ SUBN\n1 ANCE 1\n"] {
+        let document = legacy_document(submission)
+        let missing = document.replace(SUBMITTER_551, "")
+        compare_problem_kinds(mut report, "no data record", std.json.encode(missing), case_errors_551(missing)?, [
+            .Legacy { rule: .MissingRecord },
+            .UnresolvedPointer { id: "@S@" }
+        ])
+        legacy_accept(mut report, "one data record", document)?
+        legacy_accept(mut report, "two data records", legacy_document("${submission}0 @N@ NOTE Text\n"))?
+    }
+    finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
+}
+
+test "5.5.1 p. 11 file validation enforces the 255-character physical line limit" {
+    let report = Report {}
+    let file = legacy_document("0 @N@ NOTE ${std.text.repeat("a", 243)}\n")
+    compare_problem_kinds(mut report, "line length", "255 characters", file_errors_551(file)?, [])
+    let errors = file_errors_551(file.replace("NOTE ", "NOTE x"))?
+    compare_single_problem_551(mut report, "line length", "256 characters", errors, 10, .Legacy { rule: .LineTooLong })
+    finish_gedcom_report(report, "5.5.1 physical line length")
+}
+
+priv fn check_encoded_file_551(mut report: Report, example: str, bytes: [u8], expected: Vec<ProblemKind>, line: Option<u64>)
+    fails { std.sys.IoError } {
+    let errors = file_errors_551(bytes) catch {
+        std.Malformed { at } => {
+            compare_rule(mut report, "file decoding", example, "read as UTF-8 at byte $at")
+            return
+        },
+        _ => ?
+    }
+    compare_problem_kinds(mut report, "file decoding", example, errors, expected)
+    if line is .Some(number) && errors.len() == 1 && !expected.is_empty() {
+        compare_line_551(mut report, example, number, errors[0].line)
+    }
+}
+
+priv fn check_file_charset_551(mut report: Report, format: str, bytes: [u8], declared: str, actual: str)
+    fails { std.sys.IoError } {
+    let expected: Vec<ProblemKind> = []
+    if declared != actual {
+        expected.push(.Legacy { rule: .ConflictingCharset { declared: declared.clone(), actual: actual.clone() } })
+    }
+    check_encoded_file_551(mut report, "$format CHAR $declared", bytes, expected, .Some(7))?
+}
+
+test "5.5.1 pp. 44 and 77–79 file validation reports a conflicting character set at CHAR" {
+    let report = Report {}
+    for declared in ["UTF-8", "ASCII", "ANSEL", "UNICODE"] {
+        let text = legacy_document("").replace("UTF-8", declared)
+        let narrow = if declared == "UNICODE" { "UTF-8" } else { declared.clone() }
+        check_file_charset_551(mut report, "narrow", text, declared, narrow)?
+        check_file_charset_551(mut report, "UTF-8 BOM", "\u{FEFF}$text", declared, "UTF-8")?
+        check_file_charset_551(mut report, "UTF-16LE", unicode_551_fixture(text, true, true), declared, "UNICODE")?
+        check_file_charset_551(mut report, "UTF-16BE", unicode_551_fixture(text, false, true), declared, "UNICODE")?
+    }
+    finish_gedcom_report(report, "5.5.1 character set conflicts")
+}
+
+test "5.5.1 pp. 44 and 77–79 validate and inspect enforce ASCII across the transmission" {
+    let report = Report {}
+    let file = legacy_document("0 @N@ NOTE José\n").replace("UTF-8", "ASCII")
+    for details in [false, true] {
+        for text in [file.clone(), file.replace("José", "Jose"), file.replace("ASCII", "UTF-8")] {
+            let errors = provide { std.sys.Random.Fixed, NoImages } {
+                try {
+                    let _ = if details { inspect(text)? } else { validate(text)? }
+                    []
+                } catch {
+                    Violations { problems } => file_problems_551(text, move problems, [])?,
+                    _ => ?
+                }
+            }
+            let rule = if details { "inspect" } else { "validate" }
+            let expected: Vec<ProblemKind> = if text == file { [.Legacy { rule: .InvalidEncoding { encoding: "ASCII" } }] } else { [] }
+            compare_problem_kinds(mut report, rule, text, errors, expected)
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 ASCII transmission")
+}
+
+priv enum RecoveryDiagnostic551 {
+    Syntax(ProblemKind),
+    InvalidValue { tag: str, primitive: str },
+}
+
+priv fn check_recovery_diagnostic_551(mut report: Report, example: str, errors: Vec<Problem>, line: u64,
+    expected: RecoveryDiagnostic551) {
+    let rule = match expected {
+        .Syntax(kind) => problem_message(kind),
+        .InvalidValue { primitive, .. } => primitive.clone()
+    }
+    let _ = report.rules.insert(rule.clone())
+    let actual: Vec<str> = []
+    let matches = false
+    for error in errors {
+        if error.line != line { continue }
+        matches = match expected {
+            .Syntax(kind) => error.kind == kind,
+            .InvalidValue { tag, primitive } =>
+                error.kind is .Legacy { rule: .InvalidValue { tag: name, primitive: field, .. } } &&
+                    name == tag && field == primitive
+        }
+        actual.push(error.message.clone())
+    }
+    if actual.len() == 1 && matches { return }
+    let result = if actual.is_empty() { "no diagnostic" } else { std.text.join(actual, ", ") }
+    group_failure_551(mut report, rule, "got $result", FailureCase551 { location: "line $line", input: example.clone() })
+}
+
+priv fn check_header_recovery_551(mut report: Report, example: str, bytes: [u8], line: u64,
+    expected: RecoveryDiagnostic551, body_line: u64) fails { std.sys.IoError } {
+    let _ = report.rules.insert("declared encoding")
+    let diagnostics = file_diagnostics_551(bytes) catch {
+        std.Malformed { at } => {
+            let failure = FailureCase551 { location: "byte $at", input: example.clone() }
+            group_failure_551(mut report, "declared encoding", "read as UTF-8", failure)
+            return
+        },
+        _ => ?
+    }
+    let _ = report.rules.insert("diagnostic order")
+    let previous: u64 = 0
+    for error in diagnostics {
+        if error.line < previous {
+            let failure = FailureCase551 { location: "line ${error.line} after $previous", input: example.clone() }
+            group_failure_551(mut report, "diagnostic order", "expected file order", failure)
+        }
+        previous = error.line
+    }
+    let errors = file_problems_551(bytes, move diagnostics, [line, body_line])?
+    check_recovery_diagnostic_551(mut report, example, errors, line, expected)
+    check_recovery_diagnostic_551(mut report, example, errors, body_line, .InvalidValue { tag: "SEX", primitive: "SEX_VALUE" })
+    let _ = report.rules.insert("unexpected diagnostics")
+    for error in errors {
+        if error.line != line && error.line != body_line {
+            let failure = FailureCase551 { location: "line ${error.line}", input: example.clone() }
+            group_failure_551(mut report, "unexpected diagnostics", error.message, failure)
+        }
+    }
+}
+
+test "5.5.1 pp. 10–14, 23–24 and 77–79 recover header declarations and following record errors" {
+    let report = Report {}
+    expect_legacy_value(mut report, "VERSION_NUMBER", "5.5.1", true)?
+    let cases = Set.new<str>()
+    let ansel = legacy_document("0 @N@ NOTE Caf{accent}e\n0 @I@ INDI\n1 SEX X\n").replace("UTF-8", "ANSEL")
+    for (original, replacement, line) in [
+        ("1 GEDC", "01 LANG English\n1 GEDC", 4u64), ("1 CHAR", "01 LANG English\n1 CHAR", 7u64),
+        ("1 GEDC", "01 GEDC", 4u64), ("2 VERS", "02 VERS", 5u64), ("1 CHAR", "01 CHAR", 7u64),
+        ("2 VERS 5.5.1", "2 VERS 5.5.1 ", 5u64), ("1 CHAR ANSEL", "1 CHAR ANSEL ", 7u64)
+    ] {
+        let parts = ansel.replace(original, replacement).split("{accent}")
+        let bytes = std.bytes.Bytes.new()
+        bytes.push_str(parts[0])
+        bytes.push_byte(0xE2)
+        bytes.push_str(parts[1])
+        let body_line: u64 = if replacement.contains("\n") { 13 } else { 12 }
+        let expected: RecoveryDiagnostic551 = if replacement.starts_with("0") { .Syntax(.InvalidLevel) }
+            else if line == 5 { .InvalidValue { tag: "VERS", primitive: "VERSION_NUMBER" } }
+            else { .InvalidValue { tag: "CHAR", primitive: "CHARACTER_SET" } }
+        let example = "ANSEL ${std.json.encode(replacement)}"
+        let _ = cases.insert(example.clone())
+        check_header_recovery_551(mut report, example, bytes, line, expected, body_line)?
+    }
+    let file = legacy_document("0 @N@ NOTE Text\n0 @I@ INDI\n1 SEX X\n")
+    for (left, right, line) in [("1", "GEDC", 4u64), ("2", "VERS", 5u64), ("1", "CHAR", 7u64),
+                                ("VERS", "5.5.1", 5u64), ("CHAR", "UTF-8", 7u64)] {
+        for delimiter in ["\t", "  "] {
+            let broken = file.replace("$left $right", "$left$delimiter$right")
+            for charset in ["UTF-8", "ASCII", "ANSEL", "UNICODE"] {
+                let text = broken.replace("UTF-8", charset)
+                let bytes = std.bytes.Bytes.new()
+                if charset == "UNICODE" {
+                    bytes = unicode_551_fixture(text, true, true)
+                } else if charset == "ANSEL" {
+                    let parts = text.split("Text")
+                    bytes.push_str(parts[0])
+                    bytes.push_byte(0xE2)
+                    bytes.push_str("e")
+                    bytes.push_str(parts[1])
+                } else { bytes.push_str(text) }
+                let expected: RecoveryDiagnostic551 = if left == "1" || left == "2" {
+                    .Syntax(if delimiter == "\t" { .TabAfterLevel } else { .InvalidTag })
+                } else if delimiter == "\t" {
+                    .Syntax(.ForbiddenCharacter)
+                } else {
+                    let field = if left == "VERS" { "VERSION_NUMBER" } else { "CHARACTER_SET" }
+                    .InvalidValue { tag: left.clone(), primitive: field }
+                }
+                let example = "$charset ${std.json.encode(text.lines()[line - 1])}"
+                let _ = cases.insert(example.clone())
+                check_header_recovery_551(mut report, example, bytes, line, expected, 12)?
+            }
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 header recovery")
+    assert cases.len() == 47
+}
+
+priv fn damaged_unicode_551(text: str, format: str) -> std.bytes.Bytes {
+    if format == "UTF-8" { return damaged_utf8_551(text) }
+    let little = format == "UTF-16LE"
+    let parts = text.split("?")
+    let bytes = unicode_551_fixture(parts[0], little, true)
+    for i in 1..parts.len() {
+        if little { bytes.push_u16_le(0xD800) } else { bytes.push_u16_be(0xD800) }
+        bytes.push_bytes(unicode_551_fixture(parts[i], little, false))
+    }
+    move bytes
+}
+
+test "5.5.1 pp. 11 and 77–79 file validation locates invalid sequences on their physical lines" {
+    let report = Report {}
+    for format in ["UTF-8", "UTF-16LE", "UTF-16BE", "ASCII", "ANSEL"] {
+        let wide = format.starts_with("UTF-16")
+        let encoding = if wide { "UNICODE" } else { format.clone() }
+        for (record, line) in [("0 @I?@ NOTE Text", 10u64), ("0 @I@ NOTE ?", 10u64), ("0 @I@ INDI\n1 @I!?@ _EXT x", 11u64)] {
+            let text = legacy_document("$record\n").replace("UTF-8", encoding)
+            let bytes = if wide { damaged_unicode_551(text, format) } else { damaged_utf8_551(text) }
+            let example = "$format ${std.json.encode(record)}"
+            let expected = ProblemKind.Legacy { rule: .InvalidEncoding { encoding: encoding.clone() } }
+            check_encoded_file_551(mut report, example, bytes, [expected], .Some(line))?
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 encoding error locations")
+}
+
+priv fn check_encoding_errors_551(mut report: Report, example: str, errors: Vec<Problem>, encoding: str, count: u64)
+    -> Vec<Problem> {
+    let decoding: Vec<Problem> = []
+    let records: Vec<Problem> = []
+    for error in errors {
+        if error.kind is .Legacy { rule: .InvalidEncoding { .. } } {
+            decoding.push(error.clone())
+        } else { records.push(error.clone()) }
+    }
+    let expected: Vec<ProblemKind> = []
+    for _ in 0..count { expected.push(.Legacy { rule: .InvalidEncoding { encoding: encoding.clone() } }) }
+    compare_problem_kinds(mut report, "invalid byte sequence", example, decoding, expected)
+    move records
+}
+
+test "5.5.1 pp. 11, 16, 26 and 79 invalid bytes cannot establish identifier or family links" {
+    let report = Report {}
+    let cases: Vec<(str, u64, Vec<ProblemKind>)> = [
+        ("0 @I?@ INDI\n1 SEX F\n0 @I?@ INDI\n1 SEX M\n", 2, []),
+        ("0 @I?@ INDI\n1 SEX F\n0 @F@ FAM\n1 CHIL @I?@\n", 2, []),
+        ("0 @I@ INDI\n1 SEX F\n0 @F?@ FAM\n1 CHIL @I@\n", 1, []),
+        ("0 @I@ INDI\n1 FAMC @F?@\n0 @F@ FAM\n1 CHIL @I@\n", 1, []),
+        ("0 @I?@ INDI\n1 _REF @!1@\n1 FAMC @F@\n", 1, [.UnresolvedPointer { id: "@F@" }]),
+        ("0 @I@ INDI\n1 @I!?@ _REF @F�@\n", 1, [.UnresolvedPointer { id: "@F�@" }]),
+        ("0 @I?@ INDI\n1 BAD-\n", 1, [.Legacy { rule: .InvalidTag }]),
+        ("0 @IÉ@ NOTE ?\n0 @IÉ@ NOTE B\n", 1, [.DuplicateIdentifier { id: "@IÉ@", first_line: 10 }]),
+        ("0 @I�@ INDI\n1 SEX F\n0 @I�@ INDI\n1 SEX M\n", 0, [.DuplicateIdentifier { id: "@I�@", first_line: 10 }])
+    ]
+    for (records, count, expected) in cases {
+        let bytes = damaged_utf8_551(legacy_document(records))
+        let example = std.json.encode(records)
+        let errors = check_encoding_errors_551(mut report, example, file_errors_551(bytes)?, "UTF-8", count)
+        compare_problem_kinds(mut report, "identifier recovery", example, errors, expected)
+    }
+    finish_gedcom_report(report, "5.5.1 damaged cross-references")
+}
+
+test "5.5.1 pp. 11 and 16 a damaged extension identifier cannot supply a missing record" {
+    let report = Report {}
+    let records = "0 @I@ INDI\n1 @I!?@ _EXT x\n"
+    for tag in ["FAMC", "FAMS", "ALIA", "NOTE", "SOUR", "OBJE", "SUBM", "ANCI", "DESI", "ASSO", "HEAD.SUBM"] {
+        let relation = if tag == "ASSO" { "2 RELA Friend\n" } else { "" }
+        let header = tag == "HEAD.SUBM"
+        let text = if header { legacy_document(records).replace("1 SUBM @S@", "1 SUBM @F@") }
+            else { legacy_document("${records}1 $tag @F@\n$relation") }
+        let errors = file_errors_551(damaged_utf8_551(text))?
+        let links = check_encoding_errors_551(mut report, tag, errors, "UTF-8", 1)
+        compare_single_problem_551(mut report, "unresolved pointer", tag, links, if header { 3 } else { 12 },
+            .UnresolvedPointer { id: "@F@" })
+    }
+    finish_gedcom_report(report, "5.5.1 pointers after encoding errors")
+}
+
+test "5.5.1 p. 17 tag prefixes remain significant when an identifier is damaged" {
+    let report = Report {}
+    for (root, child) in [("@I@", "@I!?@"), ("@I?@", "@I!A@")] {
+        let text = legacy_document("0 $root INDI\n1 $child _12345678901234A x\n1 _12345678901234B y\n")
+        let errors = file_errors_551(damaged_utf8_551(text))?
+        let tags = check_encoding_errors_551(mut report, text, errors, "UTF-8", 1)
+        compare_single_problem_551(mut report, "tag prefix", text, tags, 12, .Legacy { rule: .TagCollision {
+            tag: "_12345678901234B", first: "_12345678901234A", line: 11
+        } })
+    }
+    finish_gedcom_report(report, "5.5.1 extension tag prefixes")
+}
+
+test "5.5.1 pp. 11 and 64 only damage within the identifier affects uniqueness" {
+    let report = Report {}
+    for (first, duplicate) in [("@I�@ NOTE ?", true), ("@I?@ NOTE �", false), ("@I?@ NOTE ?", false)] {
+        let file = legacy_document("0 $first\n0 @I�@ NOTE Second\n0 @I@ INDI\n1 FAMC @F@\n")
+        for format in ["UTF-8", "UTF-16LE", "UTF-16BE"] {
+            let encoding = if format == "UTF-8" { "UTF-8" } else { "UNICODE" }
+            let text = file.replace("UTF-8", encoding)
+            let bytes = damaged_unicode_551(text, format)
+            let example = "$format $first"
+            let errors = file_errors_551(bytes) catch {
+                std.Malformed { at } => {
+                    report.context_errors.push_entry("damaged file treated as UTF-8 at byte $at", example.clone())
+                    let units = match format {
+                        "UTF-16LE" => Units551.Little,
+                        "UTF-16BE" => Units551.Big,
+                        _ => Units551.Narrow
+                    }
+                    let header = Header551 { units, bom: if units == .Narrow { 0 } else { 2 },
+                        declared: true, charset: encoding.clone(), charset_line: 7 }
+                    let parsed = parse_file_551(bytes, header, false)
+                    let (_, isolated) = record_result_551(text, move parsed, false)?
+                    isolated.sort_by_key() { issue => issue.line }
+                    move isolated
+                },
+                _ => ?
+            }
+            let records = check_encoding_errors_551(mut report, example, errors, encoding, 1)
+            let expected: Vec<ProblemKind> = []
+            if duplicate { expected.push(.DuplicateIdentifier { id: "@I�@", first_line: 10 }) }
+            expected.push(.UnresolvedPointer { id: "@F@" })
+            compare_problem_kinds(mut report, "identifier recovery", example, records, expected)
+            for error in records {
+                if error.kind is .DuplicateIdentifier { .. } { compare_line_551(mut report, "$example duplicate", 11, error.line) }
+                if error.kind is .UnresolvedPointer { .. } { compare_line_551(mut report, "$example pointer", 13, error.line) }
+            }
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 identifier uniqueness after decoding")
+}
+
+test "5.5.1 pp. 11, 16, 23 and 74 retain the record identity and position after a payload error" {
+    let report = Report {}
+    let escape = ProblemKind.Legacy { rule: .UnescapedAt }
+    let note = "0 @A@ NOTE bad@\n"
+    let cases: Vec<(str, Vec<ProblemKind>)> = [
+        (legacy_document("0 @I@ INDI\n1 ALIA @B@\n$note"), [.UnresolvedPointer { id: "@B@" }, escape.clone()]),
+        (legacy_document("0 @I@ INDI\n1 NOTE @A@\n$note"), [escape.clone()]),
+        (legacy_document(note).replace("1 SUBM @S@", "1 SUBM @B@"), [.UnresolvedPointer { id: "@B@" }, escape.clone()]),
+        (legacy_document("").replace("0 TRLR\n", note), [escape.clone(), .MissingTrailer]),
+        (legacy_document("").replace("0 TRLR\n", "0 TRLR\n$note"), [.MisplacedTrailer, escape.clone()]),
+        (legacy_document("").replace("0 TRLR\n", "0 TRLR bad@\n"), [escape.clone()])
+    ]
+    for (text, expected) in cases {
+        compare_problem_kinds(mut report, "record recovery", std.json.encode(text), case_errors_551(text)?, expected)
+    }
+    for value in ["x\ty", "x\u{7F}y"] {
+        let damaged = "0 @A@ NOTE $value\n"
+        let file = legacy_document("0 @I@ INDI\n1 ALIA @B@\n$damaged").replace("0 TRLR\n", "")
+        compare_problem_kinds(mut report, "control", std.json.encode(file), case_errors_551(file)?, [
+            .UnresolvedPointer { id: "@B@" }, .ForbiddenCharacter, .MissingTrailer
+        ])
+    }
+    finish_gedcom_report(report, "5.5.1 record recovery")
+}
+
+test "5.5.1 pp. 26 and 28 a malformed child can only satisfy its own required tag" {
+    let report = Report {}
+    let escape = ProblemKind.Legacy { rule: .UnescapedAt }
+    let family = "0 @F@ FAM\n1 CHIL @I@\n"
+    let cases: Vec<(str, Vec<ProblemKind>)> = [
+        ("0 @S@ SUBM\n1 NOTE bad@\n", [escape.clone(), .MissingChild { parent: "SUBM", tag: "SUBM", child: "NAME" }]),
+        ("0 @S@ SUBM\n1 NAME bad@\n", [escape.clone()]),
+        ("0 @I@ INDI\n1 NOTE bad@\n$family", [escape.clone(), .MissingFamilyLink {
+            person: "@I@", required: "FAMC", family_line: 3 }]),
+        ("0 @I@ INDI\n1 FAMC @F\n$family", [.InvalidPointer { tag: "FAMC" }])
+    ]
+    for (text, expected) in cases {
+        compare_problem_kinds(mut report, "child recovery", std.json.encode(text), record_errors_551(text)?, expected)
+    }
+    for value in ["x\ty", "x\u{7F}y"] {
+        let text = "0 @S@ SUBM\n1 NOTE $value\n0 @I@ INDI\n1 NOTE $value\n$family"
+        compare_problem_kinds(mut report, "control", std.json.encode(text), record_errors_551(text)?, [
+            .ForbiddenCharacter, .ForbiddenCharacter, .MissingChild { parent: "SUBM", tag: "SUBM", child: "NAME" },
+            .MissingFamilyLink { person: "@I@", required: "FAMC", family_line: 5 }
+        ])
+    }
+    finish_gedcom_report(report, "5.5.1 child recovery")
+}
+
+test "5.5.1 pp. 78 and 97–100 file validation rejects unknown ANSEL codes and unattached marks" {
+    let report = Report {}
+    let parts = legacy_document("0 @N@ NOTE caf?\n").replace("UTF-8", "ANSEL").split("?")
+    for (code, base) in [(0xE2u8, "e"), (0xE2u8, ""), (0xFFu8, "")] {
+        let bytes = std.bytes.Bytes.new()
+        bytes.push_str(parts[0])
+        bytes.push_byte(code)
+        bytes.push_str(base)
+        bytes.push_str(parts[1])
+        let example = "ANSEL $code base=${std.json.encode(base)}"
+        let expected: Vec<ProblemKind> = if base.is_empty() { [.Legacy { rule: .InvalidEncoding { encoding: "ANSEL" } }] } else { [] }
+        check_encoded_file_551(mut report, example, bytes, expected, .None)?
+    }
+    finish_gedcom_report(report, "5.5.1 ANSEL")
+}
+
+test "5.5.1 pp. 11–14 and 77 ANSEL marks cannot cross the tag delimiter" {
+    let report = Report {}
+    for (record, line) in [("0 @I@ INDI\n1 NOTE", 11u64), ("0 @N@ NOTE", 10u64)] {
+        for value in ["? x", " ?x"] {
+            let text = "$record$value\n"
+            let errors = file_errors_551(ansel_acute_551(text))?
+            if value.starts_with("?") {
+                compare_single_problem_551(mut report, "tag delimiter", text, errors, line, .Legacy { rule: .InvalidTag })
+            } else { compare_problem_kinds(mut report, "tag delimiter", text, errors, []) }
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 ANSEL tag delimiter")
+}
+
+test "5.5.1 chapter 3 UNICODE files accept either byte order unless the BOM contradicts it" {
+    let report = Report {}
+    let text = legacy_document("0 @N@ NOTE 𐐀 言語\n").replace("UTF-8", "UNICODE")
+    for little in [true, false] {
+        for bom in ["matching", "absent", "reversed"] {
+            let label = "little=$little BOM=$bom"
+            let bytes = unicode_551_fixture("", !little, bom == "reversed")
+            bytes.push_bytes(unicode_551_fixture(text, little, bom == "matching"))
+            let errors = file_errors_551(bytes) catch {
+                std.Malformed { at } => {
+                    compare_rule(mut report, "UNICODE", label, "read as UTF-8 at byte $at")
+                    continue
+                },
+                _ => ?
+            }
+            if bom == "reversed" {
+                compare_single_problem_551(mut report, "byte order", label, errors, 1, .Legacy { rule: .ConflictingBom })
+            } else { compare_problem_kinds(mut report, "UNICODE", label, errors, []) }
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 UNICODE files")
+    assert report.rules.len() == 2
+}
+
+priv fn ansel_acute_551(records: str) -> std.bytes.Bytes {
+    let parts = legacy_document(records).replace("UTF-8", "ANSEL").split("?")
+    let bytes = std.bytes.Bytes.new()
+    for i in 0..parts.len() {
+        if i > 0 { bytes.push_byte(0xE2) }
+        bytes.push_str(parts[i])
+    }
+    move bytes
+}
+
+test "5.5.1 pp. 11–14 and 77 ANSEL references must begin with an alphanum before mark reordering" {
+    let report = Report {}
+    for id in ["@?A@", "@A?B@"] {
+        let person = "0 $id INDI\n1 NAME Jo\n"
+        let link = "0 @I@ INDI\n1 ALIA $id\n"
+        let identifiers = file_errors_551(ansel_acute_551(person))?
+        let pointers = file_errors_551(ansel_acute_551("$link$person"))?
+        if id == "@?A@" {
+            compare_single_problem_551(mut report, "xref_ID", person, identifiers, 10, .Legacy { rule: .InvalidIdentifier })
+            compare_rule(mut report, "pointer", "2", "${pointers.len()}")
+            compare_problem(mut report, "pointer", link, pointers.get_cloned(0), 11, .InvalidPointer { tag: "ALIA" })
+            compare_problem(mut report, "xref_ID", person, pointers.get_cloned(1), 12, .Legacy { rule: .InvalidIdentifier })
+        } else {
+            compare_problem_kinds(mut report, "xref_ID", person, identifiers, [])
+            compare_problem_kinds(mut report, "pointer", link, pointers, [])
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 ANSEL references")
+}
+
+test "5.5.1 pp. 12–14 and 77 ANSEL marks preserve literal at signs and escape boundaries" {
+    let report = Report {}
+    let cases: Vec<(str, str, str, Problem551)> = [
+        ("literal @", "x@?@", "x@@?A", .UnescapedAt),
+        ("escape end", "@#x?@", "@#x@ ?A", .InvalidEscape),
+        ("escape start", "x@?#x@ A", "x@#x@ ?A", .UnescapedAt)
+    ]
+    for (rule, invalid, valid, expected) in cases {
+        let prefix = "0 @I@ INDI\n1 NOTE "
+        let errors = file_errors_551(ansel_acute_551("$prefix$invalid\n"))?
+        compare_single_problem_551(mut report, rule, invalid, errors, 11, .Legacy { rule: expected.clone() })
+        compare_problem_kinds(mut report, rule, valid, file_errors_551(ansel_acute_551("$prefix$valid\n"))?, [])
+    }
+    finish_gedcom_report(report, "5.5.1 ANSEL escapes")
+}

@@ -1,0 +1,134 @@
+namespace cognation
+
+priv const SUBMITTER_551: str = "0 @S@ SUBM\n1 NAME Jo\n"
+
+priv fn legacy_header_551() -> str {
+    "0 HEAD\n1 SOUR Test\n1 SUBM @S@\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n"
+}
+
+priv fn legacy_document(records: str) -> str {
+    "${legacy_header_551()}${SUBMITTER_551}${records}0 TRLR\n"
+}
+
+priv fn fixture_path_551(text: str, target: u64) -> str {
+    fixture_location_551(text, target, false)
+}
+
+priv fn fixture_location_551(text: str, target: u64, include_parents: bool) -> str {
+    let path: Vec<str> = []
+    let lines = text.lines()
+    for i in 0..lines.len() {
+        let words = lines[i].split(" ")
+        if words.len() < 2 { continue }
+        let level = std.num.parse_u64(words[0]) ?? continue
+        let index: u64 = 1
+        if words[1].starts_with("@") {
+            while index < words.len() && !words[index].ends_with("@") { index += 1 }
+            index += 1
+        }
+        if index >= words.len() || level > path.len() { continue }
+        path.truncate(level)
+        if include_parents {
+            if i + 1 == target { return std.text.join(path, " / ") }
+            path.push(lines[i].clone())
+        } else {
+            path.push(words[index].clone())
+            if i + 1 == target { return std.text.join(path, ".") }
+        }
+    }
+    ""
+}
+
+priv fn unicode_551_fixture(text: str, little: bool, bom: bool) -> std.bytes.Bytes {
+    let bytes = std.bytes.Bytes.new()
+    if bom {
+        if little { bytes.push_u16_le(0xFEFF) } else { bytes.push_u16_be(0xFEFF) }
+    }
+    for word in std.utf16.utf8_to_utf16(text) {
+        if little { bytes.push_u16_le(word) } else { bytes.push_u16_be(word) }
+    }
+    move bytes
+}
+
+priv fn value_records_551(primitive: str) -> str {
+    match primitive {
+        "APPROVED_SYSTEM_ID" => legacy_document("").replace("Test", "{value}"),
+        "CHARACTER_SET" => legacy_document("").replace("UTF-8", "{value}"),
+        "VERSION_NUMBER" => legacy_document("").replace("5.5.1", "{value}"),
+        "GEDCOM_FORM" => legacy_document("").replace("LINEAGE-LINKED", "{value}"),
+        "NAME_OF_PRODUCT" => legacy_document("").replace("1 SUBM", "2 NAME {value}\n1 SUBM"),
+        "TRANSMISSION_DATE" => legacy_document("").replace("1 SUBM", "1 DATE {value}\n1 SUBM"),
+        "PUBLICATION_DATE" => legacy_document("").replace("1 SUBM", "2 DATA Book\n3 DATE {value}\n1 SUBM"),
+        "FILE_NAME" => legacy_document("").replace("1 SUBM", "1 FILE {value}\n1 SUBM"),
+        "LANGUAGE_OF_TEXT" => legacy_document("").replace("1 SUBM", "1 LANG {value}\n1 SUBM"),
+        "ADOPTED_BY_WHICH_PARENT" =>
+            "0 @F@ FAM\n1 NCHI 1\n0 @I@ INDI\n1 ADOP\n2 FAMC @F@\n3 ADOP {value}\n",
+        "AGE_AT_EVENT" => "0 @I@ INDI\n1 BIRT\n2 AGE {value}\n",
+        "CHANGE_DATE" => "0 @I@ INDI\n1 CHAN\n2 DATE {value}\n",
+        "CHILD_LINKAGE_STATUS" => "0 @F@ FAM\n1 NCHI 1\n0 @I@ INDI\n1 FAMC @F@\n2 STAT {value}\n",
+        "COUNT_OF_CHILDREN" => "0 @F@ FAM\n1 NCHI {value}\n",
+        "COUNT_OF_MARRIAGES" => "0 @I@ INDI\n1 NMR {value}\n",
+        "DATE_LDS_ORD" => "0 @I@ INDI\n1 BAPL\n2 DATE {value}\n",
+        "DATE_PERIOD" => "0 @R@ SOUR\n1 TITL Book\n1 DATA\n2 EVEN MARR\n3 DATE {value}\n",
+        "DATE_VALUE" => "0 @I@ INDI\n1 BIRT\n2 DATE {value}\n",
+        "ENTRY_RECORDING_DATE" =>
+            "0 @R@ SOUR\n1 TITL Book\n0 @I@ INDI\n1 SOUR @R@\n2 DATA\n3 DATE {value}\n",
+        "EVENTS_RECORDED" => "0 @R@ SOUR\n1 TITL Book\n1 DATA\n2 EVEN {value}\n",
+        "EVENT_TYPE_CITED_FROM" =>
+            "0 @R@ SOUR\n1 TITL Book\n0 @I@ INDI\n1 SOUR @R@\n2 EVEN {value}\n",
+        "GENERATIONS_OF_ANCESTORS" => "0 @A@ SUBN\n1 ANCE {value}\n${SUBMITTER_551}",
+        "GENERATIONS_OF_DESCENDANTS" => "0 @A@ SUBN\n1 DESC {value}\n${SUBMITTER_551}",
+        "LANGUAGE_PREFERENCE" => "${SUBMITTER_551}1 LANG {value}\n",
+        "LDS_BAPTISM_DATE_STATUS" => "0 @I@ INDI\n1 BAPL\n2 STAT {value}\n3 DATE 1 JAN 2000\n",
+        "LDS_CHILD_SEALING_DATE_STATUS" =>
+            "0 @F@ FAM\n1 NCHI 1\n0 @I@ INDI\n1 SLGC\n2 FAMC @F@\n2 STAT {value}\n3 DATE 1 JAN 2000\n",
+        "LDS_ENDOWMENT_DATE_STATUS" => "0 @I@ INDI\n1 ENDL\n2 STAT {value}\n3 DATE 1 JAN 2000\n",
+        "LDS_SPOUSE_SEALING_DATE_STATUS" => "0 @F@ FAM\n1 SLGS\n2 STAT {value}\n3 DATE 1 JAN 2000\n",
+        "MULTIMEDIA_FILE_REFERENCE" => "0 @M@ OBJE\n1 FILE {value}\n2 FORM jpg\n",
+        "MULTIMEDIA_FORMAT" => "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM {value}\n",
+        "NAME_PERSONAL" => "0 @I@ INDI\n1 NAME {value}\n",
+        "NAME_PHONETIC_VARIATION" => "0 @I@ INDI\n1 NAME Jo\n2 FONE {value}\n3 TYPE kana\n",
+        "NAME_ROMANIZED_VARIATION" => "0 @I@ INDI\n1 NAME Jo\n2 ROMN {value}\n3 TYPE romaji\n",
+        "NAME_TYPE" => "0 @I@ INDI\n1 NAME Jo\n2 TYPE {value}\n",
+        "ORDINANCE_PROCESS_FLAG" => "0 @A@ SUBN\n1 ORDI {value}\n${SUBMITTER_551}",
+        "PEDIGREE_LINKAGE_TYPE" => "0 @F@ FAM\n1 NCHI 1\n0 @I@ INDI\n1 FAMC @F@\n2 PEDI {value}\n",
+        "PERMANENT_RECORD_FILE_NUMBER" => "0 @I@ INDI\n1 RFN {value}\n",
+        "PHONETIC_TYPE" => "0 @I@ INDI\n1 NAME Jo\n2 FONE Jo\n3 TYPE {value}\n",
+        "PLACE_LATITUDE" => "0 @I@ INDI\n1 RESI\n2 PLAC Rome\n3 MAP\n4 LONG E1.00\n4 LATI {value}\n",
+        "PLACE_LONGITUDE" =>
+            "0 @I@ INDI\n1 RESI\n2 PLAC Rome\n3 MAP\n4 LATI N1.00\n4 LONG {value}\n",
+        "RESTRICTION_NOTICE" => "0 @I@ INDI\n1 RESN {value}\n",
+        "ROLE_IN_EVENT" =>
+            "0 @R@ SOUR\n1 TITL Book\n0 @I@ INDI\n1 SOUR @R@\n2 EVEN BIRT\n3 ROLE {value}\n",
+        "ROMANIZED_TYPE" => "0 @I@ INDI\n1 NAME Jo\n2 ROMN Jo\n3 TYPE {value}\n",
+        "SEX_VALUE" => "0 @I@ INDI\n1 SEX {value}\n",
+        "SOCIAL_SECURITY_NUMBER" => "0 @I@ INDI\n1 SSN {value}\n",
+        "SOURCE_MEDIA_TYPE" => "0 @I@ INDI\n1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n4 MEDI {value}\n",
+        "SUBMITTER_REGISTERED_RFN" => "${SUBMITTER_551}1 RFN {value}\n",
+        "TIME_VALUE" => "0 @I@ INDI\n1 CHAN\n2 DATE 1 MAY 1900\n3 TIME {value}\n",
+        _ => ""
+    }
+}
+
+priv fn individual_events_551() -> Vec<str> {
+    "ADOP BIRT BAPM BARM BASM BLES BURI CENS CHR CHRA CONF CREM DEAT EMIG FCOM GRAD IMMI NATU ORDN RETI PROB WILL EVEN RESI".split(" ")
+}
+
+priv fn family_events_551() -> Vec<str> {
+    "ANUL CENS DIV DIVF ENGA MARB MARC MARR MARL MARS RESI EVEN".split(" ")
+}
+
+priv fn attributes_551() -> Vec<str> {
+    "CAST DSCR EDUC IDNO NATI NCHI NMR OCCU PROP RELI SSN TITL FACT".split(" ")
+}
+
+priv fn damaged_utf8_551(text: str) -> std.bytes.Bytes {
+    let bytes = std.bytes.Bytes.new()
+    let parts = text.split("?")
+    bytes.push_str(parts[0])
+    for i in 1..parts.len() {
+        bytes.push_byte(if i == 1 { 0xFF } else { 0xFE })
+        bytes.push_str(parts[i])
+    }
+    move bytes
+}

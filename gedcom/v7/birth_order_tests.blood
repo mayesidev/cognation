@@ -1,0 +1,45 @@
+namespace cognation
+
+priv fn child_orders_7() -> Vec<(str, Vec<u64>, bool)> {
+    let cases: Vec<(str, Vec<u64>, bool)> = []
+    let family = "0 @F@ FAM\n1 CHIL @A@\n1 CHIL @VOID@\n1 CHIL @B@\n"
+    let a = "0 @A@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE"
+    let b = "0 @B@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE"
+    cases.push(("0 @F@ FAM\n1 CHIL @A@\n1 CHIL @B@\n0 @A@ INDI\n1 FAMC @F@\n0 @B@ INDI\n1 FAMC @F@\n", [], true))
+    for (first, second) in [("1901", "01900"), ("18446744073709551616", "9999"), ("NOV 1900", "2 MAR 1900"),
+        ("3 MAY 1900", "2 MAY 1900"), ("2 BCE", "3 BCE"), ("JULIAN 1", "JULIAN 1 BCE"),
+        ("FRENCH_R COMP 3", "FRENCH_R VEND 3"), ("HEBREW ADS 5784", "HEBREW ADR 5784")] {
+        cases.push(("$family$a $first\n$b $second\n", [7], false))
+        cases.push(("$family$a $second\n$b $first\n", [], false))
+    }
+    cases.push(("$family$a 3 MAY 1900\n$b 3 MAY 1900\n", [], false))
+    cases.push(("$family$a HEBREW ADS 5783\n$b HEBREW ADR 5783\n", [], false))
+    for (first, second) in [("DEC 1900", "1900"), ("1900", "JAN 1900"), ("ABT 1901", "1900"),
+        ("JULIAN 1901", "1900"), ("1901\n1 BIRT\n2 DATE 1899", "1900")] {
+        cases.push(("$family$a $first\n$b $second\n", [], true))
+    }
+    let middle = "0 @M@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE 1900\n"
+    let children = family.replace("@VOID@", "@M@")
+    cases.push(("$children$middle$a DEC 1900\n$b JAN 1900\n", [7], true))
+    let pair = "0 @F@ FAM\n1 CHIL @A@\n1 CHIL @B@\n"
+    cases.push(("$pair$a 1900\n$b 1901\n", [], false))
+    cases.push(("${pair}1 CHIL @A@\n$a 1900\n$b 1901\n", [7], false))
+    move cases
+}
+
+test "section 3.2.2 orders each CHIL link by birth when dates establish the order" {
+    let report = Report {}
+    for (records, lines, _) in child_orders_7() {
+        expect_notice_lines(mut report, "CHIL order", "\u{FEFF}${document(records)}", .BirthOrder, false, lines)?
+    }
+    finish_gedcom_report(report, "§3.2.2 child birth order")
+}
+
+test "section 3.2.2 report missing birth order evidence once per family" {
+    let report = Report {}
+    for (records, _, incomplete) in child_orders_7() {
+        let lines: Vec<u64> = if incomplete { [4] } else { [] }
+        expect_notice_lines(mut report, "CHIL evidence", "\u{FEFF}${document(records)}", .BirthOrderUnknown, true, lines)?
+    }
+    finish_gedcom_report(report, "§3.2.2 CHIL evidence")
+}

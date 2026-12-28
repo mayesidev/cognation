@@ -1,0 +1,296 @@
+namespace cognation
+
+@derive(Copy, Eq)
+priv enum Units551 { Narrow, Little, Big }
+
+priv struct Header551 {
+    units: Units551 = .Narrow,
+    bom: u64 = 0,
+    declared: bool = false,
+    charset: str = "",
+    charset_line: u64 = 0,
+}
+
+priv fn unit_551(bytes: [u8], at: u64, units: Units551) -> u16 {
+    match units {
+        .Narrow => bytes[at].to_u16(),
+        .Little => std.bytes.load_u16_le(bytes, at),
+        .Big => std.bytes.load_u16_be(bytes, at)
+    }
+}
+
+priv fn line_bounds_551(bytes: [u8], start: u64, units: Units551) -> (u64, u64) {
+    let width: u64 = if units == .Narrow { 1 } else { 2 }
+    let end = start
+    while end + width <= bytes.len() {
+        let c = unit_551(bytes, end, units)
+        if c == '\r' || c == '\n' {
+            let next = end + width
+            if next + width <= bytes.len() {
+                let other = unit_551(bytes, next, units)
+                if (c == '\r' && other == '\n') || (c == '\n' && other == '\r') { next += width }
+            }
+            return (end, next)
+        }
+        end += width
+    }
+    (bytes.len(), bytes.len())
+}
+
+priv fn layout_551(bytes: [u8]) -> Header551 {
+    let bom: u64 = 0
+    if bytes.len() >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF {
+        bom = 3
+    } else if bytes.len() >= 2 && ((bytes[0] == 0xFF && bytes[1] == 0xFE)
+        || (bytes[0] == 0xFE && bytes[1] == 0xFF)) {
+        bom = 2
+    }
+    let units = Units551.Narrow
+    if bytes.len() >= bom + 2 {
+        if bytes[bom] == 0 { units = .Big }
+        else if bytes[bom + 1] == 0 { units = .Little }
+    }
+    Header551 { units, bom }
+}
+
+priv fn ascii_header_prefix_551(bytes: [u8], units: Units551) -> str {
+    let width: u64 = if units == .Narrow { 1 } else { 2 }
+    let i: u64 = 0
+    let result = ""
+    let prefix_limit: u64 = 48
+    while i + width <= bytes.len() && result.len() < prefix_limit {
+        let c = unit_551(bytes, i, units)
+        i += width
+        if c == ' ' || c == '\t' {
+            if !result.is_empty() && !result.ends_with(" ") { result.push(" ") }
+            continue
+        }
+        std.text.push_scalar(mut result, if c < 128 { c.to_u32() } else { '?' })
+    }
+    let start: u64 = 0
+    while start + 1 < result.len() && result.byte(start) == '0' && std.text.is_ascii_digit(result.byte(start + 1)) {
+        start += 1
+    }
+    result = result[start..result.len()].trim().clone()
+    if result.len() > 3 && result[1..3] == " @" {
+        if (try result.find_from("@ ", 3)) is .Ok(end) {
+            return "${result[0..2]}${result[end + 2..result.len()]}"
+        }
+    }
+    move result
+}
+
+priv fn header_551(bytes: [u8]) -> Header551 {
+    let header = layout_551(bytes)
+    let start = header.bom
+    let line: u64 = 0
+    let head = false
+    let gedc = false
+    while start < bytes.len() {
+        let (end, next) = line_bounds_551(bytes, start, header.units)
+        let raw = ascii_header_prefix_551(bytes[start..end], header.units)
+        start = next
+        line += 1
+        if raw.is_empty() { continue }
+        if !head {
+            if raw != "0 HEAD" && !raw.starts_with("0 HEAD ") { break }
+            head = true
+        } else if raw == "0" || raw.starts_with("0 ") {
+            break
+        } else if raw.starts_with("1 ") {
+            gedc = raw == "1 GEDC" || raw.starts_with("1 GEDC ")
+            if raw.starts_with("1 CHAR ") && header.charset_line == 0 {
+                header.charset = raw[7..raw.len()].clone()
+                header.charset_line = line
+            }
+        } else if gedc && raw.starts_with("2 VERS ") && !header.declared {
+            if raw != "2 VERS $VERSION_551" { break }
+            header.declared = true
+        }
+        if header.declared && header.charset_line != 0 { break }
+    }
+    move header
+}
+
+priv fn ansel_scalar(b: u8) -> u32 {
+    match b {
+        0xA1 => 'Ł', 0xA2 => 'Ø', 0xA3 => 'Đ', 0xA4 => 'Þ', 0xA5 => 'Æ', 0xA6 => 'Œ',
+        0xA7 => 'ʹ', 0xA8 => '·', 0xA9 => '♭', 0xAA => '®', 0xAB => '±', 0xAC => 'Ơ',
+        0xAD => 'Ư', 0xAE => 'ʼ', 0xB0 => 'ʻ', 0xB1 => 'ł', 0xB2 => 'ø', 0xB3 => 'đ',
+        0xB4 => 'þ', 0xB5 => 'æ', 0xB6 => 'œ', 0xB7 => 'ʺ', 0xB8 => 'ı', 0xB9 => '£',
+        0xBA => 'ð', 0xBC => 'ơ', 0xBD => 'ư', 0xC0 => '°', 0xC1 => 'ℓ', 0xC2 => '℗',
+        0xC3 => '©', 0xC4 => '♯', 0xC5 => '¿', 0xC6 => '¡', 0xC7 | 0xCF => 'ß',
+        0xE0 => 0x0309, 0xE1 => 0x0300, 0xE2 => 0x0301, 0xE3 => 0x0302, 0xE4 => 0x0303,
+        0xE5 => 0x0304, 0xE6 => 0x0306, 0xE7 => 0x0307, 0xE8 => 0x0308, 0xE9 => 0x030C,
+        0xEA => 0x030A, 0xEB => 0xFE20, 0xEC => 0xFE21, 0xED => 0x0315, 0xEE => 0x030B,
+        0xEF => 0x0310, 0xF0 => 0x0327, 0xF1 => 0x0328, 0xF2 => 0x0323, 0xF3 => 0x0324,
+        0xF4 => 0x0325, 0xF5 => 0x0333, 0xF6 => 0x0332, 0xF7 => 0x0326, 0xF8 => 0x031C,
+        0xF9 => 0x032E, 0xFA => 0xFE22, 0xFB => 0xFE23, 0xFE => 0x0313,
+        _ if b < 128 => b.to_u32(),
+        _ => 0xFFFD
+    }
+}
+
+priv fn ansel_boundary(bytes: [u8], start: u64, at: u64) -> bool {
+    if bytes[at] == '@' { return true }
+    if start > 0 && bytes[start - 1] == '@' {
+        if bytes[at] == '#' || (start >= 2 && bytes[start - 2] == ' ') { return true }
+    }
+    if bytes[at] != ' ' { return false }
+    let i: u64 = 0
+    while i < at && (bytes[i] == ' ' || bytes[i] == '\t') { i += 1 }
+    while i < at && bytes[i] != ' ' { i += 1 }
+    if i == at { return true }
+    i += 1
+    if i < at && bytes[i] == '@' {
+        i += 1
+        while i < at && bytes[i] != '@' { i += 1 }
+        if i == at { return false }
+        i += 2
+    }
+    while i < at && bytes[i] != ' ' { i += 1 }
+    i >= at
+}
+
+priv fn ansel_line(bytes: [u8], mut text: str) -> bool {
+    let valid = true
+    let i: u64 = 0
+    while i < bytes.len() {
+        let start = i
+        while i < bytes.len() && bytes[i] >= 0xE0 && ansel_scalar(bytes[i]) != 0xFFFD { i += 1 }
+        if i == bytes.len() {
+            text.push("�")
+            return false
+        }
+        let base = ansel_scalar(bytes[i])
+        if base == 0xFFFD { valid = false }
+        let boundary = i > start && ansel_boundary(bytes, start, i)
+        if !boundary { std.text.push_scalar(mut text, base) }
+        let mark = i
+        while mark > start {
+            mark -= 1
+            std.text.push_scalar(mut text, ansel_scalar(bytes[mark]))
+        }
+        if boundary { std.text.push_scalar(mut text, base) }
+        i += 1
+    }
+    valid
+}
+
+priv fn unicode_line(bytes: [u8], units: Units551, mut text: str) -> bool {
+    let words = Vec.with_capacity<u16>(bytes.len() / 2)
+    for i in 0..(bytes.len() / 2) { words.push(unit_551(bytes, i * 2, units)) }
+    let valid = true
+    let decoded = std.utf16.utf16_to_utf8_strict(words) catch {
+        std.Malformed { .. } => {
+            valid = false
+            std.utf16.utf16_to_utf8_lossy(words)
+        }
+    }
+    text.push(decoded)
+    if bytes.len() % 2 != 0 {
+        text.push("�")
+        return false
+    }
+    valid
+}
+
+priv fn encoding_551(header: Header551, mut problems: Vec<Problem>) -> str {
+    let declared = std.text.ascii_upper_str(header.charset)
+    let actual = match header.units {
+        .Big | .Little => "UNICODE",
+        .Narrow if header.bom != 3 && (declared == "ASCII" || declared == "ANSEL") => declared.clone(),
+        .Narrow => "UTF-8"
+    }
+    if header.charset_line > 0 && declared != actual && contains_token("UNICODE UTF-8 ASCII ANSEL", declared) {
+        problems.push(problem_551(header.charset_line, .ConflictingCharset { declared, actual: actual.clone() }))
+    }
+    move actual
+}
+
+priv fn decode_line_551(raw: [u8], encoding: str, units: Units551, mut text: str) -> bool {
+    match encoding {
+        "ANSEL" => ansel_line(raw, mut text),
+        "UNICODE" => unicode_line(raw, units, mut text),
+        _ => {
+            let s = std.text.from_utf8_lossy(raw)
+            text.push(s)
+            if encoding == "ASCII" { std.text.is_ascii(s) } else { std.bytes.is_valid_utf8(raw) }
+        }
+    }
+}
+
+priv fn decode_551(bytes: [u8], header: Header551) -> (str, Vec<Problem>) {
+    let problems: Vec<Problem> = []
+    if (header.bom == 3 && header.units != .Narrow)
+        || (header.bom == 2 && (header.units == .Narrow || (bytes[0] == 0xFF) != (header.units == .Little))) {
+        problems.push(problem_551(1, .ConflictingBom))
+    }
+    let encoding = encoding_551(header, mut problems)
+    if encoding == "UTF-8" {
+        if (try std.text.from_utf8_slice(bytes[header.bom..bytes.len()])) is .Ok(decoded) {
+            return (move decoded, move problems)
+        }
+    }
+    let text = ""
+    let line: u64 = 1
+    let start = header.bom
+    while start < bytes.len() {
+        let (end, next) = line_bounds_551(bytes, start, header.units)
+        let raw = bytes[start..end]
+        let valid = decode_line_551(raw, encoding, header.units, mut text)
+        if !valid { problems.push(problem_551(line, .InvalidEncoding { encoding: encoding.clone() })) }
+        let i = end
+        while i < next {
+            std.text.push_scalar(mut text, unit_551(bytes, i, header.units).to_u32())
+            i += if header.units == .Narrow { 1 } else { 2 }
+        }
+        start = next
+        line += 1
+    }
+    (move text, move problems)
+}
+
+priv fn mark_damage_551(mut node: Structure, raw: [u8], encoding: str, units: Units551) {
+    if node.xref.is_empty() {
+        node.damaged_value = true
+        return
+    }
+    let width: u64 = if units == .Narrow { 1 } else { 2 }
+    let opened = false
+    let end: u64 = 0
+    while end + width <= raw.len() {
+        let c = unit_551(raw, end, units)
+        end += width
+        if c != '@' { continue }
+        if opened { break }
+        opened = true
+    }
+    let scratch = ""
+    node.damaged_xref = !decode_line_551(raw[0..end], encoding, units, mut scratch)
+    node.damaged_value = node.damaged_value || !decode_line_551(raw[end..raw.len()], encoding, units, mut scratch)
+}
+
+priv fn record_encoding_errors_551(mut parsed: Parsed, errors: Vec<Problem>, bytes: [u8], header: Header551) {
+    let i: u64 = 0
+    let start = header.bom
+    let line: u64 = 1
+    for error in errors {
+        parsed.problems.push(error.clone())
+        let .Legacy { rule: .InvalidEncoding { encoding } } = error.kind else { continue }
+        while i < parsed.nodes.len() && parsed.nodes[i].line < error.line { i += 1 }
+        if i == parsed.nodes.len() || parsed.nodes[i].line != error.line { continue }
+        while line < error.line {
+            start = line_bounds_551(bytes, start, header.units).1
+            line += 1
+        }
+        let (end, _) = line_bounds_551(bytes, start, header.units)
+        mark_damage_551(mut parsed.nodes[i], bytes[start..end], encoding, header.units)
+        if parsed.nodes[i].level == 0 && parsed.nodes[i].damaged_xref {
+            for j in i..parsed.nodes.len() {
+                if j > i && parsed.nodes[j].level == 0 { break }
+                if parsed.nodes[j].relative_pointer { parsed.nodes[j].damaged_value = true }
+            }
+        }
+    }
+}

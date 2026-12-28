@@ -1,0 +1,37 @@
+namespace cognation
+
+priv fn check_legacy_identifiers(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>)
+    needs { std.sys.Random } fails { std.sys.IoError } {
+    let prefixes = std.SecureMap.new<str, u64>()?
+    let identifiers = std.SecureMap.new<str, u64>()?
+    let root: u64 = 0
+    for i in 0..nodes.len() {
+        let node = nodes[i]
+        if node.level == 0 {
+            root = i
+            if node.xref.contains("!") { problems.push(problem_551(node.line, .ReservedRecordId)) }
+        } else if !node.xref.is_empty() && node.tag.starts_with("_")
+            && !node.damaged_xref && !nodes[root].damaged_xref {
+            let record = nodes[root].xref
+            if record.is_empty() || node.xref.len() <= record.len() + 1 ||
+                !node.xref.starts_with("${record[0..record.len() - 1]}!") {
+                problems.push(problem_551(node.line, .SubstructureId { record_line: nodes[root].line }))
+            }
+        }
+        if node.tag.len() >= 15 && node.tag.starts_with("_") {
+            let key = node.tag[0..15].clone()
+            if prefixes.get_cloned(key) is .Some(first) {
+                if nodes[first].tag != node.tag {
+                    problems.push(problem_551(node.line, .TagCollision {
+                        tag: node.tag.clone(), first: nodes[first].tag.clone(), line: nodes[first].line
+                    }))
+                }
+            } else { prefixes.insert(move key, i) }
+        }
+        if node.tag != "RIN" || !has_literal_551(node) { continue }
+        if !structures[structures[i].parent].kind.starts_with("record-") { continue }
+        if identifiers.get_cloned(node.value) is .Some(line) {
+            problems.push(problem_551(node.line, .DuplicateRin { line }))
+        } else { identifiers.insert(node.value.clone(), node.line) }
+    }
+}

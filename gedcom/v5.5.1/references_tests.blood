@@ -1,0 +1,238 @@
+namespace cognation
+
+test "5.5.1 pp. 16–17 each cross-reference identifier is unique within the transmission" {
+    let report = Report {}
+    let person = "0 @i-1@ INDI\n1 NAME Jo\n"
+    expect_valid_records_551(mut report, "distinct", "$person${person.replace("@i-1@", "@i-2@")}")?
+    expect_record_error_551(mut report, "duplicate", "$person$person", 3,
+        .DuplicateIdentifier { id: "@i-1@", first_line: 1 })?
+    finish_gedcom_report(report, "5.5.1 xref_ID")
+}
+
+test "5.5.1 pp. 16 and 25 pointers must resolve in either record order" {
+    let report = Report {}
+    for id in ["@F@", "@VOID@"] {
+        let family = "0 $id FAM\n1 NCHI 1\n"
+        for tag in ["FAMS", "_REF"] {
+            let person = "0 @I@ INDI\n1 $tag $id\n"
+            for records in ["$person$family", "$family$person"] {
+                expect_valid_records_551(mut report, "pointer resolution", records)?
+            }
+            expect_record_error_551(mut report, "pointer resolution", person, 2, .UnresolvedPointer { id: id.clone() })?
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 pointer")
+}
+
+test "5.5.1 pp. 25 and 40 FAMS must point to a family" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n1 FAMS "
+    let family = "0 @F@ FAM\n1 NCHI 1\n"
+    expect_valid_records_551(mut report, "family", "${person}@F@\n$family")?
+    expect_record_error_551(mut report, "wrong type", "${person}@I@\n$family", 2,
+        .WrongTarget { tag: "FAMS", target: "INDI", expected: "FAM" })?
+    expect_record_error_551(mut report, "pointer required", "${person}F\n$family", 2,
+        .RequiredPointer { tag: "FAMS", expected: "FAM" })?
+    finish_gedcom_report(report, "5.5.1 SPOUSE_TO_FAMILY_LINK")
+}
+
+test "5.5.1 pp. 16, 24–28 and 64–65 typed pointers require records, even when a nested tag matches" {
+    let report = Report {}
+    for (link, target) in [("FAMS", "FAM"), ("ALIA", "INDI"), ("NOTE", "NOTE"), ("SOUR", "SOUR"),
+                           ("SUBM", "SUBM"), ("OBJE", "OBJE")] {
+        let extension = "0 @X@ _DATA\n1 @X!1@ $target Text\n"
+        let person = "0 @I@ INDI\n1 $link @X!1@\n"
+        let orders: Vec<(str, u64, u64)> = [("$extension$person", 2, 4), ("$person$extension", 4, 2)]
+        for (text, target_line, link_line) in orders {
+            let errors: Vec<Problem> = []
+            for error in record_errors_551(text)? {
+                if error.line == link_line { errors.push(error.clone()) }
+            }
+            compare_problem_kinds(mut report, "record target", std.json.encode(text), errors, [.Legacy { rule: .NestedTarget {
+                tag: link.clone(), line: target_line, expected: target.clone()
+            }}])
+        }
+    }
+    let custom = "0 @X@ _DATA\n1 @X!1@ _ITEM Text\n0 @I@ INDI\n1 _REF @X!1@\n"
+    compare_problem_kinds(mut report, "_REF", custom, record_errors_551(custom)?, [])
+    finish_gedcom_report(report, "5.5.1 XREF record targets")
+}
+
+test "5.5.1 pp. 24–26 and 31 CHIL requires the child's pedigree link to this family" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n1 NAME Jo\n"
+    let family = "0 @F@ FAM\n1 CHIL @I@\n"
+    let linked = "${person}1 FAMC @F@\n"
+    for records in ["$linked$family", "$family$linked"] {
+        expect_valid_records_551(mut report, "CHIL", records)?
+    }
+    expect_record_error_551(mut report, "absent", "$person$family", 4,
+        .MissingFamilyLink { person: "@I@", required: "FAMC", family_line: 3 })?
+    expect_record_error_551(mut report, "other family", "${person}1 FAMC @B@\n${family}0 @B@ FAM\n1 NCHI 0\n",
+        5, .MissingFamilyLink { person: "@I@", required: "FAMC", family_line: 4 })?
+    finish_gedcom_report(report, "5.5.1 CHILD_TO_FAMILY_LINK")
+}
+
+test "5.5.1 pp. 24–26 and 40 permit zero or more spouse links" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n1 NAME Jo\n"
+    for tag in ["HUSB", "WIFE"] {
+        let family = "0 @F@ FAM\n1 $tag @I@\n"
+        expect_valid_records_551(mut report, tag, "$person$family")?
+        expect_valid_records_551(mut report, tag, "${person}1 FAMS @F@\n$family")?
+    }
+    finish_gedcom_report(report, "5.5.1 SPOUSE_TO_FAMILY_LINK")
+}
+
+test "5.5.1 p. 26 event links cannot supply the pedigree link" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n1 BIRT\n2 FAMC @F@\n"
+    let family = "0 @F@ FAM\n1 CHIL @I@\n"
+    expect_record_error_551(mut report, "event only", "$person$family", 5,
+        .MissingFamilyLink { person: "@I@", required: "FAMC", family_line: 4 })?
+    expect_valid_records_551(mut report, "pedigree", "${person}1 FAMC @F@\n$family")?
+    finish_gedcom_report(report, "5.5.1 CHILD_TO_FAMILY_LINK")
+}
+
+test "5.5.1 pp. 23–24 and 29 Ancestral File requires the designated submitter's address" {
+    let report = Report {}
+    let base = legacy_document("0 @B@ SUBM\n1 NAME Other\n1 ADDR City\n")
+    let file = base.replace("1 CHAR", "1 DEST ANSTFILE\n1 CHAR")
+    let cases: Vec<(str, u64, Vec<ProblemKind>)> = [
+        (base, 8, []),
+        (file.clone(), 9, [.Legacy { rule: .MissingSubmitterAddress }]),
+        (file.replace("SUBM @S@", "SUBM @B@"), 11, []),
+        (file.replace("NAME Jo", "NAME Jo\n1 ADDR City"), 9, [])
+    ]
+    for (text, line, expected) in cases {
+        let errors = case_errors_551(text)?
+        compare_problem_kinds(mut report, "ANSTFILE", std.json.encode(text), errors, expected)
+        if errors.len() == 1 { compare_rule(mut report, "ANSTFILE", "line $line", "line ${errors[0].line}") }
+    }
+    finish_gedcom_report(report, "5.5.1 submitter address")
+}
+
+test "5.5.1 pp. 24, 28, 57 and 59 require TempleReady for ordinance clearance submissions" {
+    let report = Report {}
+    let file = legacy_document("0 @A@ SUBN\n1 ORDI yes\n").replace("1 CHAR", "1 SUBN @A@\n1 CHAR")
+    for destination in ["TempleReady", "TEMPLEREADY"] {
+        let text = file.replace("1 CHAR", "1 DEST $destination\n1 CHAR")
+        legacy_accept(mut report, "ORDI yes", text)?
+    }
+    for destination in ["", "1 DEST Other\n"] {
+        let text = file.replace("1 CHAR", "${destination}1 CHAR")
+        legacy_reject(mut report, "ORDI yes", text, text.lines().len() - 1, .Legacy { rule: .OrdinanceDestination })?
+        legacy_accept(mut report, "ORDI no", text.replace("ORDI yes", "ORDI no"))?
+    }
+    finish_gedcom_report(report, "5.5.1 RECEIVING_SYSTEM_NAME")
+}
+
+test "5.5.1 p. 16 a pointer beginning with ! assumes the enclosing record identifier" {
+    let report = Report {}
+    let first = "0 @P@ INDI\n"
+    let item = "1 @P!1@ _ITEM Text\n"
+    let other = "0 @Q@ INDI\n1 @Q!1@ _ITEM Text\n"
+    for pointer in ["@!1@", "@P!1@"] {
+        let link = "1 _REF $pointer\n"
+        expect_valid_records_551(mut report, "local pointer", "$first$item$link$other")?
+        expect_valid_records_551(mut report, "local pointer", "$other$first$link$item")?
+        expect_record_error_551(mut report, "local pointer", "$first$link$other", 2,
+            .UnresolvedPointer { id: "@P!1@" })?
+    }
+    expect_record_error_551(mut report, "missing substructure", "${first}1 _REF @!@\n$item", 2,
+        .InvalidPointer { tag: "_REF" })?
+    expect_record_error_551(mut report, "identifier", "${first}1 @!1@ _ITEM Text\n1 NAME Jo\n", 2,
+        .Legacy { rule: .InvalidIdentifier })?
+    finish_gedcom_report(report, "5.5.1 intra-record pointers")
+}
+
+test "5.5.1 pp. 16, 23–40 and 64–65 each XREF type requires a matching record" {
+    let report = Report {}
+    let individual = "0 @I@ INDI\n"
+    let header = legacy_header_551()
+    let family = "0 @F@ FAM\n"
+    let cases: Vec<(str, str, str, str)> = [
+        ("FAM", individual.clone(), "FAMC", "FAM\n1 NCHI 1"),
+        ("FAM", individual.clone(), "FAMS", "FAM\n1 NCHI 1"),
+        ("INDI", individual.clone(), "ALIA", "INDI\n1 NAME Jo"),
+        ("INDI", individual.clone(), "ASSO", "INDI\n1 SEX U"),
+        ("INDI", family.clone(), "HUSB", "INDI\n1 SEX U"),
+        ("INDI", family.clone(), "WIFE", "INDI\n1 SEX U"),
+        ("INDI", family.clone(), "CHIL", "INDI\n1 FAMC @F@"),
+        ("REPO", "0 @B@ SOUR\n", "REPO", "REPO\n1 NAME Archive"),
+        ("SUBM", individual.clone(), "SUBM", "SUBM\n1 NAME Jo"),
+        ("SUBM", individual.clone(), "ANCI", "SUBM\n1 NAME Jo"),
+        ("SUBM", individual.clone(), "DESI", "SUBM\n1 NAME Jo"),
+        ("SUBM", family, "SUBM", "SUBM\n1 NAME Jo"),
+        ("SUBM", "0 @A@ SUBN\n", "SUBM", "SUBM\n1 NAME Jo"),
+        ("SUBM", header.replace("1 SUBM @S@\n", ""), "SUBM", "SUBM\n1 NAME Jo"),
+        ("SUBN", header, "SUBN", "SUBN\n1 ANCE 1")
+    ]
+    for tag in ["BIRT", "CHR", "ADOP", "SLGC"] {
+        cases.push(("FAM", "${individual}1 $tag\n", "FAMC", "FAM\n1 NCHI 1"))
+    }
+    for (target, parent, tag, body) in cases {
+        let level = if tag == "FAMC" && parent != individual { 2u64 } else { 1u64 }
+        let prefix = "$parent$level $tag @T@\n"
+        let line = prefix.lines().len()
+        let rule = fixture_path_551(prefix, line)
+        let support = if parent.starts_with("0 HEAD") || parent.starts_with("0 @A@ SUBN") {
+            SUBMITTER_551
+        } else { "" }
+        if tag == "ASSO" { prefix.push("2 RELA Friend\n") }
+        if rule == "INDI.FAMC" { prefix.push("2 PEDI birth\n") }
+        if rule == "INDI.FAMS" { prefix.push("2 NOTE Family\n") }
+        if rule == "INDI.ADOP.FAMC" { prefix.push("3 ADOP BOTH\n") }
+        let linked = "${prefix}0 @T@ $body\n$support"
+        check_record_case_551(mut report, rule, "$rule matching", linked, line, .None)?
+        let absent = linked.replace("$level $tag @T@", "$level $tag")
+        match tag {
+            "REPO" => expect_valid_records_551(mut report, rule, absent.replace("1 REPO\n", "1 REPO\n2 NOTE Family\n"))?,
+            _ => expect_record_error_551(mut report, rule, absent, line,
+                .RequiredPointer { tag: tag.clone(), expected: target.clone() })?
+        }
+        expect_record_error_551(mut report, rule, "$prefix$support", line, .UnresolvedPointer { id: "@T@" })?
+        check_record_case_551(mut report, rule, "$rule _OTHER", "${prefix}0 @T@ _OTHER Test\n$support", line,
+            .Some(.WrongTarget { tag: tag.clone(), target: "_OTHER", expected: target.clone() }))?
+    }
+    finish_gedcom_report(report, "5.5.1 typed pointers")
+}
+
+priv fn check_linked_targets_551(tag: str, target: str) needs { std.r#test.Asserts } fails { std.sys.IoError } {
+    let report = Report {}
+    for contexts in [family_and_individual_contexts_551(), other_record_contexts_551(), submitter_contexts_551(),
+                     common_contexts_551(), family_event_contexts_551(), individual_event_contexts_551(),
+                     relationship_contexts_551(), ordinance_contexts_551(), name_and_place_contexts_551(),
+                     source_contexts_551(), date_value_contexts_551()] {
+        for fixture in contexts {
+            for entry in fixture.examples.repeatable {
+                let fields = entry.lines()[0].split(" ")
+                if fields[1] != tag { continue }
+                let children = minimum_children_551(fixture.examples)
+                children.push("${fields[0]} $tag @T@\n")
+                let text = fixture.document.replace("{children}", children)
+                let line = fixture.document.split("{children}")[0].lines().len() + children.lines().len()
+                let rule = "XREF:$tag"
+                let example = "${fixture.name}.$tag"
+                check_record_case_551(mut report, rule, "$example matching", "${text}0 @T@ $target\n", line, .None)?
+                check_record_case_551(mut report, rule, "$example missing", text, line,
+                    .Some(.UnresolvedPointer { id: "@T@" }))?
+                check_record_case_551(mut report, rule, "$example INDI", "${text}0 @T@ INDI\n1 SEX U\n", line,
+                    .Some(.WrongTarget { tag: tag.clone(), target: "INDI", expected: tag.clone() }))?
+            }
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 linked $tag")
+}
+
+test "5.5.1 pp. 24–40 and 46–48 each linked NOTE_STRUCTURE requires a note record" {
+    check_linked_targets_551("NOTE", "NOTE First")?
+}
+
+test "5.5.1 pp. 24–40 each linked SOURCE_CITATION requires a source record" {
+    check_linked_targets_551("SOUR", "SOUR\n1 TITL Book")?
+}
+
+test "5.5.1 pp. 24–40 each linked MULTIMEDIA_LINK requires a multimedia record" {
+    check_linked_targets_551("OBJE", "OBJE\n1 FILE a.jpg\n2 FORM jpg")?
+}

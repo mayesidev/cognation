@@ -1,0 +1,189 @@
+namespace cognation
+
+test "5.5.1 chapter 1 preserves physical lines and distinct CONT and CONC values" {
+    let parsed = parse_551("\u{FEFF}0 @a 1@ NOTE Éva\n\r\t1 CONC  a@@b\r\n\r  \n1 CONT\r1 CONT @@id@@\n", false)
+    assert parsed.problems.is_empty()
+    let nodes = parsed.nodes
+    assert nodes.len() == 4
+    assert nodes[0].xref == "@a 1@" && nodes[0].value == "Éva"
+    assert nodes[1].tag == "CONC" && nodes[1].value == " a@b" && nodes[1].line == 2
+    assert nodes[2].tag == "CONT" && nodes[2].value == "" && nodes[2].line == 5
+    assert nodes[3].value == "@id@" && !nodes[3].pointer && nodes[3].line == 6
+}
+
+test "5.5.1 pp. 12–14 non_at may follow an escape directly and @@ is literal throughout text" {
+    let parsed = parse_551("0 DATE BET @#DJULIAN@1600 AND @#DFRENCH R@ 2 VEND 1\n0 NOTE a@@@@b @@I-1@@\n0 NOTE @I-1@\n", false)
+    assert parsed.problems.is_empty()
+    assert parsed.nodes[0].value == "BET @#DJULIAN@1600 AND @#DFRENCH R@ 2 VEND 1"
+    assert !parsed.nodes[0].pointer
+    assert parsed.nodes[1].value == "a@@b @I-1@" && !parsed.nodes[1].pointer
+    assert parsed.nodes[2].value == "@I-1@" && parsed.nodes[2].pointer
+}
+
+priv fn check_551_line(mut report: Report, rule: str, raw: str, ending: str, expected: Vec<ProblemKind>) {
+    let text = "$raw$ending"
+    check_physical_line_551(mut report, rule, std.json.encode(text), text, raw.lines().len(), expected)
+}
+
+priv fn check_physical_line_551(mut report: Report, rule: str, example: str, text: str, line: u64,
+    expected: Vec<ProblemKind>) {
+    let errors = parse_551(text, false).problems
+    compare_problem_kinds(mut report, rule, example, errors, expected)
+    if errors.len() == 1 && expected.len() == 1 {
+        compare_line_551(mut report, example, line, errors[0].line)
+    }
+}
+
+test "5.5.1 pp. 10–17 and 21 malformed lines report the violated production" {
+    let report = Report {}
+    let cases: Vec<(str, str, ProblemKind)> = [
+        ("level delimiter", "0\tHEAD", .TabAfterLevel),
+        ("tag delimiter", "0  HEAD", .InvalidTag),
+        ("tag delimiter", "0 @I@  INDI", .InvalidTag),
+        ("required tag", "0", .MissingTag),
+        ("required tag", "0 @I@", .MissingTag),
+        ("level", "00 HEAD", .InvalidLevel),
+        ("level", "100 NOTE", .Legacy { rule: .InvalidLevel }),
+        ("line value", "0 NOTE ", .MissingValue { tag: "NOTE" }),
+        ("literal @", "0 NOTE a@b", .Legacy { rule: .UnescapedAt }),
+        ("escape terminator", "0 DATE @#DJULIAN 1900", .Legacy { rule: .UnterminatedEscape }),
+        ("escape text", "0 DATE @#DJULIAN@", .Legacy { rule: .InvalidEscape }),
+        ("escape name", "0 DATE @#@ 1", .Legacy { rule: .InvalidEscape }),
+        ("initial level", "3 NOTE a", .SkippedParent)
+    ]
+    for (rule, raw, expected) in cases {
+        check_551_line(mut report, rule, raw, "\n", [expected.clone()])
+    }
+    finish_gedcom_report(report, "5.5.1 pp. 10–17 physical lines")
+}
+
+test "5.5.1 pp. 12–14 any_char excludes ASCII controls and uses @@ for a literal at sign" {
+    let report = Report {}
+    for code in 0..128 {
+        if code == 10 || code == 13 { continue }
+        let character = ""
+        std.text.push_scalar(mut character, code.to_u32())
+        let text = if character == "@" { "@@" } else { character.clone() }
+        let expected: Vec<ProblemKind> = if code < 32 || code == 127 { [.ForbiddenCharacter] } else { [] }
+        check_551_line(mut report, "any_char", "0 NOTE a${text}b", "\n", expected)
+    }
+    finish_gedcom_report(report, "5.5.1 line_item")
+}
+
+test "5.5.1 pp. 11–13, 17 and 21 allow lowercase alphanum in identifiers but require uppercase tags" {
+    let report = Report {}
+    let uppercase = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789"
+    let alphanum = "${uppercase}abcdefghijklmnopqrstuvwxyz"
+    for code in 33..127 {
+        let character = ""
+        std.text.push_scalar(mut character, code.to_u32())
+        let tag_errors: Vec<ProblemKind> = if uppercase.contains(character) { [] } else { [.Legacy { rule: .InvalidTag }] }
+        let id_errors: Vec<ProblemKind> = if alphanum.contains(character) { [] } else { [.Legacy { rule: .InvalidIdentifier }] }
+        check_551_line(mut report, "tag", "0 _A${character}B", "\n", tag_errors)
+        check_551_line(mut report, "xref_ID", "0 @${character}1@ INDI", "\n", id_errors)
+    }
+    finish_gedcom_report(report, "5.5.1 alphanum")
+}
+
+test "5.5.1 pp. 11–17 XREF and pointer allow 22 characters with initial alphanum" {
+    let report = Report {}
+    for id in ["@_@", "@a.b-1@", "@1 2@", "@I132!1@", "@a123456789123456789é@"] {
+        let parsed = parse_551("0 $id INDI\n1 ALIA $id\n", false)
+        compare_problem_kinds(mut report, "valid XREF", id, parsed.problems, [])
+        let retained = parsed.nodes.len() == 2 && parsed.nodes[0].xref == id &&
+            parsed.nodes[1].pointer && parsed.nodes[1].value == id
+        compare_rule(mut report, "valid XREF", "$id retained=true", "$id retained=$retained")
+    }
+    for id in ["@a123456789123456789é1@", "@#x@", "@-@", "@a:b@", "@a@b@", "@a", "@@"] {
+        check_551_line(mut report, "invalid XREF", "0 $id INDI", "\n", [
+            .Legacy { rule: .InvalidIdentifier }
+        ])
+    }
+    for id in ["@a123456789123456789é1@", "@-@", "@a:b@", "@a@b@", "@a"] {
+        check_551_line(mut report, "invalid pointer", "0 @I@ INDI\n1 FAMS $id", "\n", [.InvalidPointer { tag: "FAMS" }])
+    }
+    finish_gedcom_report(report, "5.5.1 XREF")
+}
+
+test "5.5.1 pp. 10–15 allow levels through 99 and increases of at most one" {
+    let report = Report {}
+    let chain = "0 _ROOT abc"
+    for i in 1..100 {
+        if i < 99 {
+            check_physical_line_551(mut report, "skipped level", "${i - 1} → ${i + 1}", "$chain\n${i + 1} NAME A\n",
+                i + 1, [.SkippedParent])
+        }
+        chain.push("\n$i 1MIXED_TAG abc")
+    }
+    check_physical_line_551(mut report, "levels", "0 through 99", "$chain\n", 100, [])
+    check_physical_line_551(mut report, "levels", "99 → 100", "$chain\n100 NAME A\n", 101, [.Legacy { rule: .InvalidLevel }])
+    finish_gedcom_report(report, "5.5.1 levels")
+}
+
+test "5.5.1 pp. 11–13 allow alphanum tags through 31 characters" {
+    let report = Report {}
+    let tag = "_123456789012345678901234567890"
+    check_551_line(mut report, "tag length", "0 $tag 1", "\n", [])
+    check_551_line(mut report, "tag length", "0 ${tag}A 1", "\n", [.Legacy { rule: .InvalidTag }])
+    finish_gedcom_report(report, "5.5.1 tag")
+}
+
+test "5.5.1 p. 11 counts characters through the terminator before unescaping" {
+    let report = Report {}
+    let value = "@@${std.text.repeat("é", 244)}"
+    for ending in ["\r", "\n", "\r\n", "\n\r"] {
+        let extra = if ending.len() == 1 { "a" } else { "" }
+        let line = "0 NOTE $value$extra"
+        check_physical_line_551(mut report, "line length", "255 ending ${std.json.encode(ending)}", "$line$ending", 1, [])
+        check_physical_line_551(mut report, "line length", "256 ending ${std.json.encode(ending)}", "${line}a$ending", 1,
+            [.Legacy { rule: .LineTooLong }])
+    }
+    finish_gedcom_report(report, "5.5.1 line length")
+}
+
+test "5.5.1 p. 15 recovery keeps siblings and the unterminated record, excluding orphaned descendants" {
+    let parsed = parse_551("0 INDI\n1 BIRT\n1 BAD-\n2 DATE 1900\n1 SEX X\n0 TRLR", false)
+    assert parsed.problems.len() == 2
+    assert parsed.problems[0].line == 3 && parsed.problems[0].kind is .Legacy { rule: .InvalidTag }
+    assert parsed.problems[1].line == 6 && parsed.problems[1].kind is .MissingTerminator
+    assert parsed.nodes.len() == 4
+    assert parsed.nodes[0].incomplete && !parsed.nodes[1].incomplete
+    assert parsed.nodes[2].line == 5 && parsed.nodes[3].tag == "TRLR"
+    assert parsed.last_lost_record == 0
+}
+
+test "5.5.1 pp. 11 and 15 readers tolerate blank lines and indentation but writers should omit them" {
+    let report = Report {}
+    for gap in [" ", "\t", "\n", " \t\n"] {
+        let text = "0 @I@ INDI\n${gap}1 NAME Jo\n"
+        check_notice_551(mut report, "whitespace", legacy_document(text), .TransmissionWhitespace, false, [11])?
+    }
+    check_notice_551(mut report, "value space", legacy_document("0 @N@ NOTE  Jo\n"), .TransmissionWhitespace, false, [])?
+    finish_gedcom_report(report, "5.5.1 level alignment")
+}
+
+test "5.5.1 pp. 12–14 recommend a space after an escape sequence" {
+    let report = Report {}
+    for value in ["@#DJULIAN@1900", "BET @#DJULIAN@ 1890 AND @#DJULIAN@1900"] {
+        let text = "0 @I@ INDI\n1 BIRT\n2 DATE $value\n"
+        check_notice_551(mut report, "escape", legacy_document(text), .EscapeSpace, false, [12])?
+    }
+    for value in ["@#DJULIAN@ 1900", "(@@#DJULIAN@@1900)"] {
+        let text = "0 @I@ INDI\n1 BIRT\n2 DATE $value\n"
+        check_notice_551(mut report, "escape", legacy_document(text), .EscapeSpace, false, [])?
+    }
+    finish_gedcom_report(report, "5.5.1 escape spacing")
+}
+
+test "5.5.1 pp. 10–11 recommend logical records shorter than 32K characters" {
+    let report = Report {}
+    let full = "0 @N@ NOTE ${std.text.repeat("界", 243)}\n"
+    let continuation = "1 CONT ${std.text.repeat("界", 247)}\n"
+    let prefix = "$full${std.text.repeat(continuation, 127)}"
+    for length in [119u64, 120, 121] {
+        let text = legacy_document("${prefix}1 CONT ${std.text.repeat("a", length)}\n")
+        let lines: Vec<u64> = if length < 120 { [] } else { [10] }
+        check_notice_551(mut report, "logical record size", text, .RecordSize, false, lines)?
+    }
+    finish_gedcom_report(report, "5.5.1 logical record size")
+}

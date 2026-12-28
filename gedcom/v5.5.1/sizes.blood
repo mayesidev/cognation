@@ -1,0 +1,110 @@
+namespace cognation
+
+priv fn legacy_field_size(primitive: str) -> (u64, u64) {
+    match primitive {
+        "CERTAINTY_ASSESSMENT" | "DIGIT" => (1, 1),
+        "DAY" => (1, 2),
+        "COUNT_OF_CHILDREN" | "COUNT_OF_MARRIAGES" => (1, 3),
+        "ADOPTED_BY_WHICH_PARENT" | "ATTRIBUTE_TYPE" | "GENERATIONS_OF_ANCESTORS" |
+        "GENERATIONS_OF_DESCENDANTS" => (1, 4),
+        "SEX_VALUE" => (1, 7),
+        "CHARACTER_SET" => (1, 8),
+        "ADDRESS_POSTAL_CODE" => (1, 10),
+        "AGE_AT_EVENT" | "ANCESTRAL_FILE_NUMBER" | "AUTOMATED_RECORD_ID" | "TIME_VALUE" => (1, 12),
+        "CHILD_LINKAGE_STATUS" | "EVENT_ATTRIBUTE_TYPE" | "EVENT_TYPE_CITED_FROM" | "LANGUAGE_ID" |
+        "LANGUAGE_OF_TEXT" | "NEW_TAG" | "VERSION_NUMBER" => (1, 15),
+        "RECORD_IDENTIFIER" => (1, 18),
+        "APPROVED_SYSTEM_ID" | "RECEIVING_SYSTEM_NAME" | "USER_REFERENCE_NUMBER" => (1, 20),
+        "PHONE_NUMBER" | "REGISTERED_RESOURCE_IDENTIFIER" | "RELATION_IS_DESCRIPTOR" | "ROLE_DESCRIPTOR" => (1, 25),
+        "ROLE_IN_EVENT" => (1, 27),
+        "MULTIMEDIA_FILE_REFERENCE" | "NAME_PIECE_NICKNAME" | "NAME_PIECE_PREFIX" | "NAME_PIECE_SUFFIX" |
+        "NAME_PIECE_SURNAME_PREFIX" | "NATIONAL_ID_NUMBER" | "SUBMITTER_REGISTERED_RFN" => (1, 30),
+        "DATE_PHRASE" | "DATE_VALUE" => (1, 35),
+        "USER_REFERENCE_TYPE" => (1, 40),
+        "ADDRESS_CITY" | "ADDRESS_COUNTRY" | "ADDRESS_LINE" | "ADDRESS_LINE1" | "ADDRESS_LINE2" |
+        "ADDRESS_LINE3" | "ADDRESS_STATE" | "SOURCE_FILED_BY_ENTRY" | "SUBMITTER_NAME" => (1, 60),
+        "ATTRIBUTE_DESCRIPTOR" | "CASTE_NAME" | "CAUSE_OF_EVENT" | "COPYRIGHT_GEDCOM_FILE" |
+        "COPYRIGHT_SOURCE_DATA" | "ENTRY_RECORDING_DATE" | "EVENT_DESCRIPTOR" |
+        "EVENT_OR_FACT_CLASSIFICATION" | "EVENTS_RECORDED" | "FILE_NAME" | "LANGUAGE_PREFERENCE" |
+        "NAME_OF_BUSINESS" | "NAME_OF_PRODUCT" | "NAME_OF_REPOSITORY" | "NAME_OF_SOURCE_DATA" |
+        "NAME_PIECE" | "OCCUPATION" | "PERMANENT_RECORD_FILE_NUMBER" | "RELIGIOUS_AFFILIATION" => (1, 90),
+        "NAME_OF_FAMILY_FILE" | "NAME_PERSONAL" | "NAME_PHONETIC_VARIATION" | "NAME_PIECE_GIVEN" |
+        "NAME_PIECE_SURNAME" | "NAME_ROMANIZED_VARIATION" | "NAME_TEXT" | "NATIONAL_OR_TRIBAL_ORIGIN" |
+        "NOBILITY_TYPE_TITLE" | "PLACE_HIERARCHY" | "PLACE_LIVING_ORDINANCE" | "PLACE_NAME" |
+        "PLACE_PHONETIC_VARIATION" | "PLACE_ROMANIZED_VARIATION" | "PLACE_TEXT" | "RESPONSIBLE_AGENCY" |
+        "SOURCE_CALL_NUMBER" | "SOURCE_JURISDICTION_PLACE" => (1, 120),
+        "DESCRIPTIVE_TITLE" | "GEDCOM_CONTENT_DESCRIPTION" | "PHYSICAL_DESCRIPTION" | "POSSESSIONS" |
+        "SCHOLASTIC_ACHIEVEMENT" | "SOURCE_DESCRIPTION" | "SOURCE_DESCRIPTIVE_TITLE" |
+        "SOURCE_ORIGINATOR" | "SOURCE_PUBLICATION_FACTS" | "SUBMITTER_TEXT" | "TEXT" |
+        "TEXT_FROM_SOURCE" | "WHERE_WITHIN_SOURCE" => (1, 248),
+        "ORDINANCE_PROCESS_FLAG" => (2, 3),
+        "MONTH" | "MONTH_HEBR" | "MULTIMEDIA_FORMAT" => (3, 3),
+        "EVENT_TYPE_FAMILY" | "EVENT_TYPE_INDIVIDUAL" | "YEAR" => (3, 4),
+        "YEAR_GREG" => (3, 7),
+        "LDS_SPOUSE_SEALING_DATE_STATUS" | "SOURCE_MEDIA_TYPE" => (3, 10),
+        "NAME_TYPE" => (3, 30),
+        "MONTH_FREN" => (4, 4),
+        "TEMPLE_CODE" => (4, 5),
+        "DATE_CALENDAR_ESCAPE" => (4, 15),
+        "PHONETIC_TYPE" => (4, 30),
+        "DATE" | "DATE_APPROXIMATED" | "DATE_CALENDAR" | "DATE_FREN" | "DATE_GREG" | "DATE_HEBR" |
+        "DATE_JULN" | "DATE_LDS_ORD" => (4, 35),
+        "PEDIGREE_LINKAGE_TYPE" => (5, 7),
+        "LDS_BAPTISM_DATE_STATUS" | "LDS_CHILD_SEALING_DATE_STATUS" | "LDS_ENDOWMENT_DATE_STATUS" |
+        "PLACE_LATITUDE" => (5, 10),
+        "PLACE_LONGITUDE" => (5, 11),
+        "ROMANIZED_TYPE" => (5, 30),
+        "ADDRESS_FAX" => (5, 60),
+        "ADDRESS_EMAIL" | "ADDRESS_WEB_PAGE" => (5, 120),
+        "RESTRICTION_NOTICE" => (6, 12),
+        "DATE_PERIOD" => (7, 35),
+        "DATE_RANGE" => (8, 35),
+        "SOCIAL_SECURITY_NUMBER" => (9, 11),
+        "CHANGE_DATE" | "DATE_EXACT" | "PUBLICATION_DATE" | "TRANSMISSION_DATE" => (10, 11),
+        "GEDCOM_FORM" => (14, 20),
+        _ => (0, 0)
+    }
+}
+
+priv fn legacy_value_size_notice(primitive: str, value: str) -> str {
+    let (minimum, maximum) = legacy_field_size(primitive)
+    if maximum == 0 { return "" }
+    let length = std.text.char_count(value)
+    if length >= minimum && length <= maximum { return "" }
+    if primitive == "LDS_CHILD_SEALING_DATE_STATUS" && contains_token("BIC DNS", std.text.ascii_upper_str(value)) {
+        return ""
+    }
+    if primitive == "MULTIMEDIA_FILE_REFERENCE" {
+        return "$length characters exceed the recommended $maximum. Preserve the complete file reference"
+    }
+    if minimum == maximum { return "recommended field size is $maximum, actual length is $length" }
+    "recommended field size is $minimum to $maximum characters, actual length is $length"
+}
+
+priv fn review_component_size(node: Structure, primitive: str, value: str, mut notices: Vec<Notice>) {
+    let size = legacy_value_size_notice(primitive, value)
+    if !size.is_empty() {
+        notices.push(notice_with_detail(node.line, .LegacyFieldSize, "${node.tag} $primitive $size"))
+    }
+}
+
+priv fn review_field_sizes(node: Structure, primitive: str, mut notices: Vec<Notice>) {
+    let size = legacy_value_size_notice(primitive, node.value)
+    if !size.is_empty() {
+        notices.push(notice_with_detail(node.line, .LegacyFieldSize, "${node.tag} $size"))
+    }
+    match primitive {
+        "PERMANENT_RECORD_FILE_NUMBER" => {
+            let parts = node.value.split(":")
+            review_component_size(node, "REGISTERED_RESOURCE_IDENTIFIER", parts[0], mut notices)
+            review_component_size(node, "RECORD_IDENTIFIER", parts[1], mut notices)
+        },
+        "NAME_PIECE_GIVEN" | "NAME_PIECE_SURNAME" | "EVENTS_RECORDED" => {
+            let part = if primitive == "EVENTS_RECORDED" { "EVENT_ATTRIBUTE_TYPE" } else { "NAME_PIECE" }
+            for item in node.value.split(",") {
+                review_component_size(node, part, item.trim(), mut notices)
+            }
+        },
+        _ => ()
+    }
+}

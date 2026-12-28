@@ -97,6 +97,6 @@ pub fn validate_gedzip(data: [u8], details: bool) -> Assessment needs { std.sys.
     fails { GedzipError, std.Malformed, Violations, std.sys.IoError } {
     let (text, files) = read_gedzip(data)?
     provide { PackagedImages(files) } {
-        assess(text, details, .Some(files))?
+        assess_7(text, details, .Some(files))?
     }
 }

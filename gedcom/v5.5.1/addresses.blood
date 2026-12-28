@@ -1,0 +1,23 @@
+namespace cognation
+
+priv fn check_addresses_551(nodes: Vec<Structure>, structures: Vec<Resolved>, details: bool,
+    mut notices: Vec<Notice>, mut problems: Vec<Problem>) {
+    for i in 0..structures.len() {
+        if structures[i].kind != "ADDR" || structures[i].invalid { continue }
+        let lines: Vec<u64> = [i]
+        for child in structures[i].children {
+            if nodes[child].tag == "CONT" { lines.push(child) }
+        }
+        for child in structures[i].children {
+            let node = nodes[child]
+            let index: u64 = match node.tag {
+                "ADR1" => 0, "ADR2" => 1, "ADR3" => 2, _ => continue
+            }
+            if index >= lines.len() {
+                problems.push(problem_551(node.line, .MissingAddressLine { tag: node.tag.clone(), index }))
+            } else if details && node.value != nodes[lines[index]].value {
+                notices.push(notice(node.line, .AddressConflict))
+            }
+        }
+    }
+}

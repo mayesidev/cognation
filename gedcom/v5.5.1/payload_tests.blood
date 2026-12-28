@@ -1,0 +1,286 @@
+namespace cognation
+
+test "5.5.1 pp. 25–27 and 37–40 distinguish linked records from inline citations, notes and objects" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n"
+    let source = "0 @B@ SOUR\n1 TITL Book\n"
+    let note = "0 @N@ NOTE Text\n"
+    let media = "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n3 TYPE photo\n2 TITL Print\n"
+    let cases: Vec<(str, str, str)> = [
+        ("$source${person}1 SOUR @B@\n", "2 PAGE 2\n", "2 TEXT Text\n"),
+        ("${person}1 SOUR Book\n", "2 TEXT Text\n", "2 PAGE 2\n"),
+        ("${person}1 NOTE Text\n", "2 CONC more\n2 CONT Next\n", "2 SOUR Book\n"),
+        ("${person}1 NOTE\n", "2 CONT Next\n", "2 SOUR Book\n"),
+        ("$note${person}1 NOTE @N@\n", "", "2 CONT More\n"),
+        ("$media${person}1 OBJE @M@\n", "", "2 TITL Image\n"),
+        ("${person}1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n", "4 MEDI photo\n", "4 TYPE photo\n"),
+        ("0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n", "3 TYPE photo\n", "3 MEDI photo\n")
+    ]
+    for (prefix, allowed, forbidden) in cases {
+        let rule = prefix.lines()[prefix.lines().len() - 1].clone()
+        expect_valid_records_551(mut report, rule, "$prefix$allowed")?
+        expect_record_error_551(mut report, rule, "$prefix$forbidden", 1 + prefix.lines().len(),
+            .ForbiddenChild { parent: rule.split(" ")[1].clone(), child: forbidden.split(" ")[1].clone() })?
+    }
+    finish_gedcom_report(report, "5.5.1 inline and linked contexts")
+}
+
+test "5.5.1 pp. 25 and 33–34 require attribute values even when TYPE is present" {
+    let report = Report {}
+    let attributes: Vec<(str, str)> = [
+        ("CAST", "CASTE_NAME"), ("DSCR", "PHYSICAL_DESCRIPTION"), ("EDUC", "SCHOLASTIC_ACHIEVEMENT"),
+        ("IDNO", "NATIONAL_ID_NUMBER"), ("NATI", "NATIONAL_OR_TRIBAL_ORIGIN"), ("NCHI", "COUNT_OF_CHILDREN"),
+        ("NMR", "COUNT_OF_MARRIAGES"), ("OCCU", "OCCUPATION"), ("PROP", "POSSESSIONS"),
+        ("RELI", "RELIGIOUS_AFFILIATION"), ("SSN", "SOCIAL_SECURITY_NUMBER"), ("TITL", "NOBILITY_TYPE_TITLE"),
+        ("FACT", "ATTRIBUTE_DESCRIPTOR")
+    ]
+    for (tag, primitive) in attributes {
+        let record = "0 @I@ INDI\n1 $tag 1\n2 TYPE Custom\n"
+        check_record_case_551(mut report, tag, tag, record, 2, .None)?
+        expect_record_error_551(mut report, tag, record.replace("$tag 1", tag), 2,
+            .Legacy { rule: .MissingValue { tag: tag.clone(), primitive: primitive.clone() } })?
+    }
+    finish_gedcom_report(report, "5.5.1 INDIVIDUAL_ATTRIBUTE_STRUCTURE")
+}
+
+test "5.5.1 pp. 32–36 and 70 allow Y on four event tags and prohibit N on events" {
+    let report = Report {}
+    for tag in ["BIRT", "CHR", "DEAT", "MARR"] {
+        let owner = if tag == "MARR" { "FAM" } else { "INDI" }
+        let parent = "0 @1@ $owner\n1 $tag"
+        for body in [" Y\n", " y\n", "\n2 DATE 1900\n", "\n2 NOTE Unconfirmed\n"] {
+            expect_valid_field_551(mut report, tag, "$parent$body", 2)?
+        }
+        for value in ["N", "n", "Lease"] {
+            expect_invalid_value_551(mut report, tag, "$parent $value\n", 2, tag, "Y")?
+        }
+        expect_record_error_551(mut report, tag, "$parent\n", 2, .EmptyStructure { tag: tag.clone() })?
+    }
+    for owner in ["INDI", "FAM"] {
+        let event = "0 @1@ $owner\n1 EVEN"
+        expect_valid_field_551(mut report, "$owner EVEN", "$event Naturalization\n", 2)?
+        for value in ["N", "n"] {
+            expect_invalid_value_551(mut report, "$owner EVEN", "$event $value\n", 2, "EVEN", "EVENT_DESCRIPTOR")?
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 event assertions")
+}
+
+test "5.5.1 pp. 32–35 and errata restrict event descriptors to EVEN" {
+    let report = Report {}
+    for (owner, tags) in [("INDI", individual_events_551()), ("FAM", family_events_551())] {
+        expect_valid_field_551(mut report, "$owner EVEN", "0 @1@ $owner\n1 EVEN Lease\n", 2)?
+        expect_valid_field_551(mut report, "$owner EVEN", "0 @1@ $owner\n1 EVEN\n2 TYPE Lease\n", 2)?
+        for tag in tags {
+            if tag == "EVEN" || tag == "BIRT" || tag == "CHR" || tag == "DEAT" || tag == "MARR" { continue }
+            let event = "0 @1@ $owner\n1 $tag"
+            expect_valid_field_551(mut report, "$owner $tag", "$event\n2 DATE 1900\n", 2)?
+            expect_invalid_value_551(mut report, "$owner $tag", "$event Y\n2 DATE 1900\n", 2, tag, "")?
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 events and p. 35 erratum")
+}
+
+test "5.5.1 pp. 27 and 37 only inline notes can start with a continuation" {
+    let report = Report {}
+    for tag in ["CONC", "CONT"] {
+        expect_valid_field_551(mut report, tag, "0 @I@ INDI\n1 NOTE\n2 $tag Text\n", 3)?
+        expect_valid_field_551(mut report, tag, "0 @N@ NOTE First\n1 $tag Text\n", 2)?
+        expect_record_error_551(mut report, tag, "0 @N@ NOTE\n1 $tag Text\n", 1,
+            .Legacy { rule: .MissingValue { tag: "NOTE", primitive: "SUBMITTER_TEXT" } })?
+    }
+    finish_gedcom_report(report, "5.5.1 NOTE_RECORD and NOTE_STRUCTURE")
+}
+
+test "5.5.1 p. 40 erratum allows a repository citation without a pointer and forbids literal text" {
+    let report = Report {}
+    let source = "0 @B@ SOUR\n1 REPO"
+    expect_valid_field_551(mut report, "REPO", "$source\n2 NOTE Family archive\n", 2)?
+    expect_record_error_551(mut report, "REPO", "$source Archive\n2 NOTE Family archive\n", 2,
+        .RequiredPointer { tag: "REPO", expected: "REPO" })?
+    finish_gedcom_report(report, "5.5.1 SOURCE_REPOSITORY_CITATION")
+}
+
+test "5.5.1 pp. 25 and 61 SEX takes a literal value" {
+    let report = Report {}
+    expect_valid_field_551(mut report, "literal", "0 @I@ INDI\n1 SEX F\n", 2)?
+    expect_record_error_551(mut report, "pointer", "0 @I@ INDI\n1 SEX @I@\n", 2, .UnexpectedPointer { tag: "SEX" })?
+    finish_gedcom_report(report, "5.5.1 SEX_VALUE")
+}
+
+test "5.5.1 pp. 24–25, 33, 44 and 60 restrict RESN and NCHI on both family and individual records" {
+    let report = Report {}
+    for owner in ["INDI", "FAM"] {
+        let record = "0 @A@ $owner\n"
+        expect_valid_field_551(mut report, "RESN", "${record}1 RESN privacy\n", 2)?
+        expect_invalid_value_551(mut report, "RESN", "${record}1 RESN limited\n", 2, "RESN", "RESTRICTION_NOTICE")?
+        expect_valid_field_551(mut report, "NCHI", "${record}1 NCHI 2\n", 2)?
+        expect_invalid_value_551(mut report, "NCHI", "${record}1 NCHI two\n", 2, "NCHI", "COUNT_OF_CHILDREN")?
+    }
+    finish_gedcom_report(report, "5.5.1 record values")
+}
+
+test "5.5.1 pp. 32–35, 42, 47 and 60 assign DATE, RESN and AGE in event details" {
+    let report = Report {}
+    for contexts in [individual_event_contexts_551(), family_event_contexts_551()] {
+        for fixture in contexts {
+            let prefix = fixture.document.split("{children}")[0]
+            let classification = if fixture.kind == "classified" { "2 TYPE Local\n" } else { "" }
+            let detail = "$prefix$classification"
+            for (tag, field, primitive, rule) in event_value_cases_551(fixture) {
+                expect_invalid_value_551(mut report, rule, "$detail$field\n", detail.lines().len() + 1, tag, primitive)?
+            }
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 EVENT_DETAIL")
+}
+
+test "5.5.1 pp. 36–37 and 51–52 ordinance status, status change and ordinance date have distinct rules" {
+    let report = Report {}
+    let cases: Vec<(str, str, str)> = [
+        ("BAPL", "LDS_BAPTISM_DATE_STATUS", "CANCELED"), ("CONL", "LDS_BAPTISM_DATE_STATUS", "CANCELED"),
+        ("ENDL", "LDS_ENDOWMENT_DATE_STATUS", "BIC"), ("SLGC", "LDS_CHILD_SEALING_DATE_STATUS", "CHILD"),
+        ("SLGS", "LDS_SPOUSE_SEALING_DATE_STATUS", "CHILD")
+    ]
+    for (tag, primitive, invalid) in cases {
+        let owner = if tag == "SLGS" { "FAM" } else { "INDI" }
+        let event = "0 @I@ $owner\n1 $tag\n"
+        let family = if tag == "SLGC" { "2 FAMC @F@\n0 @F@ FAM\n1 NCHI 1\n" } else { "" }
+        let dated = "${event}2 DATE 1900\n$family"
+        expect_valid_field_551(mut report, "DATE_LDS_ORD", dated, 3)?
+        expect_invalid_value_551(mut report, "DATE_LDS_ORD", dated.replace("1900", "@#DJULIAN@ 1900"), 3, "DATE", "DATE_LDS_ORD")?
+        let status = "${event}2 STAT COMPLETED\n3 DATE 1 JAN 1900\n$family"
+        expect_valid_field_551(mut report, primitive, status, 3)?
+        expect_invalid_value_551(mut report, primitive, status.replace("COMPLETED", invalid), 3, "STAT", primitive)?
+        expect_invalid_value_551(mut report, "STAT.DATE", status.replace("1 JAN 1900", "1900"), 4, "DATE", "CHANGE_DATE")?
+    }
+    finish_gedcom_report(report, "5.5.1 LDS ordinances")
+}
+
+test "5.5.1 pp. 26, 37, 54 and 62 separate multimedia formats from media types" {
+    let report = Report {}
+    for (kind, file, tag, line) in [("record", "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n3 TYPE film\n", "TYPE", 3u64),
+        ("inline", "0 @I@ INDI\n1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n4 MEDI film\n", "MEDI", 4u64)] {
+        expect_valid_field_551(mut report, "$kind FORM", file, line)?
+        expect_valid_field_551(mut report, "$kind $tag", file, line + 1)?
+        expect_invalid_value_551(mut report, "$kind FORM", file.replace("FORM jpg", "FORM jpeg"), line, "FORM", "MULTIMEDIA_FORMAT")?
+        expect_invalid_value_551(mut report, "$kind $tag", file.replace("film", "Microfilm"), line + 1, tag, "SOURCE_MEDIA_TYPE")?
+    }
+    finish_gedcom_report(report, "5.5.1 multimedia")
+}
+
+test "5.5.1 pp. 34, 38–39, 49 and 57–61 TYPE needs a descriptive classification or method" {
+    let report = Report {}
+    for parent in ["FACT Veteran", "IDNO 42", "EVEN Lease"] {
+        let prefix = "0 @I@ INDI\n1 $parent\n2 TYPE "
+        check_record_case_551(mut report, "EVENT_OR_FACT_CLASSIFICATION", parent, "${prefix}Service\n", 3, .None)?
+        expect_invalid_value_551(mut report, "EVENT_OR_FACT_CLASSIFICATION", "$prefix \n", 3, "TYPE", "EVENT_OR_FACT_CLASSIFICATION")?
+    }
+    for (tag, primitive, method) in [("FONE", "PHONETIC_TYPE", "kana"), ("ROMN", "ROMANIZED_TYPE", "romaji")] {
+        for (parent, level) in [("1 NAME Jo", 2u64), ("1 BIRT\n2 PLAC Rome", 3u64)] {
+            let prefix = "0 @I@ INDI\n$parent\n$level $tag Jo\n${level + 1} TYPE "
+            expect_valid_field_551(mut report, tag, "$prefix$method\n", level + 2)?
+            expect_invalid_value_551(mut report, tag, "$prefix \n", level + 2, "TYPE", primitive)?
+        }
+    }
+    expect_valid_field_551(mut report, "free text", "0 @N@ NOTE  \n1 CONT  \n", 2)?
+    finish_gedcom_report(report, "5.5.1 classification text")
+}
+
+test "5.5.1 pp. 23–40 required text cannot be replaced by a legal child" {
+    let report = Report {}
+    let header = legacy_document("")
+    let person = "0 @I@ INDI\n"
+    let source = "0 @B@ SOUR\n"
+    let place = "${person}1 BIRT\n2 PLAC Rome\n"
+    let examples: Vec<(str, str, str)> = [
+        ("APPROVED_SYSTEM_ID", "Acme", header.replace("1 SOUR Test", "1 SOUR {value}\n2 NAME Acme")),
+        ("NAME_OF_BUSINESS", "Acme", header.replace("1 SUBM", "2 CORP {value}\n3 ADDR Street\n1 SUBM")),
+        ("NAME_OF_SOURCE_DATA", "Book", header.replace("1 SUBM", "2 DATA {value}\n3 DATE 1 JAN 1900\n1 SUBM")),
+        ("COPYRIGHT_SOURCE_DATA", "Owner", header.replace("1 SUBM", "2 DATA Book\n3 COPR {value}\n4 CONT Author\n1 SUBM")),
+        ("TRANSMISSION_DATE", "1 JAN 1900", header.replace("1 SUBM", "1 DATE {value}\n2 TIME 12:00\n1 SUBM")),
+        ("CHARACTER_SET", "UTF-8", header.replace("1 CHAR UTF-8", "1 CHAR {value}\n2 VERS 1")),
+        ("GEDCOM_CONTENT_DESCRIPTION", "File", header.replace("1 SUBM", "1 NOTE {value}\n2 CONT Text\n1 SUBM")),
+        ("NAME_PERSONAL", "Jo", "${person}1 NAME {value}\n2 GIVN Jo\n"),
+        ("NAME_PHONETIC_VARIATION", "Jo", "${person}1 NAME Jo\n2 FONE {value}\n3 TYPE kana\n"),
+        ("NAME_ROMANIZED_VARIATION", "Jo", "${person}1 NAME Jo\n2 ROMN {value}\n3 TYPE romaji\n"),
+        ("PLACE_NAME", "Rome", "${person}1 BIRT\n2 PLAC {value}\n3 FORM City\n"),
+        ("PLACE_PHONETIC_VARIATION", "Roma", "${place}3 FONE {value}\n4 TYPE kana\n"),
+        ("PLACE_ROMANIZED_VARIATION", "Roma", "${place}3 ROMN {value}\n4 TYPE romaji\n"),
+        ("DATE_VALUE", "1900", "${person}1 BIRT\n2 DATE {value}\n3 NOTE Year\n"),
+        ("CHANGE_DATE", "1 JAN 1900", "${person}1 CHAN\n2 DATE {value}\n3 TIME 12:00\n"),
+        ("ADDRESS_LINE", "Street", "${SUBMITTER_551}1 ADDR {value}\n2 CITY Rome\n"),
+        ("USER_REFERENCE_NUMBER", "A", "${person}1 REFN {value}\n2 TYPE Local\n"),
+        ("MULTIMEDIA_FILE_REFERENCE", "a.jpg", "0 @M@ OBJE\n1 FILE {value}\n2 FORM jpg\n"),
+        ("MULTIMEDIA_FILE_REFERENCE", "a.jpg", "${person}1 OBJE\n2 FILE {value}\n3 FORM jpg\n"),
+        ("MULTIMEDIA_FORMAT", "jpg", "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM {value}\n3 TYPE photo\n"),
+        ("MULTIMEDIA_FORMAT", "jpg", "${person}1 OBJE\n2 FILE a.jpg\n3 FORM {value}\n4 MEDI photo\n"),
+        ("EVENTS_RECORDED", "BIRT", "${source}1 DATA\n2 EVEN {value}\n3 DATE FROM 1900\n"),
+        ("SOURCE_CALL_NUMBER", "A", "${source}1 REPO\n2 CALN {value}\n3 MEDI book\n"),
+        ("SOURCE_ORIGINATOR", "Jo", "${source}1 AUTH {value}\n2 CONT Author\n"),
+        ("SOURCE_DESCRIPTIVE_TITLE", "Book", "${source}1 TITL {value}\n2 CONT Title\n"),
+        ("SOURCE_PUBLICATION_FACTS", "Paris", "${source}1 PUBL {value}\n2 CONT France\n"),
+        ("TEXT_FROM_SOURCE", "Text", "${source}1 TEXT {value}\n2 CONT More\n"),
+        ("SOURCE_DESCRIPTION", "Book", "${person}1 SOUR {value}\n2 CONT More\n"),
+        ("EVENT_TYPE_CITED_FROM", "BIRT", "${source}1 TITL Book\n${person}1 SOUR @B@\n2 EVEN {value}\n3 ROLE CHIL\n"),
+        ("ENTRY_RECORDING_DATE", "1900", "${source}1 TITL Book\n${person}1 SOUR @B@\n2 DATA\n3 DATE {value}\n4 NOTE Year\n")
+    ]
+    for (tag, primitive) in [("BAPL", "LDS_BAPTISM_DATE_STATUS"), ("CONL", "LDS_BAPTISM_DATE_STATUS"),
+        ("ENDL", "LDS_ENDOWMENT_DATE_STATUS"), ("SLGC", "LDS_CHILD_SEALING_DATE_STATUS"), ("SLGS", "LDS_SPOUSE_SEALING_DATE_STATUS")] {
+        let owner = if tag == "SLGS" { "FAM" } else { "INDI" }
+        let event = "0 @A@ $owner\n1 $tag\n"
+        let family = if tag == "SLGC" { "2 FAMC @F@\n0 @F@ FAM\n1 NCHI 1\n" } else { "" }
+        examples.push((primitive.clone(), "COMPLETED", "${event}2 STAT {value}\n3 DATE 1 JAN 1900\n$family"))
+        examples.push(("DATE_LDS_ORD", "1900", "${event}2 DATE {value}\n3 NOTE Year\n$family"))
+    }
+    for (primitive, value, example) in examples {
+        let line = example.split("{value}")[0].lines().len()
+        let path = fixture_path_551(example, line)
+        let tags = path.split(".")
+        let tag = tags[tags.len() - 1]
+        check_record_case_551(mut report, path, path, example.replace("{value}", value), line, .None)?
+        expect_record_error_551(mut report, path, example.replace(" {value}", ""), line,
+            .Legacy { rule: .MissingValue { tag: tag.clone(), primitive: primitive.clone() } })?
+    }
+    finish_gedcom_report(report, "5.5.1 required structure values")
+}
+
+test "5.5.1 pp. 11, 37 and 39 retain linked and inline grammar after a malformed value" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n"
+    let book = "0 @B@ SOUR\n1 TITL Book\n"
+    let media = "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n"
+    for (tag, target, children, record) in [("SOUR", "B", "2 PAGE 1\n2 DATA\n3 DATE 1900\n", book.clone()),
+                                            ("OBJE", "M", "", media)] {
+        let prefix = "${person}1 $tag @$target"
+        expect_valid_field_551(mut report, tag, "$prefix@\n$children$record", 2)?
+        for ending in ["", "\t@"] {
+            let text = "$prefix$ending\n${children}1 SEX X\n$record"
+            let sex_line = 3 + children.lines().len()
+            let errors = field_errors_551(text, sex_line)?
+            let expected = if ending.is_empty() { ProblemKind.InvalidPointer { tag: tag.clone() } }
+                else { ProblemKind.ForbiddenCharacter }
+            let rule = "$tag ${std.json.encode(ending)}"
+            compare_rule(mut report, rule, "2 errors", "${errors.len()} errors")
+            compare_problem(mut report, rule, text, errors.get_cloned(0), 2, expected)
+            compare_value_error_551(mut report, rule, errors.get_cloned(1), sex_line, "SEX", "SEX_VALUE")
+        }
+    }
+    let note = "${person}1 NOTE @N{end}\n2 CONT More\n0 @N@ NOTE Text\n"
+    let forbidden = ProblemKind.ForbiddenChild { parent: "NOTE", child: "CONT" }
+    expect_record_error_551(mut report, "linked NOTE", note.replace("{end}", "@"), 3, forbidden)?
+    let damaged = note.replace("{end}", "")
+    compare_problem_kinds(mut report, "damaged NOTE link", std.json.encode(damaged), record_errors_551(damaged)?,
+        [.InvalidPointer { tag: "NOTE" }, forbidden.clone()])
+    for tag in ["NOTE", "SOUR"] {
+        let inline = "${person}1 $tag bad@\n2 CONT More\n"
+        expect_valid_field_551(mut report, "inline $tag", inline.replace("bad@", "bad@@"), 2)?
+        expect_record_error_551(mut report, "inline $tag", inline, 2, .Legacy { rule: .UnescapedAt })?
+    }
+    let text = "${person}1 SOUR @B\n2 DATA\n3 DATE 31 APR 1900\n$book"
+    let errors = field_errors_551(text, 4)?
+    compare_rule(mut report, "citation", "2 errors", "${errors.len()} errors")
+    compare_problem(mut report, "citation", text, errors.get_cloned(0), 2, .InvalidPointer { tag: "SOUR" })
+    compare_value_error_551(mut report, "citation", errors.get_cloned(1), 4, "DATE", "ENTRY_RECORDING_DATE")
+    finish_gedcom_report(report, "5.5.1 linked structures")
+}

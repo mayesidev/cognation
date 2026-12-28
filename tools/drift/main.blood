@@ -20,7 +20,7 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.
     fails { InvalidBaseline, std.sys.IoError, std.Malformed } {
     let args = std.os.args()
     if args.is_empty() || !stable(args[0]) { fail InvalidBaseline {} }
-    let expected = baseline(std.sys.Fs.read_text("../../gedcom/test-utils/release.sha256")?)?
+    let expected = baseline(std.sys.Fs.read_text("../../gedcom/v7/test-utils/release.sha256")?)?
     let review = provide { Curl } {
         compare(args[0], expected) catch {
             Unavailable { url } => {

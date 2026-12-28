@@ -1,21 +1,5 @@
 namespace cognation
 
-priv fn dataset_problems(text: str, format: str) -> Vec<Problem>
-    fails { zip.Error, std.sys.IoError, GedzipError, std.Malformed } {
-    if format == "GEDCOM" { return violations(text)? }
-    let archive = zip.Archive.new()
-    archive.put("gedcom.ged", text, .Deflated)?
-    provide { std.sys.Random.Fixed } {
-        try {
-            let _ = validate_gedzip(archive.to_bytes(), false)?
-            []
-        } catch {
-            Violations { problems } => move problems,
-            _ => ?
-        }
-    }
-}
-
 priv fn archive_result(data: [u8]) -> str fails { std.sys.IoError } {
     provide { std.sys.Random.Fixed } {
         try {
@@ -155,4 +139,10 @@ test "a link or directory cannot supply a packaged file" {
         compare_rule(mut report, "attributes $mode", "5: missing GEDZIP entry for a.txt", archive_result(archive.to_bytes())?)
     }
     finish_gedcom_report(report, "§4 local files")
+}
+
+test "GEDZIP section 4 still requires GEDCOM 7 for a valid standalone 5.5.1 dataset" {
+    let text = legacy_document("")
+    let problems = dataset_problems(text, "GEDZIP")?
+    assert problems.len() == 1 && problems[0].line == 5 && problems[0].kind is .UnsupportedVersion
 }

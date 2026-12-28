@@ -1,0 +1,136 @@
+namespace cognation
+
+priv fn check_structures(nodes: Vec<Structure>, records: Records,
+    extensions: std.SecureMap<str, str>, version: DocumentVersion, mut problems: Vec<Problem>) -> Vec<Resolved> {
+    let structures = Vec.with_capacity<Resolved>(nodes.len())
+    let stack: Vec<Frame> = []
+    for i in 0..nodes.len() {
+        let node = nodes[i]
+        close_frames(mut stack, mut structures, nodes, node.level, mut problems)
+        let parent = if node.level == 0 { i } else { stack[node.level - 1].index }
+        let frame = open_frame(mut stack, node, i, extensions, version.newer, mut problems)
+        let entry = Resolved { parent, kind: frame.kind.clone(), invalid: frame.blocked || node.incomplete }
+        if !frame.blocked {
+            match try check_value(node, frame.kind, nodes, records, extensions, version) {
+                .Ok(target) => entry.target = target,
+                .Err(error) => {
+                    problems.push(error.clone())
+                    entry.invalid = true
+                }
+            }
+        }
+        if parent != i { structures[parent].children.push(i) }
+        structures.push(move entry)
+        stack.push(move frame)
+    }
+    close_frames(mut stack, mut structures, nodes, 0, mut problems)
+    move structures
+}
+
+priv fn open_frame(mut stack: Vec<Frame>, node: Structure, index: u64,
+    extensions: std.SecureMap<str, str>, newer: bool, mut problems: Vec<Problem>) -> Frame {
+    if node.level == 0 || !stack[node.level - 1].blocked {
+        match try resolve(mut stack, node, extensions, newer) {
+            .Ok(kind) => return Frame { index, kind: kind.clone(), rules: children(kind) },
+            .Err(error) => problems.push(error.clone())
+        }
+    }
+    Frame { index, kind: "", rules: Children {}, blocked: true }
+}
+
+priv fn resolve(mut stack: Vec<Frame>, node: Structure, extensions: std.SecureMap<str, str>,
+    newer: bool) -> str fails { Problem } {
+    if node.tag.starts_with("_") { return extension_kind(node, stack, extensions)? }
+    if node.level == 0 { return root_kind(node, newer)? }
+    accept_child(mut stack[node.level - 1], node, newer)?
+}
+
+priv fn check_value(node: Structure, kind: str, nodes: Vec<Structure>, records: Records,
+    extensions: std.SecureMap<str, str>, version: DocumentVersion) -> Option<u64> fails { Problem } {
+    if node.pointer {
+        return check_pointer(node, kind, records, nodes)?
+    } else if kind == "GEDC-VERS" {
+        if node.line != version.line { let _ = document_version(node)? }
+    } else if !kind.is_empty() {
+        check_text_payload(node, kind, extensions, version.newer)?
+    }
+    .None
+}
+
+priv fn close_frames(mut stack: Vec<Frame>, mut structures: Vec<Resolved>, nodes: Vec<Structure>, level: u64,
+    mut problems: Vec<Problem>) {
+    while stack.len() > level {
+        let top = stack.len() - 1
+        let index = stack[top].index
+        if !stack[top].blocked && !nodes[index].incomplete {
+            let before = problems.len()
+            let check_empty = !structures[index].invalid && structures[index].children.is_empty()
+            finish_structure(stack[top], nodes[index], check_empty, mut problems)
+            if problems.len() > before { structures[index].invalid = true }
+        }
+        stack.truncate(top)
+    }
+}
+
+priv struct Frame {
+    index: u64,
+    kind: str,
+    rules: Children,
+    seen: Vec<str> = [],
+    blocked: bool = false,
+}
+
+priv fn root_kind(node: Structure, newer: bool) -> str fails { Problem } {
+    if node.tag == "HEAD" || node.tag == "TRLR" {
+        if !node.xref.is_empty() {
+            fail problem(node.line, .UnexpectedIdentifier { tag: node.tag.clone() })
+        }
+        return node.tag.clone()
+    }
+    if !contains_token("INDI FAM OBJE REPO SNOTE SOUR SUBM", node.tag) {
+        if newer { return "" }
+        fail problem(node.line, .UnknownRecord { tag: node.tag.clone() })
+    }
+    "record-${node.tag}"
+}
+
+priv fn accept_child(mut parent: Frame, node: Structure, newer: bool) -> str fails { Problem } {
+    // Extensions can redefine standard tags beneath them.
+    if parent.kind.is_empty() { return "" }
+    let single = contains_token(parent.rules.one, node.tag)
+    if !single && !contains_token(parent.rules.many, node.tag) {
+        if newer && node.tag != "HEAD" && node.tag != "TRLR" { return "" }
+        fail problem(node.line, .ForbiddenChild { parent: parent.kind.clone(), child: node.tag.clone() })
+    }
+    if parent.kind == "HEAD" && ((node.tag == "NOTE" && parent.seen.contains("SNOTE")) ||
+        (node.tag == "SNOTE" && parent.seen.contains("NOTE"))) {
+        fail problem(node.line, .ConflictingHeaderNotes)
+    }
+    if parent.seen.contains(node.tag) {
+        if single {
+            fail problem(node.line, .DuplicateChild { parent: parent.kind.clone(), child: node.tag.clone() })
+        }
+    } else {
+        parent.seen.push(node.tag.clone())
+    }
+    child_kind(parent.kind, node.tag)
+}
+
+priv fn finish_structure(frame: Frame, node: Structure, check_empty: bool, mut problems: Vec<Problem>) {
+    let before = problems.len()
+    if !frame.rules.required.is_empty() {
+        for tag in frame.rules.required.split(" ") {
+            if !frame.seen.contains(tag) {
+                problems.push(problem(node.line, .MissingChild {
+                    parent: frame.kind.clone(), tag: node.tag.clone(), child: tag.clone()
+                }))
+            }
+        }
+    }
+    if frame.kind == "NOTE-TRAN" && !frame.seen.contains("LANG") && !frame.seen.contains("MIME") {
+        problems.push(problem(node.line, .MissingTranslationMetadata))
+    }
+    if problems.len() == before && check_empty && node.value.is_empty() && frame.kind != "TRLR" {
+        problems.push(problem(node.line, .EmptyStructure { tag: node.tag.clone() }))
+    }
+}

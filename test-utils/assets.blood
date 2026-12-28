@@ -16,7 +16,7 @@ priv fn verified_text_asset(path: str, url: str, expected: str) -> str
 
     let cmd = std.sys.command("curl")
     cmd.args = ["-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
-                "--max-time", "20", "--max-filesize", "1048576", url.clone()]
+                "--max-time", "20", "--max-filesize", "2097152", url.clone()]
     let output = std.sys.Process.run(cmd) catch {
         std.sys.IoError { .. } => fail FixtureError { message: "Unable to run curl to download $url" },
         std.sys.Nonzero { output } => fail FixtureError { message: "Unable to download $url: ${output.stderr}" }

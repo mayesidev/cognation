@@ -1,0 +1,202 @@
+namespace cognation
+
+priv fn check_ansel_551(mut report: Report, codes: Vec<(u8, str)>, base: str) {
+    let example = legacy_document("0 @N@ NOTE {text}\n").replace("UTF-8", "ANSEL")
+    let parts = example.split("{text}")
+    for (byte, character) in codes {
+        let data = std.bytes.Bytes.new()
+        data.push_str(parts[0])
+        data.push_byte(byte)
+        data.push_str(base)
+        data.push_str(parts[1])
+        check_551_decoding(mut report, "ANSEL decimal $byte", data, example.replace("{text}", "$base$character"))
+    }
+}
+
+test "5.5.1 Appendix C pp. 97–98 ANSEL nonspacing marks precede the base" {
+    let report = Report {}
+    check_ansel_551(mut report, [
+        (225, "\u{0300}"), (226, "\u{0301}"), (227, "\u{0302}"), (228, "\u{0303}"), (229, "\u{0304}"),
+        (230, "\u{0306}"), (231, "\u{0307}"), (232, "\u{0308}"), (233, "\u{030C}"), (234, "\u{030A}"),
+        (237, "\u{0315}"), (238, "\u{030B}"), (240, "\u{0327}"), (241, "\u{0328}"), (246, "\u{0332}"),
+        (254, "\u{0313}")
+    ], "a")
+    finish_gedcom_report(report, "5.5.1 ANSEL nonspacing characters")
+}
+
+test "5.5.1 Appendix C pp. 99–100 ANSEL spacing characters" {
+    let report = Report {}
+    check_ansel_551(mut report, [
+        (161, "Ł"), (162, "Ø"), (163, "Đ"), (164, "Þ"), (165, "Æ"), (166, "Œ"), (168, "·"),
+        (169, "♭"), (170, "®"), (171, "±"), (174, "ʼ"), (176, "ʻ"), (177, "ł"), (178, "ø"),
+        (179, "đ"), (180, "þ"), (181, "æ"), (182, "œ"), (184, "ı"), (185, "£"), (186, "ð"),
+        (195, "©"), (197, "¿"), (198, "¡"), (207, "ß")
+    ], "")
+    finish_gedcom_report(report, "5.5.1 ANSEL spacing characters")
+}
+
+priv fn check_version_551(mut report: Report, example: str, expected: bool, actual: bool) {
+    let rule = "HEAD.GEDC.VERS"
+    let _ = report.rules.insert(rule.clone())
+    if expected != actual {
+        let failure = FailureCase551 { location: "input", input: example.clone() }
+        group_failure_551(mut report, rule, "expected $expected, got $actual", failure)
+    }
+}
+
+priv fn check_551_decoding(mut report: Report, label: str, bytes: [u8], text: str) {
+    let header = header_551(bytes)
+    check_version_551(mut report, label, true, header.declared)
+    let (decoded, errors) = decode_551(bytes, header)
+    compare_problem_kinds(mut report, "encoding", label, errors, [])
+    compare_rule(mut report, "decoded text", "$label ${std.json.encode(text)}", "$label ${std.json.encode(decoded)}")
+}
+
+priv fn check_551_encoding_error(mut report: Report, label: str, bytes: [u8], line: u64, rule: Problem551) {
+    let (_, errors) = decode_551(bytes, header_551(bytes))
+    let requirement = match rule {
+        .ConflictingCharset { .. } => "declared character set",
+        .ConflictingBom => "byte order",
+        _ => "invalid byte sequence"
+    }
+    compare_problem_kinds(mut report, requirement, label, errors, [.Legacy { rule: rule.clone() }])
+    if errors.len() == 1 { compare_line_551(mut report, label, line, errors[0].line) }
+}
+
+test "5.5.1 p. 23 only HEAD.GEDC.VERS selects the reader" {
+    let report = Report {}
+    let versions: Vec<(str, bool)> = [
+        ("0 HEAD\n1 GEDC\n2 VERS 5.5.1", true),
+        (legacy_document("").replace("2 VERS 5.5.1\n", ""), false),
+        (legacy_document("").replace("1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n", ""), false),
+        ("\u{FEFF}\n 0 HEAD\r\n1 SOUR App\n2 VERS 7.0\n\r\t1 GEDC\r2 VERS 5.5.1\n", true),
+        ("0 HEAD\n1 SOUR App\n2 VERS 5.5.1\n1 GEDC\n2 VERS 7.0\n", false),
+        ("0 HEAD\n1 GEDC\n1 SOUR App\n2 VERS 5.5.1\n", false),
+        ("0 HEAD\n1 GEDC\n1 CHAR ASCII\n2 VERS 5.5.1\n", false),
+        ("0 HEAD\n1 GEDC\n2 VERS 5.5.10\n", false),
+        ("0 HEAD\n1 GEDC\n2 VERS 5.5.1x\n", false),
+        ("0 HEAD\n1 GEDC\n3 VERS 5.5.1\n", false),
+        ("0 HEAD\n1 GEDC\n0 INDI\n1 GEDC\n2 VERS 5.5.1\n", false),
+        ("0 HEAD\n1 GEDC\n0\tINDI\n1 GEDC\n2 VERS 5.5.1\n", false),
+        ("0 HEAD\n1 GEDC\n1\tSOUR App\n2 VERS 5.5.1\n", false),
+        ("0 HEAD unexpected\n1 GEDC bad\n2 VERS 5.5.1\n", true),
+        ("0 INDI\n1 GEDC\n2 VERS 5.5.1\n", false)
+    ]
+    for (text, expected) in versions {
+        check_version_551(mut report, std.json.encode(text), expected, header_551(text).declared)
+    }
+    finish_gedcom_report(report, "5.5.1 version selection")
+}
+
+test "5.5.1 chapter 3 reads the UNICODE header in either byte order with or without a BOM" {
+    let report = Report {}
+    let text = "0 HEAD\n1 SOUR 𐐀\n\r1 GEDC\r2 VERS 5.5.1\r\n1 CHAR UNICODE\n0 NOTE 言語\n"
+    for little in [true, false] {
+        for bom in [true, false] {
+            let bytes = unicode_551_fixture(text, little, bom)
+            check_551_decoding(mut report, "little=$little bom=$bom", bytes, text)
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 UNICODE")
+}
+
+test "5.5.1 pp. 78–79 ASCII and UTF-8 retain physical line endings and text" {
+    let report = Report {}
+    for (charset, value, prefix) in [("ASCII", "Jo", ""), ("UTF-8", "Éva", ""), ("UTF-8", "李", "\u{FEFF}")] {
+        let text = "0 HEAD\n\r1 GEDC\r2 VERS 5.5.1\r\n1 CHAR $charset\n0 NOTE $value\n"
+        check_551_decoding(mut report, "$charset $value", "$prefix$text", text)
+    }
+    finish_gedcom_report(report, "5.5.1 narrow encodings")
+}
+
+test "5.5.1 p. 21 controlled CHAR choices are case insensitive" {
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_str("0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR AnSeL\n0 NOTE ")
+    bytes.push_byte(0xE2)
+    bytes.push_byte(0xE8)
+    bytes.push_str("u\n")
+    let (text, errors) = decode_551(bytes, header_551(bytes))
+    assert errors.is_empty()
+    assert text.ends_with("1 CHAR AnSeL\n0 NOTE u\u{0308}\u{0301}\n")
+}
+
+test "5.5.1 chapter 3 reports encoding conflicts at CHAR or at the contradictory byte order mark" {
+    let report = Report {}
+    let header = "0 HEAD\n\r1 GEDC\r2 VERS 5.5.1\r\n1 CHAR"
+    for charset in ["ASCII", "ANSEL", "UNICODE"] {
+        check_551_encoding_error(mut report, "UTF-8 BOM $charset", "\u{FEFF}$header $charset\n", 4,
+            .ConflictingCharset { declared: charset.clone(), actual: "UTF-8" })
+    }
+    check_551_encoding_error(mut report, "narrow bytes", "$header UNICODE\n", 4,
+        .ConflictingCharset { declared: "UNICODE", actual: "UTF-8" })
+    check_551_encoding_error(mut report, "UTF-16 BOM", unicode_551_fixture("$header UTF-8\n", true, true), 4,
+        .ConflictingCharset { declared: "UTF-8", actual: "UNICODE" })
+    let reversed = std.bytes.Bytes.new()
+    reversed.push_u16_be(0xFEFF)
+    reversed.push_bytes(unicode_551_fixture("$header UNICODE\n", true, false))
+    check_551_encoding_error(mut report, "wrong byte order", reversed, 1,
+        .ConflictingBom)
+    finish_gedcom_report(report, "5.5.1 encoding mismatch")
+}
+
+priv fn check_invalid_sequences_551(mut report: Report, label: str, errors: Vec<Problem>, encoding: str,
+    lines: Vec<u64>) {
+    let expected: Vec<ProblemKind> = []
+    for _ in lines { expected.push(.Legacy { rule: .InvalidEncoding { encoding: encoding.clone() } }) }
+    compare_problem_kinds(mut report, "invalid byte sequence", label, errors, expected)
+    if errors.len() == lines.len() {
+        for i in 0..lines.len() { compare_line_551(mut report, label, lines[i], errors[i].line) }
+    }
+}
+
+test "5.5.1 chapter 3 illegal sequences before and after CHAR retain physical line locations" {
+    let report = Report {}
+    let cases: Vec<(str, u8)> = [("UTF-8", 0xFF), ("ASCII", 0x80), ("ANSEL", 0xFF), ("ANSEL", 0xEA)]
+    for (charset, bad) in cases {
+        let bytes = std.bytes.Bytes.new()
+        bytes.push_str("0 HEAD\r\n1 SOUR ")
+        bytes.push_byte(bad)
+        bytes.push_str("\n\r1 GEDC\r2 VERS 5.5.1\n1 CHAR $charset\n0 NOTE ")
+        bytes.push_byte(bad)
+        bytes.push_str("\n0 TRLR\n")
+        let (text, errors) = decode_551(bytes, header_551(bytes))
+        let label = "$charset $bad"
+        check_invalid_sequences_551(mut report, label, errors, charset, [2, 6])
+        let recovered = text.ends_with("\n0 TRLR\n")
+        compare_rule(mut report, "decoder recovery", "$label trailer=true", "$label trailer=$recovered")
+    }
+    finish_gedcom_report(report, "5.5.1 decoding")
+}
+
+test "5.5.1 p. 78 ASCII excludes bytes above 0x7F" {
+    let report = Report {}
+    let prefix = "0 HEAD\n1 CHAR ASCII\n0 NOTE "
+    check_551_encoding_error(mut report, "UTF-8 text", "${prefix}Éva\n", 3, .InvalidEncoding { encoding: "ASCII" })
+    for code in 128..256 {
+        let bytes = std.bytes.Bytes.new()
+        bytes.push_str(prefix)
+        bytes.push_byte(code.to_u8())
+        bytes.push_str("\n")
+        check_551_encoding_error(mut report, "byte $code", bytes, 3, .InvalidEncoding { encoding: "ASCII" })
+    }
+    finish_gedcom_report(report, "5.5.1 ASCII")
+}
+
+test "5.5.1 p. 78 ANSEL includes printable ASCII" {
+    let report = Report {}
+    let clean = "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR ANSEL\n0 NOTE text\n0 TRLR\n"
+    check_551_decoding(mut report, "ASCII subset of ANSEL", clean, clean)
+    finish_gedcom_report(report, "5.5.1 decoding")
+}
+
+test "5.5.1 p. 78 isolated UTF-16 surrogates and a truncated code unit have separate locations" {
+    let bytes = unicode_551_fixture("0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UNICODE\n0 NOTE ", true, true)
+    bytes.push_u16_le(0xD800)
+    bytes.push_bytes(unicode_551_fixture("\n\r0 NOTE ", true, false))
+    bytes.push_byte(0x41)
+    let (text, errors) = decode_551(bytes, header_551(bytes))
+    let report = Report {}
+    check_invalid_sequences_551(mut report, "UTF-16LE surrogate and partial unit", errors, "UNICODE", [5, 6])
+    compare_rule(mut report, "decoder recovery", "true", "${text.ends_with("0 NOTE �\n\r0 NOTE �")}")
+    finish_gedcom_report(report, "5.5.1 UNICODE recovery")
+}
