@@ -17,3 +17,16 @@ test "5.5.1 pp. 11 and 17 require unique tag prefixes" {
         .Legacy { rule: .TagCollision { tag: "_12345678901234B", first: "_12345678901234A", line: 2 } })?
     finish_gedcom_report(report, "5.5.1 tag prefixes")
 }
+
+test "5.5.1 pp. 16 and 64 substructure identifiers belong to the enclosing record" {
+    let report = Report {}
+    for prefix in ["0 @P@ _DATA\n1", "0 @P@ _DATA\n1 _GROUP\n2"] {
+        expect_valid_records_551(mut report, "substructure", "$prefix @P!1@ _ITEM Text\n$SUBMITTER_551")?
+        for id in ["@Q!1@", "@P!@", "@1@"] {
+            expect_record_message_551(mut report, "substructure", "$prefix $id _ITEM Text\n$SUBMITTER_551",
+                prefix.lines().len(), "record identifier")?
+        }
+    }
+    expect_record_message_551(mut report, "record", "0 @P!1@ INDI\n1 NAME Jo\n", 1, "reserved")?
+    finish_gedcom_report(report, "5.5.1 substructure cross-references")
+}

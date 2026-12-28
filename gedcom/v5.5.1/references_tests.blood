@@ -105,7 +105,7 @@ priv fn isolated_address_errors_551(text: str, submitter: u64) -> Vec<Problem> f
             if nodes[child].tag == "SUBM" { structures[child].target = .Some(submitter - 1) }
         }
         let errors: Vec<Problem> = []
-        check_ancestral_file_address(nodes, structures, mut errors)
+        check_submission_551(nodes, structures, mut errors)
         move errors
     }
 }
@@ -130,4 +130,19 @@ test "5.5.1 pp. 23–24 and 29 Ancestral File requires the designated submitter'
         if errors.len() == 1 { compare_rule(mut report, "ANSTFILE", "line $line", "line ${errors[0].line}") }
     }
     finish_gedcom_report(report, "5.5.1 submitter address")
+}
+
+test "5.5.1 pp. 24, 28, 57 and 59 require TempleReady for ordinance clearance submissions" {
+    let report = Report {}
+    let file = legacy_document("0 @A@ SUBN\n1 ORDI yes\n").replace("1 CHAR", "1 SUBN @A@\n1 CHAR")
+    for destination in ["TempleReady", "TEMPLEREADY"] {
+        let text = file.replace("1 CHAR", "1 DEST $destination\n1 CHAR")
+        legacy_accept(mut report, "ORDI yes", text)?
+    }
+    for destination in ["", "1 DEST Other\n"] {
+        let text = file.replace("1 CHAR", "${destination}1 CHAR")
+        legacy_reject(mut report, "ORDI yes", text, text.lines().len() - 1, "DEST TempleReady")?
+        legacy_accept(mut report, "ORDI no", text.replace("ORDI yes", "ORDI no"))?
+    }
+    finish_gedcom_report(report, "5.5.1 RECEIVING_SYSTEM_NAME")
 }
