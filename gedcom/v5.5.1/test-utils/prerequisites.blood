@@ -41,11 +41,12 @@ priv fn blocked_paths_551(nodes: Vec<Structure>, errors: Vec<Problem>, schema: L
 priv fn context_examples_551(kind: str) -> Examples551 {
     if kind == "date-value" { return Examples551 { repeatable: ["3 NOTE Text"] } }
     let fixtures = match kind {
-        "continued" | "HEAD" | "HEAD-SOUR" | "HEAD-DATA" | "CORP" | "GEDC" | "CHAR" | "HEAD-PLAC" | "exact-date" => header_contexts_551(),
+        "continued" => continuation_contexts_551(),
+        "HEAD" | "HEAD-SOUR" | "HEAD-DATA" | "CORP" | "GEDC" | "CHAR" | "HEAD-PLAC" => header_contexts_551(),
         "record-INDI" | "record-FAM" => family_and_individual_contexts_551(),
         "record-SUBM" => submitter_contexts_551(),
         "record-OBJE" | "record-SOUR" | "record-REPO" | "record-NOTE" | "record-SUBN" => other_record_contexts_551(),
-        "ADDR" | "REFN" | "CHAN" => common_contexts_551(),
+        "ADDR" | "REFN" | "CHAN" | "exact-date" => common_contexts_551(),
         "family-event" | "spouse-age" => family_event_contexts_551(),
         "birth" | "event" | "adoption" | "classified" | "attribute" | "description" => individual_event_contexts_551(),
         "ASSO" | "INDI-FAMC" | "ADOP-FAMC" | "FAMS" => relationship_contexts_551(),
@@ -171,16 +172,17 @@ priv fn reported_in_minimum_551(context: str, key: str) -> bool fails { std.sys.
     false
 }
 
-priv fn check_placement_example_551(mut report: Report, context: str, rule: str, text: str)
+priv fn check_placement_example_551(mut report: Report, context: str, name: str, rule: str, text: str)
     fails { std.sys.IoError } {
     let restored = Map.new<str, str>()
     let (_, errors) = checked_fixture_551(text, parse_551(text, false), false, mut restored)?
     for key in restored.keys_view() {
-        if !key.starts_with("$context.") || report.failures.contains(key) { continue }
-        if reported_in_minimum_551(context, key)? { continue }
-        if restored.lookup(key) is .Some(message) {
-            compare_rule(mut report, key, "valid ${std.json.encode(text)}", message)
-        }
+        if !key.starts_with("$context.") || reported_in_minimum_551(context, key)? { continue }
+        let message = restored.get_cloned(key) ?? continue
+        let detail = "$name: $message"
+        if report.failures.lookup(key) is .Some(cases) && cases.contains(detail) { continue }
+        let _ = report.rules.insert(key.clone())
+        report.failures.push_entry(key.clone(), move detail)
     }
     compare_problem_kinds(mut report, rule, std.json.encode(text), errors, [])
 }
