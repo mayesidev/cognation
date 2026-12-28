@@ -179,6 +179,13 @@ test "5.5.1 pp. 23–65 with errata apply field size recommendations in characte
         check_size_boundary_551(mut report, primitive, example, maximum + 1, true)?
     }
     for tag in ["CONC", "CONT"] {
+        if fixture_forbids_551("HEAD.SOUR.DATA.COPR")? {
+            let field_type = for child in legacy_child_rules("continued", "COPYRIGHT_SOURCE_DATA") {
+                if child.tag == tag { break child.primitive.clone() }
+            } else { "missing" }
+            compare_rule(mut report, "p. 23 COPR.$tag", "COPYRIGHT_SOURCE_DATA", field_type)
+            continue
+        }
         for length in [90u64, 91] {
             let value = std.text.repeat("界", length)
             let data = "2 DATA Register\n3 COPR Owner\n4 $tag $value\n"

@@ -49,7 +49,7 @@ priv fn check_placements_551(mut report: Report, context: str, parent: str, leve
         for error in surrounding {
             if error.line == first - 1 && error.kind is .ForbiddenChild { .. } { blocked = true }
         }
-        for error in independent_errors_551(move surrounding)? {
+        for error in independent_errors_551(text, move surrounding)? {
             compare_rule(mut report, context, "valid surrounding records", "line ${error.line}: ${error.message}")
         }
         if blocked { return }
@@ -79,7 +79,7 @@ priv fn check_required_551(mut report: Report, rule: str, text: str, line: u64, 
             }
         }
     } else { violations(text)? }
-    let errors = independent_errors_551(move problems)?
+    let errors = independent_errors_551(text, move problems)?
     compare_problem_kinds(mut report, rule, std.json.encode(text), errors, [
         .MissingChild { parent: parent.clone(), tag: parent.clone(), child: tag.clone() }
     ])

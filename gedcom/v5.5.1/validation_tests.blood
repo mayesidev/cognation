@@ -36,18 +36,16 @@ test "5.5.1 p. 23 misplaced identifiers do not hide the header version" {
 
 test "5.5.1 p. 23 allows only one header" {
     let report = Report {}
-    let second = "0 HEAD\n1 SOUR App\n1 SUBM @S@\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n"
-    legacy_reject(mut report, "HEAD", legacy_document(second), 10, "HEAD must appear only once")?
+    legacy_reject(mut report, "HEAD", legacy_document(legacy_header_551()), 10, "HEAD must appear only once")?
     finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
 }
 
 test "5.5.1 pp. 11 and 23 a discarded record does not hide independent header and trailer errors" {
     let report = Report {}
     let broken = "0\n"
-    let header = "0 HEAD\n1 SOUR App\n1 SUBM @S@\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n"
     let cases: Vec<(str, Vec<ProblemKind>)> = [
         (legacy_document(broken), [.MissingTag]),
-        (legacy_document("$broken$header"), [.MissingTag, .RepeatedHeader]),
+        (legacy_document("$broken${legacy_header_551()}"), [.MissingTag, .RepeatedHeader]),
         (legacy_document("0 TRLR\n$broken"), [.MisplacedTrailer, .MissingTag]),
         (legacy_document("").replace("0 TRLR\n", broken), [.MissingTag])
     ]
