@@ -97,13 +97,13 @@ priv fn language_code(node: Structure, mut out: Conversion) -> str {
     }
 }
 
-priv fn transcription_language(value: str) -> str {
+priv fn transcription_language(tag: str, value: str) -> str {
     match std.text.ascii_lower_str(value) {
-        "hangul" => "ko-Hang",
-        "kana" => "ja-Hrkt",
-        "pinyin" => "und-Latn-pinyin",
-        "romaji" => "ja-Latn",
-        "wadegiles" => "zh-Latn-wadegile",
+        "hangul" if tag == "FONE" => "ko-Hang",
+        "kana" if tag == "FONE" => "ja-Hrkt",
+        "pinyin" if tag == "ROMN" => "und-Latn-pinyin",
+        "romaji" if tag == "ROMN" => "ja-Latn",
+        "wadegiles" if tag == "ROMN" => "zh-Latn-wadegile",
         _ => ""
     }
 }

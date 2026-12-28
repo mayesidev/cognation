@@ -7,6 +7,12 @@ test "migration guide EXID keeps each identifier tied to the issuing system" {
     guide_example(mut report, "AFN RIN RFN", "0 @5@ INDI\n1 AFN 123456789\n1 RIN 9876\n1 RFN Resource:5431\n",
         "0 @5@ INDI\n1 EXID 123456789\n2 TYPE ${base}AFN\n1 EXID 9876\n2 TYPE ${base}RIN#MySystem\n1 EXID 5431\n2 TYPE ${base}RFN#Resource\n",
         "", .Valid, source, "1 SOUR MySystem\n1 SUBM @S@\n")?
+    // GEDCOM 5.5.1 pp. 57 and 63 reserve the resource prefix for INDI.RFN.
+    let submitter = "0 @A@ SUBM\n1 NAME Pat\n"
+    for number in ["ABC:123", "ABC:", "123"] {
+        guide_example(mut report, "SUBM.RFN $number", "${submitter}1 RFN $number\n0 @I@ INDI\n1 RFN ABC:123\n",
+            "${submitter}1 EXID $number\n2 TYPE ${base}RFN\n0 @I@ INDI\n1 EXID 123\n2 TYPE ${base}RFN#ABC\n")?
+    }
     finish_report(report, "https://gedcom.io/migrate/#afn-rfn-rin")
 }
 
@@ -88,6 +94,8 @@ test "conversion compatibility leaves unrelated violations blocking, including t
         ("0 @I@ INDI\n1 WAC\n2 DATE 31 FEB 1900\n", "DATE_LDS_ORD"),
         ("0 @F@ FAM\n1 WAC\n2 DATE 1900\n", "WAC is not allowed under FAM"),
         ("0 @I@ INDI\n1 BIRT\n2 DATE 30 JAN 1648/8\n", "DATE_VALUE"),
+        ("0 @I@ INDI\n1 BIRT\n2 DATE @#DGREGORIAN@1648/8\n", "DATE_VALUE"),
+        ("0 @I@ INDI\n1 BIRT\n2 DATE @#JULIAN@1900\n", "DATE_VALUE"),
         ("0 @I@ INDI\n1 BIRT\n2 DATE 31 FEB 1648/9\n", "DATE_VALUE"),
         ("0 @I@ INDI\n1 BIRT\n2 DATE @#JULIAN@ 1900\n", "DATE_VALUE"),
         ("0 @I@ INDI\n1 BIRT\n2 DATE FROM @#DJULIAN@ 1900 TO 1880\n", "period ends before it starts"),

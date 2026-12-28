@@ -117,3 +117,16 @@ test "migration guide ROMN and FONE preserve transcriptions and identify each sc
     }
     finish_report(report, "https://gedcom.io/migrate/#romn-fone")
 }
+
+test "5.5.1 pp. 58 and 61 allow user-defined methods under either FONE or ROMN" {
+    let report = Report {}
+    let name = "0 @I@ INDI\n1 NAME Lee\n"
+    for (method, expected, review) in [
+        ("romaji", "2 _FONE Li\n3 TYPE romaji\n2 TRAN Lee\n3 LANG ja-Latn\n", "_FONE"),
+        ("kana", "2 TRAN Li\n3 LANG ja-Hrkt\n2 _ROMN Lee\n3 TYPE kana\n", "_ROMN")
+    ] {
+        guide_example(mut report, method, "${name}2 FONE Li\n3 TYPE $method\n2 ROMN Lee\n3 TYPE $method\n",
+            "$name$expected", review)?
+    }
+    finish_report(report, "https://gedcom.io/migrate/#romn-fone")
+}

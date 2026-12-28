@@ -91,14 +91,13 @@ priv fn migrate_date(node: Structure, i: u64, level: u64, exact: bool, mut out: 
         }
         date = "${date[0..start]}${convert_endpoint(value, exact)}"
     }
-    if custom {
-        if !valid_date(date, false, out.calendar_terms, false) {
-            phrase = node.value.replace("@@", "@")
-            date = ""
-            report_conversion(mut out, node.line, "The calendar date only fits in PHRASE. Identify the calendar and numeric date before sorting.")
-        } else {
-            report_conversion(mut out, node.line, "Calendar retained as an extension. Identify the original calendar before interpreting this date.")
-        }
+    // GEDCOM 7 §6.1 forbids epoch markers for HEBREW and FRENCH_R.
+    if (custom || date.contains(" BCE")) && !valid_date(date, false, out.calendar_terms, false) {
+        phrase = node.value.replace("@@", "@")
+        date = ""
+        report_conversion(mut out, node.line, "Date preserved in PHRASE. Verify the calendar, era and numeric date before sorting.")
+    } else if custom {
+        report_conversion(mut out, node.line, "Calendar retained as an extension. Identify the original calendar before interpreting this date.")
     }
     if dual && !date.is_empty() {
         phrase = node.value.replace("@@", "@")

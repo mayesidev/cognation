@@ -25,6 +25,8 @@ one level below `CHAN`. The resulting `SNOTE` links to a new source record.
 
 - Compare [dual dates](dates.blood) with the original in `PHRASE` or, for
   exact dates, `_ORIGINAL_DATE`. A leap day may require the earlier year.
+- Check Hebrew or French Republican dates marked `B.C.` in `PHRASE`.
+  GEDCOM 7 allows no era marker for either calendar.
 - Check reordered or overlapping `BET` bounds and partial `BEF` or `AFT`
   dates. Correct reversed `FROM` and `TO` periods in the original.
 - Check that [alternative names](values.blood) remain separate and compound

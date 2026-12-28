@@ -21,7 +21,7 @@ priv fn migrate_value(doc: LegacyDocument, i: u64, level: u64, mut out: Conversi
         },
         "FONE" | "ROMN" => {
             let method = first_child(doc, i, "TYPE") ?? i
-            if transcription_language(doc.nodes[method].value).is_empty() {
+            if transcription_language(tag, doc.nodes[method].value).is_empty() {
                 tag = "_$tag"
                 report_conversion(mut out, doc.nodes[method].line, "Unknown transcription system retained in $tag. Identify the script and use TRAN with a BCP 47 LANG tag.")
             } else {
@@ -29,7 +29,7 @@ priv fn migrate_value(doc: LegacyDocument, i: u64, level: u64, mut out: Conversi
             }
         },
         "TYPE" if context.ends_with("-FONE") || context.ends_with("-ROMN") => {
-            let language = transcription_language(value)
+            let language = transcription_language(doc.nodes[parent].tag, value)
             if language == "und-Latn-pinyin" {
                 report_conversion(mut out, node.line, "Pinyin does not identify the language. Replace und in LANG if the language is known.")
             }
@@ -40,7 +40,7 @@ priv fn migrate_value(doc: LegacyDocument, i: u64, level: u64, mut out: Conversi
         },
         "LANG" => value = language_code(node, mut out),
         "AFN" | "RIN" | "RFN" => {
-            external_id(node, i, level, mut out)
+            external_id(node, context, i, level, mut out)
             return
         },
         "NPFX" | "GIVN" | "NICK" | "SPFX" | "SURN" | "NSFX" if value.contains(",") => {
@@ -122,20 +122,18 @@ priv fn write_name_parts(doc: LegacyDocument, i: u64, level: u64, mut out: Conve
     report_conversion(mut out, node.line, "Check comma-separated ${node.tag} against NAME. Use repeated tags for alternatives or spaces for one compound name.")
 }
 
-priv fn external_id(node: Structure, i: u64, level: u64, mut out: Conversion) {
+priv fn external_id(node: Structure, context: str, i: u64, level: u64, mut out: Conversion) {
     let authority = "https://gedcom.io/terms/v7/${node.tag}"
     let value = node.value.clone()
     if node.tag == "RIN" {
         authority.push("#")
         std.url.encode_component(mut authority, out.system)
-    } else if node.tag == "RFN" {
-        if (try value.find(":")) is .Ok(colon) {
-            authority.push("#")
-            std.url.encode_component(mut authority, value[0..colon])
-            value = value[colon + 1..value.len()].clone()
-        } else {
-            report_conversion(mut out, node.line, "RFN has no resource prefix. Verify the issuing authority and add it to EXID.TYPE.")
-        }
+    } else if node.tag == "RFN" && context == "record-INDI" {
+        // Only INDI.RFN has a validated resource prefix (5.5.1 pp. 57, 63).
+        let parts = value.split(":")
+        authority.push("#")
+        std.url.encode_component(mut authority, parts[0])
+        value = parts[1].clone()
     }
     emit_line(mut out, i, level, "EXID", value)
     emit_line(mut out, i, level + 1, "TYPE", authority)

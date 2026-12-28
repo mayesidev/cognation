@@ -31,13 +31,15 @@ priv fn guide_date(value: str) -> str {
     let end = value.find(" (") ?? value.len()
     let terms = std.text.ascii_upper_str(value[0..end].clone()).split(" ")
     for term in mut terms {
-        if term == "@#ROMAN@" || term == "@#UNKNOWN@" {
+        if term.starts_with("@#ROMAN@") || term.starts_with("@#UNKNOWN@") {
             term = "@#D${term[2..term.len()]}"
             continue
         }
         let slash = term.find("/") ?? continue
-        if slash + 2 != term.len() || !digits(term[0..slash]) { continue }
-        let year = std.num.parse_u64(term[0..slash]) ?? continue
+        // An escape can be followed immediately by the year (5.5.1 ch. 1).
+        let start: u64 = if term.starts_with("@#DGREGORIAN@") { "@#DGREGORIAN@".len() } else { 0 }
+        if slash + 2 != term.len() || !digits(term[start..slash]) { continue }
+        let year = std.num.parse_u64(term[start..slash]) ?? continue
         if year >= 1752 || (year + 1) % 10 != (std.num.parse_u64(term[slash + 1..term.len()]) ?? 10) { continue }
         term = "${term[0..slash]}/${((year + 1) / 10) % 10}${(year + 1) % 10}"
     }
