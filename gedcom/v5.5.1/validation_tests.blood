@@ -63,7 +63,7 @@ test "5.5.1 pp. 23–24 a submission does not satisfy the minimum RECORD count" 
         let document = legacy_document(submission)
         let missing = document.replace("0 @S@ SUBM\n1 NAME Jo\n", "")
         compare_problem_kinds(mut report, "no data record", std.json.encode(missing), case_errors_551(missing)?, [
-            .Legacy { rule: "HEAD and TRLR must enclose at least one data record" },
+            .Legacy { rule: .MissingRecord },
             .UnresolvedPointer { id: "@S@" }
         ])
         legacy_accept(mut report, "one data record", document)?

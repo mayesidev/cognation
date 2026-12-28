@@ -1,0 +1,58 @@
+namespace cognation
+
+@derive(Eq)
+pub enum Problem551 {
+    InvalidIdentifier,
+    InvalidEscape,
+    UnescapedAt,
+    UnterminatedEscape,
+    InvalidLevel,
+    InvalidTag,
+    LineTooLong,
+    ConflictingBom,
+    MissingSubmitterAddress,
+    RepeatedSubmission,
+    SplitSpace,
+    MissingRecord,
+    ConflictingCharset { declared: str, actual: str },
+    InvalidEncoding { encoding: str },
+    NestedTarget { tag: str, line: u64, expected: str },
+    MissingValue { tag: str, primitive: str },
+    InvalidValue { tag: str, primitive: str, reason: str },
+    MissingIdentifier { tag: str },
+    TooManyChildren { parent: str, tag: str },
+    TagCollision { tag: str, first: str, line: u64 },
+    DuplicateRin { line: u64 },
+}
+
+priv fn problem_551(line: u64, move rule: Problem551) -> Problem {
+    problem(line, .Legacy { rule })
+}
+
+priv fn message_551(rule: Problem551) -> str {
+    match rule {
+        .InvalidIdentifier => "invalid cross-reference identifier (maximum 22 characters including @ signs)",
+        .InvalidEscape => "expected @#escape_text@ followed by a non-@ character",
+        .UnescapedAt => "write a literal @ as @@",
+        .UnterminatedEscape => "unterminated @# escape",
+        .InvalidLevel => "expected a level from 0 through 99",
+        .InvalidTag => "invalid tag, use up to 31 uppercase letters, digits or underscores",
+        .LineTooLong => "line exceeds 255 characters including its terminator",
+        .ConflictingBom => "byte order mark conflicts with the encoded header",
+        .MissingSubmitterAddress => "the ANSTFILE submitter requires ADDR",
+        .RepeatedSubmission => "at most one SUBN record is allowed",
+        .SplitSpace => "carry the trailing space to the start of the next CONC value",
+        .MissingRecord => "HEAD and TRLR must enclose at least one data record",
+        .ConflictingCharset { declared, actual } => "CHAR $declared conflicts with the $actual encoding",
+        .InvalidEncoding { encoding } => "invalid $encoding byte sequence",
+        .NestedTarget { tag, line, expected } =>
+            "$tag points to a substructure on line $line, expected $expected record",
+        .MissingValue { tag, primitive } => "$tag requires a $primitive value",
+        .InvalidValue { tag, primitive, reason } if primitive == "" || primitive == "Y" => "$tag $reason",
+        .InvalidValue { tag, primitive, reason } => "$tag ($primitive) $reason",
+        .MissingIdentifier { tag } => "$tag record requires a cross-reference identifier",
+        .TooManyChildren { parent, tag } => "$parent permits at most three $tag lines",
+        .TagCollision { tag, first, line } => "$tag shares its first 15 characters with $first on line $line",
+        .DuplicateRin { line } => "RIN already identifies another record on line $line",
+    }
+}

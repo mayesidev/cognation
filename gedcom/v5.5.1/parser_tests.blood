@@ -35,13 +35,13 @@ test "5.5.1 pp. 10–17 and 21 malformed lines report the violated production" {
     let cases: Vec<(str, ProblemKind)> = [
         ("0\tHEAD", .TabAfterLevel), ("0  HEAD", .InvalidTag), ("0 @I@  INDI", .InvalidTag),
         ("0", .MissingTag), ("0 @I@", .MissingTag), ("00 HEAD", .InvalidLevel),
-        ("100 NOTE", .Legacy { rule: "expected a level from 0 through 99" }),
+        ("100 NOTE", .Legacy { rule: .InvalidLevel }),
         ("0 NOTE ", .MissingValue { tag: "NOTE" }),
         ("0 NOTE a\ttext", .ForbiddenCharacter), ("0 NOTE a\u{007F}", .ForbiddenCharacter),
-        ("0 NOTE a@b", .Legacy { rule: "write a literal @ as @@" }),
-        ("0 DATE @#DJULIAN 1900", .Legacy { rule: "unterminated @# escape" }),
-        ("0 DATE @#DJULIAN@", .Legacy { rule: "expected @#escape_text@ followed by a non-@ character" }),
-        ("0 DATE @#@ 1", .Legacy { rule: "expected @#escape_text@ followed by a non-@ character" }),
+        ("0 NOTE a@b", .Legacy { rule: .UnescapedAt }),
+        ("0 DATE @#DJULIAN 1900", .Legacy { rule: .UnterminatedEscape }),
+        ("0 DATE @#DJULIAN@", .Legacy { rule: .InvalidEscape }),
+        ("0 DATE @#@ 1", .Legacy { rule: .InvalidEscape }),
         ("3 NOTE a", .SkippedParent), ("0 @I@ INDI\n2 NAME A", .SkippedParent)
     ]
     for (raw, expected) in cases {
@@ -49,7 +49,7 @@ test "5.5.1 pp. 10–17 and 21 malformed lines report the violated production" {
     }
     for raw in ["0 _A-B", "0 _a"] {
         check_551_line(mut report, "tag alphabet", raw, [
-            .Legacy { rule: "invalid tag, use up to 31 uppercase letters, digits or underscores" }
+            .Legacy { rule: .InvalidTag }
         ])?
     }
     finish_gedcom_report(report, "5.5.1 pp. 10–17 physical lines")
@@ -62,7 +62,7 @@ test "5.5.1 pp. 11–17 XREF and pointer allow 22 characters with initial alphan
     }
     for id in ["@a123456789123456789é1@", "@#x@", "@-@", "@a:b@", "@a@b@", "@a", "@@"] {
         check_551_line(mut report, "invalid XREF", "0 $id INDI", [
-            .Legacy { rule: "invalid cross-reference identifier (maximum 22 characters including @ signs)" }
+            .Legacy { rule: .InvalidIdentifier }
         ])?
     }
     for id in ["@a123456789123456789é1@", "@-@", "@a:b@", "@a@b@", "@a"] {

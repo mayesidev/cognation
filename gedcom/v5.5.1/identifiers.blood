@@ -10,8 +10,8 @@ priv fn check_legacy_identifiers(nodes: Vec<Structure>, structures: Vec<Resolved
             let key = node.tag[0..15].clone()
             if prefixes.get_cloned(key) is .Some(first) {
                 if nodes[first].tag != node.tag {
-                    problems.push(problem(node.line, .Legacy {
-                        rule: "${node.tag} shares its first 15 characters with ${nodes[first].tag} on line ${nodes[first].line}"
+                    problems.push(problem_551(node.line, .TagCollision {
+                        tag: node.tag.clone(), first: nodes[first].tag.clone(), line: nodes[first].line
                     }))
                 }
             } else { prefixes.insert(move key, i) }
@@ -20,7 +20,7 @@ priv fn check_legacy_identifiers(nodes: Vec<Structure>, structures: Vec<Resolved
             continue
         }
         if identifiers.get_cloned(node.value) is .Some(line) {
-            problems.push(problem(node.line, .Legacy { rule: "RIN already identifies another record on line $line" }))
+            problems.push(problem_551(node.line, .DuplicateRin { line }))
         } else { identifiers.insert(node.value.clone(), node.line) }
     }
 }

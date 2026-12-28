@@ -14,7 +14,7 @@ priv fn identifier_551(raw: str, mut start: u64, line: u64) -> str fails { Probl
     let end = raw.find_from("@", start + 1) ?? raw.len()
     if end == raw.len() || !reference_551(raw[start..end + 1])
         || (end + 1 < raw.len() && raw.byte(end + 1) != ' ') {
-        fail problem(line, .Legacy { rule: "invalid cross-reference identifier (maximum 22 characters including @ signs)" })
+        fail problem_551(line, .InvalidIdentifier)
     }
     let id = raw[start..end + 1].clone()
     start = end + 2
@@ -37,17 +37,17 @@ priv fn decode_text_551(value: str, line: u64, preserve_escapes: bool) -> str fa
             start = i
         } else if escape is .Some(open) {
             if at == open || i == value.len() {
-                fail problem(line, .Legacy { rule: "expected @#escape_text@ followed by a non-@ character" })
+                fail problem_551(line, .InvalidEscape)
             }
             escape = .None
         } else if i < value.len() && value.byte(i) == '#' {
             i += 1
             escape = .Some(i)
         } else {
-            fail problem(line, .Legacy { rule: "write a literal @ as @@" })
+            fail problem_551(line, .UnescapedAt)
         }
     }
-    if escape.is_some() { fail problem(line, .Legacy { rule: "unterminated @# escape" }) }
+    if escape.is_some() { fail problem_551(line, .UnterminatedEscape) }
     decoded.push(value[start..value.len()])
     move decoded
 }
@@ -66,7 +66,7 @@ priv fn value_551(raw: str, end: u64, tag: str, line: u64) -> (str, bool) fails 
 priv fn parse_line_551(raw: str, line: u64) -> Structure fails { Problem } {
     let prefix = level_delimiter(raw, 0)
     if prefix > 2 && digits(raw[0..prefix]) {
-        fail problem(line, .Legacy { rule: "expected a level from 0 through 99" })
+        fail problem_551(line, .InvalidLevel)
     }
     let level = parse_level(raw[0..prefix], line)?
     if prefix < raw.len() && raw.byte(prefix) == '\t' { fail problem(line, .TabAfterLevel) }
@@ -80,7 +80,7 @@ priv fn parse_line_551(raw: str, line: u64) -> Structure fails { Problem } {
     let tag = raw[start..end]
     if tag.is_empty() { fail problem(line, .InvalidTag) }
     if tag.len() > 31 || !tag_chars(tag) {
-        fail problem(line, .Legacy { rule: "invalid tag, use up to 31 uppercase letters, digits or underscores" })
+        fail problem_551(line, .InvalidTag)
     }
     let (value, pointer) = value_551(raw, end, tag, line)?
     Structure { line, level, xref: move xref, tag: raw[start..end].clone(), value: move value, pointer }
@@ -98,7 +98,7 @@ priv fn parse_551(text: str) -> Parsed {
         if !raw.is_empty() {
             if end == next { parsed.problems.push(problem(line, .MissingTerminator)) }
             if std.text.char_count(raw) + (next - end) > 255 {
-                parsed.problems.push(problem(line, .Legacy { rule: "line exceeds 255 characters including its terminator" }))
+                parsed.problems.push(problem_551(line, .LineTooLong))
             }
             let result = try {
                 let node = parse_line_551(raw, line)?

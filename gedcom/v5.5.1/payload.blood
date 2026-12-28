@@ -21,7 +21,7 @@ priv fn check_legacy_value(node: Structure, rule: LegacyRule, records: Records, 
     if node.value.is_empty() {
         if primitive != "" && primitive != "Y" && primitive != "EVENT_DESCRIPTOR" &&
             !(rule.context == "continued" && node.tag == "NOTE" && primitive == "SUBMITTER_TEXT") {
-            problems.push(problem(node.line, .Legacy { rule: "${node.tag} requires a $primitive value" }))
+            problems.push(problem_551(node.line, .MissingValue { tag: node.tag.clone(), primitive: primitive.clone() }))
         }
         return
     }
@@ -36,8 +36,9 @@ priv fn check_legacy_value(node: Structure, rule: LegacyRule, records: Records, 
         _ => legacy_value_error(primitive, node.value)
     }
     if !error.is_empty() {
-        let name = if primitive == "" || primitive == "Y" { node.tag.clone() } else { "${node.tag} ($primitive)" }
-        problems.push(problem(node.line, .Legacy { rule: "$name $error" }))
+        problems.push(problem_551(node.line, .InvalidValue {
+            tag: node.tag.clone(), primitive: primitive.clone(), reason: move error
+        }))
     } else if details {
         review_legacy_value(node, primitive, mut notices)
         if unverified { notices.push(notice(node.line, .LegacyCalendar)) }
