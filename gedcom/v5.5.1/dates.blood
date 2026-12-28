@@ -2,7 +2,7 @@ namespace cognation
 
 priv fn legacy_date_error(primitive: str, value: str, mut unverified: bool) -> str {
     if primitive == "TIME_VALUE" {
-        if !value.ends_with("Z") && valid_time(value) { return "" }
+        if value.len() >= 5 && value.byte(2) == ':' && !value.ends_with("Z") && valid_time(value) { return "" }
         return "expected a 24-hour time hh:mm with optional seconds and decimal fraction, as in 23:59:59.5"
     }
     if primitive == "AGE_AT_EVENT" { return legacy_age_error(std.text.ascii_lower_str(value)) }

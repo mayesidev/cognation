@@ -70,6 +70,7 @@ priv fn legacy_value_error(primitive: str, value: str) -> str {
             if !legacy_role(value) { return "expected CHIL, HUSB, WIFE, MOTH, FATH, SPOU or a role in parentheses" }
         },
         "APPROVED_SYSTEM_ID" => {
+            if std.text.char_count(value) > 40 { return "use at most 40 characters for the registered system name" }
             if value.contains(" ") { return "replace spaces in the system name with underscores" }
         },
         "COUNT_OF_CHILDREN" | "COUNT_OF_MARRIAGES" | "GENERATIONS_OF_ANCESTORS" |

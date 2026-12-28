@@ -105,10 +105,15 @@ test "GEDCOM 5.5.1 p. 61 custom roles require a descriptor inside matching paren
     finish_report(report, "GEDCOM 5.5.1 custom roles")
 }
 
-test "GEDCOM 5.5.1 pp. 42–43 the registered system name uses underscores for spaces" {
+test "GEDCOM 5.5.1 pp. 42–43 and 81 system names use underscores for spaces and allow up to 40 characters" {
     let report = Report {}
     expect_legacy_value(mut report, "APPROVED_SYSTEM_ID", "Family_Tree", true)?
     expect_legacy_value(mut report, "APPROVED_SYSTEM_ID", "Family Tree", false)?
+    for character in ["a", "界"] {
+        expect_legacy_value(mut report, "APPROVED_SYSTEM_ID", std.text.repeat(character, 40), true)?
+        expect_legacy_value(mut report, "APPROVED_SYSTEM_ID", std.text.repeat(character, 41), false)?
+        expect_legacy_value(mut report, "NAME_OF_PRODUCT", std.text.repeat(character, 41), true)?
+    }
     expect_legacy_value(mut report, "NAME_OF_PRODUCT", "Family Tree", true)?
     finish_report(report, "GEDCOM 5.5.1 system name")
 }
