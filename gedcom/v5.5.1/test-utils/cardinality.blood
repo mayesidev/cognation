@@ -118,7 +118,7 @@ priv fn isolated_counts_551(mut report: Report, context: str, groups: Vec<(str, 
         _ => context
     }
     let actual = Map.new<str, str>()
-    for child in legacy_child_rules(kind) {
+    for child in legacy_child_rules(kind, "") {
         let count = match child.count {
             .Required => "1:1", .Optional => "0:1", .Many => "0:M", .UpToThree => "0:3", .OneOrMore => "1:M"
         }

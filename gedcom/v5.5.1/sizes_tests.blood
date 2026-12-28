@@ -178,6 +178,15 @@ test "5.5.1 pp. 23–65 with errata apply field size recommendations in characte
         check_size_boundary_551(mut report, primitive, example, maximum, false)?
         check_size_boundary_551(mut report, primitive, example, maximum + 1, true)?
     }
+    for tag in ["CONC", "CONT"] {
+        for length in [90u64, 91] {
+            let value = std.text.repeat("界", length)
+            let data = "2 DATA Register\n3 COPR Owner\n4 $tag $value\n"
+            let text = legacy_document("").replace("1 SUBM", "${data}1 SUBM")
+            let lines: Vec<u64> = if length == 90 { [] } else { [5] }
+            check_notice_551(mut report, "p. 23 COPR.$tag ($length)", text, .LegacyFieldSize, false, lines)?
+        }
+    }
     for count in [32u64, 33] {
         let phrase = "(${std.text.repeat("a", count)}@@)"
         let text = value_example_551("DATE_VALUE").replace("{value}", phrase)

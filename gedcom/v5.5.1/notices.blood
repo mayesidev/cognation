@@ -10,7 +10,7 @@ priv fn review_legacy_value(node: Structure, primitive: str, mut notices: Vec<No
     match primitive {
         "APPROVED_SYSTEM_ID" | "TEMPLE_CODE" | "ANCESTRAL_FILE_NUMBER" | "SUBMITTER_REGISTERED_RFN" |
         "PERMANENT_RECORD_FILE_NUMBER" => notices.push(notice_with_detail(node.line, .LegacyRegistration, primitive)),
-        "SOURCE_DESCRIPTION" => notices.push(notice(node.line, .LegacySource)),
+        "SOURCE_DESCRIPTION" if node.tag == "SOUR" => notices.push(notice(node.line, .LegacySource)),
         _ => ()
     }
 }

@@ -64,6 +64,8 @@ test "5.5.1 p. 61 only inline source descriptions need bibliographic review" {
     let report = Report {}
     let record = "0 @I@ INDI\n1 SOUR "
     check_notice_551(mut report, "inline", legacy_document("${record}Book\n"), .LegacySource, true, [11])?
+    check_notice_551(mut report, "continued", legacy_document("${record}Book\n2 CONC title\n2 CONT Author\n"),
+        .LegacySource, true, [11])?
     check_notice_551(mut report, "linked", legacy_document("${record}@R@\n0 @R@ SOUR\n1 TITL Book\n"),
         .LegacySource, true, [])?
     finish_gedcom_report(report, "5.5.1 SOURCE_DESCRIPTION")
