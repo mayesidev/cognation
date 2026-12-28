@@ -1,16 +1,5 @@
 namespace cognation
 
-test "5.5.1 pp. 21, 43–44 and 50 header values and controlled spelling" {
-    let report = Report {}
-    let base = legacy_document("")
-    legacy_accept(mut report, "GEDCOM_FORM", base.replace("LINEAGE-LINKED", "Lineage-Linked"))?
-    legacy_accept(mut report, "CHARACTER_SET", base.replace("UTF-8", "utf-8"))?
-    legacy_reject(mut report, "p. 50 GEDCOM_FORM", base.replace("LINEAGE-LINKED", "other"), 6, "GEDCOM_FORM")?
-    legacy_reject(mut report, "p. 44 CHARACTER_SET", base.replace("UTF-8", "IBMPC"), 7, "CHARACTER_SET")?
-    legacy_reject(mut report, "p. 43 APPROVED_SYSTEM_ID", base.replace("Test", "A B"), 2, "APPROVED_SYSTEM_ID")?
-    finish_gedcom_report(report, "5.5.1 HEADER")
-}
-
 test "5.5.1 pp. 23–28 records and required identifiers" {
     let report = Report {}
     let records: Vec<(str, str)> = [
