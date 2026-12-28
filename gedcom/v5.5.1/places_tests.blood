@@ -22,7 +22,7 @@ test "5.5.1 pp. 27, 35–36, 58 and 62 the header format applies to ordinance an
         let text = "$header$SUBMITTER_551$prefix PLAC Rome\n"
         let line = text.lines().len()
         expect_record_error_551(mut report, prefix, text, line, .PlaceFormat { form_line: 8, expected: 2, actual: 1 })?
-        expect_valid_records_551(mut report, prefix, text.replace("Rome", "Rome,"))?
+        expect_valid_field_551(mut report, prefix, text.replace("Rome", "Rome,"), line)?
     }
     finish_gedcom_report(report, "5.5.1 PLACE_HIERARCHY")
 }
@@ -37,7 +37,7 @@ test "5.5.1 pp. 38–39 and 59 phonetic and romanized names follow the superior 
             expect_record_error_551(mut report, tag, text, line, .Legacy { rule: .PlaceVariation {
                 tag: tag.clone(), line: 3, expected: 2, actual: 1
             }})?
-            expect_valid_records_551(mut report, tag, text.replace("Roma", "Roma, Italia"))?
+            expect_valid_field_551(mut report, tag, text.replace("Roma", "Roma, Italia"), line)?
         }
     }
     finish_gedcom_report(report, "5.5.1 place name variations")

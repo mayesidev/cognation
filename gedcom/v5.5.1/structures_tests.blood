@@ -110,13 +110,13 @@ test "5.5.1 p. 20 each occurrence of a parent has independent limits" {
     let family = "0 @F@ FAM\n"
     let first = "1 MARR\n2 DATE 1900\n2 HUSB\n3 AGE 20y\n"
     let second = "1 MARR\n2 DATE 1910\n2 HUSB\n3 AGE 30y\n"
-    expect_valid_occurrence_551(mut report, "event limits", "$family$first$second")?
+    expect_valid_records_551(mut report, "event limits", "$family$first$second")?
     expect_occurrence_error_551(mut report, "required per spouse", "$family$first${second.replace("3 AGE 30y\n", "")}",
         8, .MissingChild { parent: "HUSB", tag: "HUSB", child: "AGE" })?
     expect_occurrence_error_551(mut report, "single date per event", "$family$first${second}2 DATE 1911\n",
         10, .DuplicateChild { parent: "MARR", child: "DATE" })?
     let media = "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n1 FILE b.wav\n"
-    expect_valid_occurrence_551(mut report, "file format", "${media}2 FORM wav\n")?
+    expect_valid_records_551(mut report, "file format", "${media}2 FORM wav\n")?
     expect_occurrence_error_551(mut report, "second file format", media, 4, .MissingChild { parent: "FILE", tag: "FILE", child: "FORM" })?
     finish_gedcom_report(report, "5.5.1 Minimum and maximum occurrences")
 }

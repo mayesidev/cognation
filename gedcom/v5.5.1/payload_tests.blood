@@ -49,7 +49,7 @@ test "5.5.1 pp. 32–36 and 70 allow Y on four event tags and prohibit N on even
         let owner = if tag == "MARR" { "FAM" } else { "INDI" }
         let parent = "0 @1@ $owner\n1 $tag"
         for body in [" Y\n", " y\n", "\n2 DATE 1900\n", "\n2 NOTE Unconfirmed\n"] {
-            expect_valid_records_551(mut report, tag, "$parent$body")?
+            expect_valid_field_551(mut report, tag, "$parent$body", 2)?
         }
         for value in ["N", "n", "Lease"] {
             expect_invalid_value_551(mut report, tag, "$parent $value\n", 2, tag, "Y")?
@@ -58,7 +58,7 @@ test "5.5.1 pp. 32–36 and 70 allow Y on four event tags and prohibit N on even
     }
     for owner in ["INDI", "FAM"] {
         let event = "0 @1@ $owner\n1 EVEN"
-        expect_valid_records_551(mut report, "$owner EVEN", "$event Naturalization\n")?
+        expect_valid_field_551(mut report, "$owner EVEN", "$event Naturalization\n", 2)?
         for value in ["N", "n"] {
             expect_invalid_value_551(mut report, "$owner EVEN", "$event $value\n", 2, "EVEN", "EVENT_DESCRIPTOR")?
         }
@@ -69,12 +69,12 @@ test "5.5.1 pp. 32–36 and 70 allow Y on four event tags and prohibit N on even
 test "5.5.1 pp. 32–35 and errata restrict event descriptors to EVEN" {
     let report = Report {}
     for (owner, tags) in [("INDI", individual_events_551()), ("FAM", family_events_551())] {
-        expect_valid_records_551(mut report, "$owner EVEN", "0 @1@ $owner\n1 EVEN Lease\n")?
-        expect_valid_records_551(mut report, "$owner EVEN", "0 @1@ $owner\n1 EVEN\n2 TYPE Lease\n")?
+        expect_valid_field_551(mut report, "$owner EVEN", "0 @1@ $owner\n1 EVEN Lease\n", 2)?
+        expect_valid_field_551(mut report, "$owner EVEN", "0 @1@ $owner\n1 EVEN\n2 TYPE Lease\n", 2)?
         for tag in tags {
             if tag == "EVEN" || tag == "BIRT" || tag == "CHR" || tag == "DEAT" || tag == "MARR" { continue }
             let event = "0 @1@ $owner\n1 $tag"
-            expect_valid_records_551(mut report, "$owner $tag", "$event\n2 DATE 1900\n")?
+            expect_valid_field_551(mut report, "$owner $tag", "$event\n2 DATE 1900\n", 2)?
             expect_invalid_value_551(mut report, "$owner $tag", "$event Y\n2 DATE 1900\n", 2, tag, "")?
         }
     }
@@ -84,8 +84,8 @@ test "5.5.1 pp. 32–35 and errata restrict event descriptors to EVEN" {
 test "5.5.1 pp. 27 and 37 only inline notes can start with a continuation" {
     let report = Report {}
     for tag in ["CONC", "CONT"] {
-        expect_valid_records_551(mut report, tag, "0 @I@ INDI\n1 NOTE\n2 $tag Text\n")?
-        expect_valid_records_551(mut report, tag, "0 @N@ NOTE First\n1 $tag Text\n")?
+        expect_valid_field_551(mut report, tag, "0 @I@ INDI\n1 NOTE\n2 $tag Text\n", 3)?
+        expect_valid_field_551(mut report, tag, "0 @N@ NOTE First\n1 $tag Text\n", 2)?
         expect_record_error_551(mut report, tag, "0 @N@ NOTE\n1 $tag Text\n", 1,
             .Legacy { rule: .MissingValue { tag: "NOTE", primitive: "SUBMITTER_TEXT" } })?
     }
@@ -95,7 +95,7 @@ test "5.5.1 pp. 27 and 37 only inline notes can start with a continuation" {
 test "5.5.1 p. 40 erratum allows a repository citation without a pointer and forbids literal text" {
     let report = Report {}
     let source = "0 @B@ SOUR\n1 REPO"
-    expect_valid_records_551(mut report, "REPO", "$source\n2 NOTE Family archive\n")?
+    expect_valid_field_551(mut report, "REPO", "$source\n2 NOTE Family archive\n", 2)?
     expect_record_error_551(mut report, "REPO", "$source Archive\n2 NOTE Family archive\n", 2,
         .RequiredPointer { tag: "REPO", expected: "REPO" })?
     finish_gedcom_report(report, "5.5.1 SOURCE_REPOSITORY_CITATION")
@@ -103,7 +103,7 @@ test "5.5.1 p. 40 erratum allows a repository citation without a pointer and for
 
 test "5.5.1 pp. 25 and 61 SEX takes a literal value" {
     let report = Report {}
-    expect_valid_records_551(mut report, "literal", "0 @I@ INDI\n1 SEX F\n")?
+    expect_valid_field_551(mut report, "literal", "0 @I@ INDI\n1 SEX F\n", 2)?
     expect_record_error_551(mut report, "pointer", "0 @I@ INDI\n1 SEX @I@\n", 2, .UnexpectedPointer { tag: "SEX" })?
     finish_gedcom_report(report, "5.5.1 SEX_VALUE")
 }
@@ -112,9 +112,9 @@ test "5.5.1 pp. 24–25, 33, 44 and 60 restrict RESN and NCHI on both family and
     let report = Report {}
     for owner in ["INDI", "FAM"] {
         let record = "0 @A@ $owner\n"
-        expect_valid_records_551(mut report, "RESN", "${record}1 RESN privacy\n")?
+        expect_valid_field_551(mut report, "RESN", "${record}1 RESN privacy\n", 2)?
         expect_invalid_value_551(mut report, "RESN", "${record}1 RESN limited\n", 2, "RESN", "RESTRICTION_NOTICE")?
-        expect_valid_records_551(mut report, "NCHI", "${record}1 NCHI 2\n")?
+        expect_valid_field_551(mut report, "NCHI", "${record}1 NCHI 2\n", 2)?
         expect_invalid_value_551(mut report, "NCHI", "${record}1 NCHI two\n", 2, "NCHI", "COUNT_OF_CHILDREN")?
     }
     finish_gedcom_report(report, "5.5.1 record values")
@@ -147,10 +147,10 @@ test "5.5.1 pp. 36–37 and 51–52 ordinance status, status change and ordinanc
         let event = "0 @I@ $owner\n1 $tag\n"
         let family = if tag == "SLGC" { "2 FAMC @F@\n0 @F@ FAM\n1 NCHI 1\n" } else { "" }
         let dated = "${event}2 DATE 1900\n$family"
-        expect_valid_records_551(mut report, "DATE_LDS_ORD", dated)?
+        expect_valid_field_551(mut report, "DATE_LDS_ORD", dated, 3)?
         expect_invalid_value_551(mut report, "DATE_LDS_ORD", dated.replace("1900", "@#DJULIAN@ 1900"), 3, "DATE", "DATE_LDS_ORD")?
         let status = "${event}2 STAT COMPLETED\n3 DATE 1 JAN 1900\n$family"
-        expect_valid_records_551(mut report, primitive, status)?
+        expect_valid_field_551(mut report, primitive, status, 3)?
         expect_invalid_value_551(mut report, primitive, status.replace("COMPLETED", invalid), 3, "STAT", primitive)?
         expect_invalid_value_551(mut report, "STAT.DATE", status.replace("1 JAN 1900", "1900"), 4, "DATE", "CHANGE_DATE")?
     }
@@ -161,9 +161,10 @@ test "5.5.1 pp. 26, 37, 54 and 62 separate multimedia formats from media types" 
     let report = Report {}
     for (kind, file, tag, line) in [("record", "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n3 TYPE film\n", "TYPE", 3u64),
         ("inline", "0 @I@ INDI\n1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n4 MEDI film\n", "MEDI", 4u64)] {
-        expect_valid_records_551(mut report, kind, file)?
-        expect_invalid_value_551(mut report, kind, file.replace("FORM jpg", "FORM jpeg"), line, "FORM", "MULTIMEDIA_FORMAT")?
-        expect_invalid_value_551(mut report, kind, file.replace("film", "Microfilm"), line + 1, tag, "SOURCE_MEDIA_TYPE")?
+        expect_valid_field_551(mut report, "$kind FORM", file, line)?
+        expect_valid_field_551(mut report, "$kind $tag", file, line + 1)?
+        expect_invalid_value_551(mut report, "$kind FORM", file.replace("FORM jpg", "FORM jpeg"), line, "FORM", "MULTIMEDIA_FORMAT")?
+        expect_invalid_value_551(mut report, "$kind $tag", file.replace("film", "Microfilm"), line + 1, tag, "SOURCE_MEDIA_TYPE")?
     }
     finish_gedcom_report(report, "5.5.1 multimedia")
 }
@@ -178,11 +179,11 @@ test "5.5.1 pp. 34, 38–39, 49 and 57–61 TYPE needs a descriptive classificat
     for (tag, primitive, method) in [("FONE", "PHONETIC_TYPE", "kana"), ("ROMN", "ROMANIZED_TYPE", "romaji")] {
         for (parent, level) in [("1 NAME Jo", 2u64), ("1 BIRT\n2 PLAC Rome", 3u64)] {
             let prefix = "0 @I@ INDI\n$parent\n$level $tag Jo\n${level + 1} TYPE "
-            expect_valid_records_551(mut report, tag, "$prefix$method\n")?
+            expect_valid_field_551(mut report, tag, "$prefix$method\n", level + 2)?
             expect_invalid_value_551(mut report, tag, "$prefix \n", level + 2, "TYPE", primitive)?
         }
     }
-    expect_valid_records_551(mut report, "free text", "0 @N@ NOTE  \n1 CONT  \n")?
+    expect_valid_field_551(mut report, "free text", "0 @N@ NOTE  \n1 CONT  \n", 2)?
     finish_gedcom_report(report, "5.5.1 classification text")
 }
 
@@ -252,16 +253,17 @@ test "5.5.1 pp. 11, 37 and 39 retain linked and inline grammar after a malformed
     for (tag, target, children, record) in [("SOUR", "B", "2 PAGE 1\n2 DATA\n3 DATE 1900\n", book.clone()),
                                             ("OBJE", "M", "", media)] {
         let prefix = "${person}1 $tag @$target"
-        expect_valid_records_551(mut report, tag, "$prefix@\n$children$record")?
+        expect_valid_field_551(mut report, tag, "$prefix@\n$children$record", 2)?
         for ending in ["", "\t@"] {
             let text = "$prefix$ending\n${children}1 SEX X\n$record"
-            let errors = record_errors_551(text)?
+            let sex_line = 3 + children.lines().len()
+            let errors = field_errors_551(text, sex_line)?
             let expected = if ending.is_empty() { ProblemKind.InvalidPointer { tag: tag.clone() } }
                 else { ProblemKind.ForbiddenCharacter }
             let rule = "$tag ${std.json.encode(ending)}"
             compare_rule(mut report, rule, "2 errors", "${errors.len()} errors")
             compare_problem(mut report, rule, text, errors.get_cloned(0), 2, expected)
-            compare_value_error_551(mut report, rule, errors.get_cloned(1), 3 + children.lines().len(), "SEX", "SEX_VALUE")
+            compare_value_error_551(mut report, rule, errors.get_cloned(1), sex_line, "SEX", "SEX_VALUE")
         }
     }
     let note = "${person}1 NOTE @N{end}\n2 CONT More\n0 @N@ NOTE Text\n"
@@ -272,11 +274,11 @@ test "5.5.1 pp. 11, 37 and 39 retain linked and inline grammar after a malformed
         [.InvalidPointer { tag: "NOTE" }, forbidden.clone()])
     for tag in ["NOTE", "SOUR"] {
         let inline = "${person}1 $tag bad@\n2 CONT More\n"
-        expect_valid_records_551(mut report, "inline $tag", inline.replace("bad@", "bad@@"))?
+        expect_valid_field_551(mut report, "inline $tag", inline.replace("bad@", "bad@@"), 2)?
         expect_record_error_551(mut report, "inline $tag", inline, 2, .Legacy { rule: .UnescapedAt })?
     }
     let text = "${person}1 SOUR @B\n2 DATA\n3 DATE 31 APR 1900\n$book"
-    let errors = record_errors_551(text)?
+    let errors = field_errors_551(text, 4)?
     compare_rule(mut report, "citation", "2 errors", "${errors.len()} errors")
     compare_problem(mut report, "citation", text, errors.get_cloned(0), 2, .InvalidPointer { tag: "SOUR" })
     compare_value_error_551(mut report, "citation", errors.get_cloned(1), 4, "DATE", "ENTRY_RECORDING_DATE")
