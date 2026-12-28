@@ -37,7 +37,7 @@ priv fn assess_bytes(bytes: [u8], details: bool) -> Assessment needs { std.sys.R
 
 priv fn check_document(mut parsed: Parsed) {
     let nodes = parsed.nodes
-    if !parsed.lost_record && (nodes.is_empty() || nodes[0].tag != "HEAD") {
+    if parsed.last_lost_record == 0 && (nodes.is_empty() || nodes[0].tag != "HEAD") {
         parsed.problems.push(problem(1, .MissingHeader))
     }
     let trailer = false
@@ -53,7 +53,7 @@ priv fn check_document(mut parsed: Parsed) {
             parsed.problems.push(problem(node.line, .MisplacedTrailer))
         }
     }
-    if !trailer && !parsed.lost_record && !nodes.is_empty() {
+    if !trailer && !nodes.is_empty() && parsed.last_lost_record < nodes[nodes.len() - 1].line {
         parsed.problems.push(problem(nodes[nodes.len() - 1].line, .MissingTrailer))
     }
 }

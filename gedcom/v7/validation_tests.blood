@@ -6,6 +6,7 @@ test "section 1.4 header and trailer ordering" {
         ("", 1, .MissingHeader),
         ("0 TRLR\n", 1, .MissingHeader),
         (document("0 HEAD\n1 GEDC\n2 VERS 7.0\n"), 4, .RepeatedHeader),
+        (document("0\n0 @I@ INDI\n1 SEX F\n").replace("0 TRLR\n", ""), [.MissingTag, .MissingTrailer]),
         (document("0 TRLR\n"), 4, .MisplacedTrailer),
         ("0 HEAD\n1 GEDC\n2 VERS 7.0\n", 3, .MissingTrailer)
     ]
@@ -20,6 +21,7 @@ test "sections 1.3 and 1.4 a discarded record does not hide independent header a
     let cases: Vec<(str, Vec<ProblemKind>)> = [
         (document("0\n"), [.MissingTag]),
         (document("0\n0 HEAD\n1 GEDC\n2 VERS 7.0\n"), [.MissingTag, .RepeatedHeader]),
+        (document("0\n0 @I@ INDI\n1 SEX F\n").replace("0 TRLR\n", ""), [.MissingTag, .MissingTrailer]),
         (document("0 TRLR\n0\n"), [.MisplacedTrailer, .MissingTag]),
         (document("").replace("0 TRLR\n", "0\n"), [.MissingTag])
     ]
