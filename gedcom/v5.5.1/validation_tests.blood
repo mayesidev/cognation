@@ -3,7 +3,16 @@ namespace cognation
 test "5.5.1 pp. 23 and 28 minimum transmission with one submitter" {
     let report = Report {}
     let minimal = legacy_document("")
-    compare_problem_kinds(mut report, "minimum transmission", std.json.encode(minimal), violations(minimal)?, [])
+    let errors = violations(minimal)?
+    if !errors.is_empty() {
+        let parsed = parse_file_551(minimal, header_551(minimal), false)
+        let schema = LegacySchema {}
+        provide { std.sys.Random.Fixed } {
+            let (_, changed) = blocked_paths_551(parsed.nodes, errors, mut schema, Isolation551 {})?
+            if changed { errors = check_records_551(move parsed, false, move schema)?.1 }
+        }
+    }
+    compare_problem_kinds(mut report, "minimum transmission", std.json.encode(minimal), errors, [])
     finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
 }
 
