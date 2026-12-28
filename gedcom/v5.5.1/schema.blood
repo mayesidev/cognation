@@ -18,7 +18,17 @@ priv fn branch(move tag: str, count: LegacyCount, move primitive: str, move cont
     LegacyRule { tag, count, primitive, context }
 }
 
-priv fn legacy_child_rules(context: str) -> Vec<LegacyRule> {
+priv fn legacy_form(rule: LegacyRule, pointer: bool) -> LegacyRule {
+    if pointer { return rule.clone() }
+    match rule.context {
+        "citation" => branch("SOUR", rule.count, "SOURCE_DESCRIPTION", "inline-source"),
+        "object-link" => branch("OBJE", rule.count, "", "inline-object"),
+        "note-link" => branch("NOTE", rule.count, "SUBMITTER_TEXT", "inline-note"),
+        _ => rule.clone()
+    }
+}
+
+priv fn legacy_child_rules(context: str, primitive: str) -> Vec<LegacyRule> {
     let rules: Vec<LegacyRule> = match context {
         "HEAD" => [
             branch("SOUR", .Required, "APPROVED_SYSTEM_ID", "HEAD-SOUR"),
@@ -52,9 +62,6 @@ priv fn legacy_child_rules(context: str) -> Vec<LegacyRule> {
         ],
         "record-INDI" => legacy_individual(),
         "record-OBJE" => [branch("FILE", .OneOrMore, "MULTIMEDIA_FILE_REFERENCE", "OBJE-FILE")],
-        "record-NOTE" | "continued" => [
-            field("CONC", .Many, "TEXT"), field("CONT", .Many, "TEXT")
-        ],
         "record-REPO" => [field("NAME", .Required, "NAME_OF_REPOSITORY")],
         "record-SOUR" => [
             branch("DATA", .Optional, "", "source-data"),
@@ -133,11 +140,14 @@ priv fn legacy_child_rules(context: str) -> Vec<LegacyRule> {
             field("DATE", .Optional, "ENTRY_RECORDING_DATE"), branch("TEXT", .Many, "TEXT_FROM_SOURCE", "continued")
         ],
         "inline-source" => [
-            field("CONC", .Many, "TEXT"), field("CONT", .Many, "TEXT"),
             branch("TEXT", .Many, "TEXT_FROM_SOURCE", "continued"), field("QUAY", .Optional, "CERTAINTY_ASSESSMENT")
         ],
         "repository" => [branch("CALN", .Many, "SOURCE_CALL_NUMBER", "CALN")],
         _ => []
+    }
+    if contains_token("continued record-NOTE inline-note inline-source description", context) {
+        rules.push(field("CONC", .Many, primitive.clone()))
+        rules.push(field("CONT", .Many, primitive.clone()))
     }
     if context.starts_with("record-") {
         if context != "record-SUBN" && context != "record-SUBM" {
@@ -223,10 +233,6 @@ priv fn legacy_substructures(context: str, mut rules: Vec<LegacyRule>) {
         }
         if context == "birth" { rules.push(field("FAMC", .Optional, "@FAM")) }
         if context == "adoption" { rules.push(branch("FAMC", .Optional, "@FAM", "ADOP-FAMC")) }
-        if context == "description" {
-            rules.push(field("CONT", .Many, "PHYSICAL_DESCRIPTION"))
-            rules.push(field("CONC", .Many, "PHYSICAL_DESCRIPTION"))
-        }
         let count: LegacyCount = if context == "classified" { .Required } else { .Optional }
         rules.push(field("TYPE", count, "EVENT_OR_FACT_CLASSIFICATION"))
         rules.push(field("DATE", .Optional, "DATE_VALUE"))

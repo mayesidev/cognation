@@ -37,7 +37,7 @@ priv fn legacy_structures(nodes: Vec<Structure>, records: Records, details: bool
             legacy_child(mut stack[node.level - 1], nodes[parent], node, mut problems)
         }
         let resolved = Resolved { parent, kind: "", invalid: node.incomplete }
-        if rule is .Some(spec) {
+        let rules = if rule is .Some(spec) {
             resolved.kind = spec.context.clone()
             if node.tag == "CONC" && i > 0 && !node.after_recovery &&
                 (i - 1 == parent || nodes[i - 1].tag == "CONC" || nodes[i - 1].tag == "CONT") &&
@@ -45,14 +45,17 @@ priv fn legacy_structures(nodes: Vec<Structure>, records: Records, details: bool
                 problems.push(problem_551(nodes[i - 1].line, .SplitSpace))
             }
             check_legacy_value(node, spec, records, nodes, details, mut resolved, mut notices, mut problems)
-        } else if node.pointer {
-            match try resolve_pointer(node, "", records, nodes) {
-                .Err(error) => problems.push(error.clone()),
-                .Ok(_) => ()
+            legacy_child_rules(spec.context, spec.primitive)
+        } else {
+            if node.pointer {
+                match try resolve_pointer(node, "", records, nodes) {
+                    .Err(error) => problems.push(error.clone()),
+                    .Ok(_) => ()
+                }
             }
+            []
         }
         if problems.len() > before { resolved.invalid = true }
-        let rules = legacy_child_rules(resolved.kind)
         let counts = Vec.filled<u64>(rules.len(), 0)
         if parent != i { structures[parent].children.push(i) }
         stack.push(LegacyFrame { index: i, rules, counts, opaque: rule.is_none(), invalid: resolved.invalid })
@@ -97,15 +100,7 @@ priv fn legacy_child(mut frame: LegacyFrame, parent: Structure, node: Structure,
             })),
             _ => ()
         }
-        if !node.pointer {
-            match rule.context {
-                "citation" => return .Some(branch("SOUR", .Many, "SOURCE_DESCRIPTION", "inline-source")),
-                "object-link" => return .Some(branch("OBJE", .Many, "", "inline-object")),
-                "note-link" => return .Some(branch("NOTE", .Many, "SUBMITTER_TEXT", "continued")),
-                _ => ()
-            }
-        }
-        return .Some(rule.clone())
+        return .Some(legacy_form(rule, node.pointer))
     }
     problems.push(problem(node.line, .ForbiddenChild { parent: parent.tag.clone(), child: node.tag.clone() }))
     .None

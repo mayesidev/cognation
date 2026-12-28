@@ -10,6 +10,7 @@ test "5.5.1 pp. 25–27 and 37–40 distinguish linked records from inline citat
         ("$source${person}1 SOUR @B@\n", "2 PAGE 2\n", "2 TEXT Text\n"),
         ("${person}1 SOUR Book\n", "2 TEXT Text\n", "2 PAGE 2\n"),
         ("${person}1 NOTE Text\n", "2 CONC more\n2 CONT Next\n", "2 SOUR Book\n"),
+        ("${person}1 NOTE\n", "2 CONT Next\n", "2 SOUR Book\n"),
         ("$note${person}1 NOTE @N@\n", "", "2 CONT More\n"),
         ("$media${person}1 OBJE @M@\n", "", "2 TITL Image\n"),
         ("${person}1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n", "4 MEDI photo\n", "4 TYPE photo\n"),

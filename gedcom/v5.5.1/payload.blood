@@ -20,7 +20,7 @@ priv fn check_legacy_value(node: Structure, rule: LegacyRule, records: Records, 
     }
     if node.value.is_empty() {
         if primitive != "" && primitive != "Y" && primitive != "EVENT_DESCRIPTOR" &&
-            !(rule.context == "continued" && node.tag == "NOTE" && primitive == "SUBMITTER_TEXT") {
+            rule.context != "inline-note" {
             problems.push(problem_551(node.line, .MissingValue { tag: node.tag.clone(), primitive: primitive.clone() }))
         }
         return
