@@ -139,6 +139,13 @@ priv fn check_children_551(mut report: Report, context: str, document: str, exam
             if count == "1:1" || count == "1:M" {
                 let absent = base.replace("$entry\n", "")
                 check_required_551(mut report, rule, "$absent$suffix", lines.len(), parent, tag)?
+                if count == "1:M" && !examples.optional.is_empty() {
+                    let sibling = examples.optional[0]
+                    absent.push("$sibling\n")
+                    prefix.push("$sibling\n")
+                    check_required_551(mut report, rule, "$absent$suffix", lines.len(), parent, tag)?
+                    legacy_accept(mut report, rule, "$prefix$suffix")?
+                }
             } else {
                 if count == "0:3" && tag != "CONT" && tag != "LANG" { prefix.push("$level ADDR Street\n") }
                 prefix.push("$entry\n")
