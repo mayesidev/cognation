@@ -27,9 +27,16 @@ test "5.5.1 pp. 58 and 61 allow user-defined methods under either FONE or ROMN" 
     finish_report(report, "https://gedcom.io/migrate/#romn-fone")
 }
 
-test "GEDCOM 7 section 2.9 uses a BCP 47 language tag for HEAD.LANG" {
+test "GEDCOM 7 section 2.9 maps the language of text and ordered submitter preferences to BCP 47" {
     let report = Report {}
-    let input = legacy_header_551().replace("1 GEDC", "1 LANG English\n1 GEDC")
-    guide_example(mut report, "English", "", "", [], .Valid, input, "1 SOUR Test\n1 SUBM @S@\n1 LANG en\n")?
-    finish_report(report, "5.5.1 pp. 50–51 and GEDCOM 7 §2.9")
+    let submitter = "0 @A@ SUBM\n1 NAME Pat\n"
+    for (name, tag) in language_examples_551() {
+        let reviews: Vec<str> = if name == "Pahari" { ["Pahari"] } else { [] }
+        let input = legacy_header_551().replace("1 GEDC", "1 LANG $name\n1 GEDC")
+        guide_example(mut report, "HEAD $name", "", "", reviews, .Valid, input, "${GUIDE_HEADER}1 LANG $tag\n")?
+        guide_example(mut report, "SUBM $name", "${submitter}1 LANG $name\n", "${submitter}1 LANG $tag\n", reviews)?
+    }
+    guide_example(mut report, "priority", "${submitter}1 LANG french\n1 LANG German\n1 LANG SPANISH\n",
+        "${submitter}1 LANG fr\n1 LANG de\n1 LANG es\n")?
+    finish_report(report, "5.5.1 pp. 50–51 and GEDCOM 7 $2.9")
 }

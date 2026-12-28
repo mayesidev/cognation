@@ -21,23 +21,97 @@ priv fn legacy_choices(primitive: str) -> str {
     }
 }
 
-priv fn legacy_language(value: str) -> bool {
-    let name = std.text.ascii_upper_str(value)
-    match name {
-        "AFRIKAANS" | "ALBANIAN" | "ANGLO-SAXON" | "CATALAN" | "CATALAN_SPN" | "CZECH" | "DANISH" |
-        "DUTCH" | "ENGLISH" | "ESPERANTO" | "ESTONIAN" | "FAROESE" | "FINNISH" | "FRENCH" |
-        "GERMAN" | "HAWAIIAN" | "HUNGARIAN" | "ICELANDIC" | "INDONESIAN" | "ITALIAN" | "LATVIAN" |
-        "LITHUANIAN" | "NAVAHO" | "NORWEGIAN" | "POLISH" | "PORTUGUESE" | "ROMANIAN" | "SERBO_CROA" |
-        "SLOVAK" | "SLOVENE" | "SPANISH" | "SWEDISH" | "TURKISH" | "WENDIC" => true,
-        "AMHARIC" | "ARABIC" | "ARMENIAN" | "ASSAMESE" | "BELORUSIAN" | "BENGALI" | "BRAJ" |
-        "BULGARIAN" | "BURMESE" | "CANTONESE" | "CHURCH-SLAVIC" | "DOGRI" | "GEORGIAN" | "GREEK" |
-        "GUJARATI" | "HEBREW" | "HINDI" | "JAPANESE" | "KANNADA" | "KHMER" | "KONKANI" | "KOREAN" |
-        "LAHNDA" | "LAO" | "MACEDONIAN" | "MAITHILI" | "MALAYALAM" | "MANDRIN" | "MANDARIN" |
-        "MANIPURI" | "MARATHI" | "MEWARI" | "NEPALI" | "ORIYA" | "PAHARI" | "PALI" | "PANJABI" |
-        "PERSIAN" | "PRAKRIT" | "PUSTO" | "RAJASTHANI" | "RUSSIAN" | "SANSKRIT" | "SERB" |
-        "TAGALOG" | "TAMIL" | "TELUGU" | "THAI" | "TIBETAN" | "UKRAINIAN" | "URDU" |
-        "VIETNAMESE" | "YIDDISH" => true,
-        _ => false
+// GEDCOM 5.5.1 pp. 50–51 and GEDCOM 7 §2.9 Language (BCP 47).
+priv fn language_tag_551(value: str) -> str {
+    match std.text.ascii_upper_str(value) {
+        "AFRIKAANS" => "af",
+        "ALBANIAN" => "sq",
+        "ANGLO-SAXON" => "ang",
+        "CATALAN" => "ca",
+        "CATALAN_SPN" => "ca-ES",
+        "CZECH" => "cs",
+        "DANISH" => "da",
+        "DUTCH" => "nl",
+        "ENGLISH" => "en",
+        "ESPERANTO" => "eo",
+        "ESTONIAN" => "et",
+        "FAROESE" => "fo",
+        "FINNISH" => "fi",
+        "FRENCH" => "fr",
+        "GERMAN" => "de",
+        "HAWAIIAN" => "haw",
+        "HUNGARIAN" => "hu",
+        "ICELANDIC" => "is",
+        "INDONESIAN" => "id",
+        "ITALIAN" => "it",
+        "LATVIAN" => "lv",
+        "LITHUANIAN" => "lt",
+        "NAVAHO" => "nv",
+        "NORWEGIAN" => "no",
+        "POLISH" => "pl",
+        "PORTUGUESE" => "pt",
+        "ROMANIAN" => "ro",
+        "SERBO_CROA" => "sh",
+        "SLOVAK" => "sk",
+        "SLOVENE" => "sl",
+        "SPANISH" => "es",
+        "SWEDISH" => "sv",
+        "TURKISH" => "tr",
+        "WENDIC" => "wen",
+        "AMHARIC" => "am",
+        "ARABIC" => "ar",
+        "ARMENIAN" => "hy",
+        "ASSAMESE" => "as",
+        "BELORUSIAN" => "be",
+        "BENGALI" => "bn",
+        "BRAJ" => "bra",
+        "BULGARIAN" => "bg",
+        "BURMESE" => "my",
+        "CANTONESE" => "yue",
+        "CHURCH-SLAVIC" => "cu",
+        "DOGRI" => "doi",
+        "GEORGIAN" => "ka",
+        "GREEK" => "el",
+        "GUJARATI" => "gu",
+        "HEBREW" => "he",
+        "HINDI" => "hi",
+        "JAPANESE" => "ja",
+        "KANNADA" => "kn",
+        "KHMER" => "km",
+        "KONKANI" => "kok",
+        "KOREAN" => "ko",
+        "LAHNDA" => "lah",
+        "LAO" => "lo",
+        "MACEDONIAN" => "mk",
+        "MAITHILI" => "mai",
+        "MALAYALAM" => "ml",
+        "MANDRIN" => "cmn",
+        "MANDARIN" => "cmn",
+        "MANIPURI" => "mni",
+        "MARATHI" => "mr",
+        "MEWARI" => "mtr",
+        "NEPALI" => "ne",
+        "ORIYA" => "or",
+        "PAHARI" => "him",
+        "PALI" => "pi",
+        "PANJABI" => "pa",
+        "PERSIAN" => "fa",
+        "PRAKRIT" => "pra",
+        "PUSTO" => "ps",
+        "RAJASTHANI" => "raj",
+        "RUSSIAN" => "ru",
+        "SANSKRIT" => "sa",
+        "SERB" => "sr",
+        "TAGALOG" => "tl",
+        "TAMIL" => "ta",
+        "TELUGU" => "te",
+        "THAI" => "th",
+        "TIBETAN" => "bo",
+        "UKRAINIAN" => "uk",
+        "URDU" => "ur",
+        "VIETNAMESE" => "vi",
+        "YIDDISH" => "yi",
+        _ => ""
     }
 }
 
@@ -67,7 +141,7 @@ priv fn legacy_value_error(primitive: str, value: str) -> str {
             if value.trim().is_empty() { return "expected a descriptive word or phrase" }
         },
         "LANGUAGE_OF_TEXT" | "LANGUAGE_PREFERENCE" => {
-            if !legacy_language(value) { return "expected a GEDCOM 5.5.1 language name from pages 50–51" }
+            if language_tag_551(value).is_empty() { return "expected a GEDCOM 5.5.1 language name from pages 50–51" }
         },
         "ROLE_IN_EVENT" => {
             if !legacy_role(value) { return "expected CHIL, HUSB, WIFE, MOTH, FATH, SPOU or a role in parentheses" }

@@ -147,3 +147,27 @@ priv fn damaged_utf8_551(text: str) -> std.bytes.Bytes {
     }
     move bytes
 }
+
+// GEDCOM 5.5.1 pp. 50–51 (including both spellings of Mandarin) and BCP 47.
+priv fn language_examples_551() -> Vec<(str, str)> {
+    [
+        ("Afrikaans", "af"), ("Albanian", "sq"), ("Anglo-Saxon", "ang"), ("Catalan", "ca"), ("Catalan_Spn", "ca-ES"),
+        ("Czech", "cs"), ("Danish", "da"), ("Dutch", "nl"), ("English", "en"), ("Esperanto", "eo"),
+        ("Estonian", "et"), ("Faroese", "fo"), ("Finnish", "fi"), ("French", "fr"), ("German", "de"),
+        ("Hawaiian", "haw"), ("Hungarian", "hu"), ("Icelandic", "is"), ("Indonesian", "id"), ("Italian", "it"),
+        ("Latvian", "lv"), ("Lithuanian", "lt"), ("Navaho", "nv"), ("Norwegian", "no"), ("Polish", "pl"),
+        ("Portuguese", "pt"), ("Romanian", "ro"), ("Serbo_Croa", "sh"), ("Slovak", "sk"), ("Slovene", "sl"),
+        ("Spanish", "es"), ("Swedish", "sv"), ("Turkish", "tr"), ("Wendic", "wen"), ("Amharic", "am"),
+        ("Arabic", "ar"), ("Armenian", "hy"), ("Assamese", "as"), ("Belorusian", "be"), ("Bengali", "bn"),
+        ("Braj", "bra"), ("Bulgarian", "bg"), ("Burmese", "my"), ("Cantonese", "yue"), ("Church-Slavic", "cu"),
+        ("Dogri", "doi"), ("Georgian", "ka"), ("Greek", "el"), ("Gujarati", "gu"), ("Hebrew", "he"),
+        ("Hindi", "hi"), ("Japanese", "ja"), ("Kannada", "kn"), ("Khmer", "km"), ("Konkani", "kok"),
+        ("Korean", "ko"), ("Lahnda", "lah"), ("Lao", "lo"), ("Macedonian", "mk"), ("Maithili", "mai"),
+        ("Malayalam", "ml"), ("Mandrin", "cmn"), ("Mandarin", "cmn"), ("Manipuri", "mni"), ("Marathi", "mr"),
+        ("Mewari", "mtr"), ("Nepali", "ne"), ("Oriya", "or"), ("Pahari", "him"), ("Pali", "pi"),
+        ("Panjabi", "pa"), ("Persian", "fa"), ("Prakrit", "pra"), ("Pusto", "ps"), ("Rajasthani", "raj"),
+        ("Russian", "ru"), ("Sanskrit", "sa"), ("Serb", "sr"), ("Tagalog", "tl"), ("Tamil", "ta"),
+        ("Telugu", "te"), ("Thai", "th"), ("Tibetan", "bo"), ("Ukrainian", "uk"), ("Urdu", "ur"),
+        ("Vietnamese", "vi"), ("Yiddish", "yi")
+    ]
+}
