@@ -10,7 +10,7 @@ priv fn file_problems_551(bytes: [u8], move errors: Vec<Problem>) -> Vec<Problem
     let parsed = parse_file_551(bytes, header, false)
     provide { std.sys.Random.Fixed } {
         let restored = Map.new<str, str>()
-        let (_, isolated) = recheck_551(parsed, false, ([], move errors), mut restored)?
+        let (_, isolated, _) = recheck_551(parsed, false, ([], move errors), mut restored)?
         isolated.sort_by_key() { error => error.line }
         errors = move isolated
     }
@@ -106,7 +106,7 @@ priv fn record_result_551(text: str, move parsed: Parsed, details: bool) -> (Vec
 
 priv fn checked_fixture_551(text: str, move parsed: Parsed, details: bool, mut restored: Map<str, str>)
     -> (Vec<Notice>, Vec<Problem>) fails { std.sys.IoError } {
-    let (notices, problems) = provide { std.sys.Random.Fixed } {
+    let (notices, problems, _) = provide { std.sys.Random.Fixed } {
         let original = check_records_551(parsed.clone(), details, LegacySchema {})?
         recheck_551(parsed, details, move original, mut restored)?
     }
