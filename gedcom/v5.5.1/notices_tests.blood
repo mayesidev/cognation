@@ -128,14 +128,14 @@ test "5.5.1 p. 35 favors ranges over periods for events" {
             let prefix = "0 @A@ $owner\n1 $event\n2 DATE "
             let lines: Vec<u64> = if event == "RESI" { [] } else { [3] }
             for period in ["FROM 1900", "TO 1902", "from 1900 to 1902"] {
-                expect_advice_551(mut report, "$owner.$event", "$prefix$period\n", .EventPeriod, lines)?
+                expect_advice_551(mut report, "EventPeriod", "$prefix$period\n", .EventPeriod, lines)?
             }
-            expect_advice_551(mut report, "$owner.$event", "${prefix}BET 1900 AND 1902\n", .EventPeriod, [])?
+            expect_advice_551(mut report, "EventPeriod", "${prefix}BET 1900 AND 1902\n", .EventPeriod, [])?
         }
     }
     for attribute in ["RESI", "OCCU Baker", "FACT Skill\n2 TYPE Trade"] {
         let text = "0 @A@ INDI\n1 $attribute\n2 DATE FROM 1900 TO 1902\n"
-        expect_advice_551(mut report, attribute, text, .EventPeriod, [])?
+        expect_advice_551(mut report, "EventPeriod", text, .EventPeriod, [])?
     }
     finish_gedcom_report(report, "5.5.1 event dates")
 }
