@@ -39,10 +39,19 @@ test "5.5.1 pp. 16, 24–28 and 64–65 typed pointers require records, even whe
                            ("SUBM", "SUBM"), ("OBJE", "OBJE")] {
         let extension = "0 @X@ _DATA\n1 @X!1@ $target Text\n"
         let person = "0 @I@ INDI\n1 $link @X!1@\n"
-        legacy_reject(mut report, link, legacy_document("$extension$person"), 13, "expected $target record")?
-        legacy_reject(mut report, link, legacy_document("$person$extension"), 11, "expected $target record")?
-        legacy_accept(mut report, link, legacy_document("$extension${person.replace(link, "_REF")}"))?
+        let orders: Vec<(str, u64, u64)> = [("$extension$person", 2, 4), ("$person$extension", 4, 2)]
+        for (text, target_line, link_line) in orders {
+            let errors: Vec<Problem> = []
+            for error in record_errors_551(text)? {
+                if error.line == link_line { errors.push(error.clone()) }
+            }
+            compare_problem_kinds(mut report, link, text, errors, [.Legacy { rule: .NestedTarget {
+                tag: link.clone(), line: target_line, expected: target.clone()
+            }}])
+        }
     }
+    let custom = "0 @X@ _DATA\n1 @X!1@ _ITEM Text\n0 @I@ INDI\n1 _REF @X!1@\n"
+    compare_problem_kinds(mut report, "_REF", custom, record_errors_551(custom)?, [])
     finish_gedcom_report(report, "5.5.1 XREF record targets")
 }
 
