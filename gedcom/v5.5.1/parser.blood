@@ -57,6 +57,9 @@ priv fn value_551(raw: str, end: u64, tag: str, line: u64, record: str, mut miss
     -> (str, bool) fails { Problem } {
     if end == raw.len() { return ("", false) }
     let value = raw[end + 1..raw.len()]
+    for c in value.chars() {
+        if c < 32 || c == 127 { fail problem(line, .ForbiddenCharacter) }
+    }
     if value.is_empty() { fail problem(line, .MissingValue { tag: tag.clone() }) }
     if value.starts_with("@") && !value.starts_with("@@") && !value.starts_with("@#") {
         let pointer = if value.starts_with("@!") && value.len() > 3 && !record.is_empty() {
@@ -76,14 +79,14 @@ priv fn parse_line_551(raw: str, line: u64, record: str, mut missing_space: bool
     }
     let level = parse_level(raw[0..prefix], line)?
     if prefix < raw.len() && raw.byte(prefix) == '\t' { fail problem(line, .TabAfterLevel) }
-    for c in raw.chars() {
-        if c < 32 || c == 127 { fail problem(line, .ForbiddenCharacter) }
-    }
     let start = prefix + 1
     let xref = identifier_551(raw, mut start, line)?
     if start >= raw.len() { fail problem(line, .MissingTag) }
     let end = raw.find_from(" ", start) ?? raw.len()
     let tag = raw[start..end]
+    for c in raw[prefix..end].chars() {
+        if c < 32 || c == 127 { fail problem(line, .ForbiddenCharacter) }
+    }
     if tag.is_empty() { fail problem(line, .InvalidTag) }
     if tag.len() > 31 || !tag_chars(tag) {
         fail problem_551(line, .InvalidTag)
