@@ -40,7 +40,7 @@ priv fn review_contexts_551(nodes: Vec<Structure>, structures: Vec<Resolved>, mu
                 let owner = structures[structure.parent]
                 if contains_token("BAPL ENDL SLGC SLGS", owner.kind) {
                     let location = for child in owner.children {
-                        if nodes[child].tag == "TEMP" || nodes[child].tag == "PLAC" { break true }
+                        if nodes[child].tag == "TEMP" || (owner.kind == "BAPL" && nodes[child].tag == "PLAC") { break true }
                     } else { false }
                     if !location { notices.push(notice(node.line, .MissingTemple)) }
                 } else if contains_token("event birth adoption family-event", owner.kind) &&
