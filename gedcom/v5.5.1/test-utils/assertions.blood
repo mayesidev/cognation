@@ -49,6 +49,11 @@ priv fn legacy_reject(mut report: Report, rule: str, text: str, line: u64, reaso
     compare_field_result_551(mut report, rule, text, errors, line, reason)
 }
 
+priv fn expect_record_message_551(mut report: Report, rule: str, text: str, line: u64, reason: str)
+    fails { std.sys.IoError } {
+    compare_field_result_551(mut report, rule, text, record_errors_551(text)?, line, reason)
+}
+
 priv fn compare_field_result_551(mut report: Report, rule: str, text: str, errors: Vec<Problem>, line: u64, reason: str) {
     let _ = report.rules.insert(rule.clone())
     if reason.is_empty() && errors.is_empty() { return }

@@ -3,15 +3,17 @@ namespace cognation
 test "5.5.1 p. 43 record identification numbers are unique within a transmission" {
     let report = Report {}
     let person = "0 @i-1@ INDI\n1 NAME Jo\n"
-    legacy_accept(mut report, "RIN", legacy_document("${person}1 RIN a\n0 @F@ FAM\n1 RIN b\n"))?
-    legacy_reject(mut report, "p. 43 RIN", legacy_document("${person}1 RIN a\n0 @F@ FAM\n1 RIN a\n"), 14, "RIN")?
+    expect_valid_records_551(mut report, "RIN", "${person}1 RIN a\n0 @F@ FAM\n1 RIN b\n")?
+    expect_record_error_551(mut report, "p. 43 RIN", "${person}1 RIN a\n0 @F@ FAM\n1 RIN a\n", 5,
+        .Legacy { rule: .DuplicateRin { line: 3 } })?
     finish_gedcom_report(report, "5.5.1 RIN")
 }
 
 test "5.5.1 pp. 11 and 17 require unique tag prefixes" {
     let report = Report {}
     let first = "0 @I@ INDI\n1 _12345678901234A x\n"
-    legacy_accept(mut report, "same tag", legacy_document("${first}1 _12345678901234A y\n"))?
-    legacy_reject(mut report, "collision", legacy_document("${first}1 _12345678901234B y\n"), 12, "first 15")?
+    expect_valid_records_551(mut report, "same tag", "${first}1 _12345678901234A y\n")?
+    expect_record_error_551(mut report, "collision", "${first}1 _12345678901234B y\n", 3,
+        .Legacy { rule: .TagCollision { tag: "_12345678901234B", first: "_12345678901234A", line: 2 } })?
     finish_gedcom_report(report, "5.5.1 tag prefixes")
 }

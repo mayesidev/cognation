@@ -45,14 +45,14 @@ test "5.5.1 pp. 37–38 and 55–56 require nonempty comma-separated pieces in e
             let rule = "$form.$tag"
             let prefix = "$name$level $tag"
             for value in ["de", "de, la", "de,la"] {
-                legacy_accept(mut report, rule, legacy_document("$prefix $value\n"))?
+                expect_valid_records_551(mut report, rule, "$prefix $value\n")?
             }
             for value in [",de", "de,", "de,,la", "de, ,la"] {
-                legacy_reject(mut report, rule, legacy_document("$prefix $value\n"),
-                    10 + name.lines().len(), "NAME_PIECE_$piece")?
+                expect_record_message_551(mut report, rule, "$prefix $value\n",
+                    1 + name.lines().len(), "NAME_PIECE_$piece")?
             }
-            legacy_reject(mut report, rule, legacy_document("$prefix de\n$level $tag la\n"),
-                11 + name.lines().len(), "duplicate $tag")?
+            expect_record_message_551(mut report, rule, "$prefix de\n$level $tag la\n",
+                2 + name.lines().len(), "duplicate $tag")?
         }
     }
     finish_gedcom_report(report, "5.5.1 PERSONAL_NAME_PIECES")

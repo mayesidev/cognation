@@ -18,8 +18,8 @@ test "5.5.1 pp. 25–27 and 37–40 distinguish linked records from inline citat
     ]
     for (prefix, allowed, forbidden) in cases {
         let rule = prefix.lines()[prefix.lines().len() - 1].clone()
-        legacy_accept(mut report, rule, legacy_document("$prefix$allowed"))?
-        legacy_reject(mut report, rule, legacy_document("$prefix$forbidden"), 10 + prefix.lines().len(), "not allowed")?
+        expect_valid_records_551(mut report, rule, "$prefix$allowed")?
+        expect_record_message_551(mut report, rule, "$prefix$forbidden", 1 + prefix.lines().len(), "not allowed")?
     }
     finish_gedcom_report(report, "5.5.1 inline and linked contexts")
 }
@@ -28,8 +28,8 @@ test "5.5.1 pp. 25 and 33–34 require attribute values even when TYPE is presen
     let report = Report {}
     for tag in attributes_551() {
         let record = "0 @I@ INDI\n1 $tag 1\n2 TYPE Custom\n"
-        legacy_accept(mut report, tag, legacy_document(record))?
-        legacy_reject(mut report, tag, legacy_document(record.replace("$tag 1", tag)), 11, "$tag requires a")?
+        expect_valid_records_551(mut report, tag, record)?
+        expect_record_message_551(mut report, tag, record.replace("$tag 1", tag), 2, "$tag requires a")?
     }
     finish_gedcom_report(report, "5.5.1 INDIVIDUAL_ATTRIBUTE_STRUCTURE")
 }
@@ -40,10 +40,10 @@ test "5.5.1 pp. 32–35 allow only the declared event assertions and descriptors
         let owner = if tag == "MARR" { "FAM" } else { "INDI" }
         let parent = "0 @1@ $owner\n1 $tag"
         for body in [" Y\n", " y\n", "\n2 DATE 1900\n", "\n2 NOTE Unconfirmed\n"] {
-            legacy_accept(mut report, tag, legacy_document("$parent$body"))?
+            expect_valid_records_551(mut report, tag, "$parent$body")?
         }
-        legacy_reject(mut report, tag, legacy_document("$parent N\n"), 11, "only Y")?
-        legacy_reject(mut report, tag, legacy_document("$parent\n"), 11, "value or a child")?
+        expect_record_message_551(mut report, tag, "$parent N\n", 2, "only Y")?
+        expect_record_error_551(mut report, tag, "$parent\n", 2, .EmptyStructure { tag: tag.clone() })?
     }
     finish_gedcom_report(report, "5.5.1 event assertions")
 }
@@ -51,16 +51,16 @@ test "5.5.1 pp. 32–35 allow only the declared event assertions and descriptors
 test "5.5.1 pp. 32–35 EVEN accepts a descriptor while CENS does not" {
     let report = Report {}
     for owner in ["INDI", "FAM"] {
-        legacy_accept(mut report, "$owner EVEN", legacy_document("0 @1@ $owner\n1 EVEN Lease\n"))?
-        legacy_accept(mut report, "$owner EVEN", legacy_document("0 @1@ $owner\n1 EVEN\n2 TYPE Lease\n"))?
-        legacy_reject(mut report, "$owner CENS", legacy_document("0 @1@ $owner\n1 CENS Y\n"), 11, "cannot have a value")?
+        expect_valid_records_551(mut report, "$owner EVEN", "0 @1@ $owner\n1 EVEN Lease\n")?
+        expect_valid_records_551(mut report, "$owner EVEN", "0 @1@ $owner\n1 EVEN\n2 TYPE Lease\n")?
+        expect_record_message_551(mut report, "$owner CENS", "0 @1@ $owner\n1 CENS Y\n", 2, "cannot have a value")?
     }
     finish_gedcom_report(report, "5.5.1 events and p. 35 erratum")
 }
 
 test "5.5.1 pp. 25 and 61 SEX takes a literal value" {
     let report = Report {}
-    legacy_accept(mut report, "literal", legacy_document("0 @I@ INDI\n1 SEX F\n"))?
-    legacy_reject(mut report, "pointer", legacy_document("0 @I@ INDI\n1 SEX @S@\n"), 11, "cannot contain a pointer")?
+    expect_valid_records_551(mut report, "literal", "0 @I@ INDI\n1 SEX F\n")?
+    expect_record_error_551(mut report, "pointer", "0 @I@ INDI\n1 SEX @I@\n", 2, .UnexpectedPointer { tag: "SEX" })?
     finish_gedcom_report(report, "5.5.1 SEX_VALUE")
 }
