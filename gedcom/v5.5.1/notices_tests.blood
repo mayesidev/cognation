@@ -26,7 +26,7 @@ test "5.5.1 pp. 42–43, 57 and 63 registrations need external evidence" {
     finish_gedcom_report(report, "5.5.1 registration evidence")
 }
 
-test "5.5.1 pp. 45–48 Roman and unknown calendars have no defined date rules" {
+test "5.5.1 pp. 12–14 and 45–48 Roman and unknown calendars have no defined date rules" {
     let report = Report {}
     for primitive in ["DATE_VALUE", "DATE_PERIOD", "ENTRY_RECORDING_DATE"] {
         let example = value_example_551(primitive)
@@ -37,6 +37,14 @@ test "5.5.1 pp. 45–48 Roman and unknown calendars have no defined date rules" 
             let lines: Vec<u64> = if calendar == "@#DJULIAN@" { [] } else { [line] }
             check_notice_551(mut report, "$primitive $calendar", text, .LegacyCalendar, true, lines)?
         }
+    }
+    for value in ["(literally @@#DROMAN@@ in source)", "INT 1900 (marked @@#DUNKNOWN@@)"] {
+        let text = value_example_551("DATE_VALUE").replace("{value}", value)
+        check_notice_551(mut report, "DATE_PHRASE $value", text, .LegacyCalendar, true, [])?
+    }
+    for value in ["BET 1800 AND @#DROMAN@ IV", "FROM @#DUNKNOWN@ A TO @#DROMAN@ V"] {
+        let text = value_example_551("DATE_VALUE").replace("{value}", value)
+        check_notice_551(mut report, "DATE_VALUE $value", text, .LegacyCalendar, true, [12])?
     }
     finish_gedcom_report(report, "5.5.1 DATE_CALENDAR_ESCAPE")
 }
