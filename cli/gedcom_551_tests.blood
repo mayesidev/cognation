@@ -39,36 +39,35 @@ test "validate accepts GEDCOM 5.5.1 files in each chapter 3 encoding" {
     finish_report(report, "5.5.1 file validation")
 }
 
+priv fn check_diagnostics_551(diagnostics: str, expected: Vec<(u64, str)>)
+    needs { std.r#test.Asserts } fails { std.sys.IoError } {
+    let shared = fixture_diagnostics_551()?.lines()
+    let lines: Vec<str> = []
+    for line in diagnostics.lines() {
+        if !shared.contains(line) { lines.push(line.clone()) }
+    }
+    let report = Report {}
+    compare_rule(mut report, "diagnostic count", "${expected.len()}", "${lines.len()}")
+    for i in 0..expected.len() {
+        let (line, reason) = expected[i]
+        let actual = lines.get_cloned(i) ?? "missing"
+        let matches = actual.starts_with("tree.ged:$line:") && actual.contains(reason)
+        compare_rule(mut report, "diagnostic ${i + 1}", "tree.ged:$line: $reason",
+            if matches { "tree.ged:$line: $reason" } else { actual.clone() })
+    }
+    finish_report(report, "5.5.1 diagnostic locations")
+}
+
 test "validate reports independent 5.5.1 violations in file order through damaged records (pp. 11–17, 25–27, 31, 48, 61)" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
         let person = "0 @I@ INDI\n1 ASSO @J@\n1 BIRT\n2 DATE 31 APR 1900\n1 BAD-\n2 DATE hidden\n1 SEX X\n1 FAMS @F@\n"
         let text = legacy_document("${person}0 @R@ REPO\n1 RIN abc\n0 @J@ INDI\n1 NAME Jo\n")
         std.sys.write_text("tree.ged", text)?
         assert run(["validate", "--details", "tree.ged"])? == 1
-        let diagnostics = std.sys.Stdio.Capture.stderr_text()?
-        let shared = fixture_diagnostics_551()?.lines()
-        let lines: Vec<str> = []
-        for line in diagnostics.lines() {
-            if !shared.contains(line) { lines.push(line.clone()) }
-        }
-        let expected: Vec<(u64, str)> = [
+        check_diagnostics_551(std.sys.Stdio.Capture.stderr_text()?, [
             (11, "requires RELA"), (13, "DATE_VALUE"), (14, "invalid tag"), (16, "SEX_VALUE"),
             (17, "unresolved pointer @F@"), (18, "requires NAME")
-        ]
-        let wanted: Vec<str> = []
-        let actual: Vec<str> = []
-        for (line, reason) in expected { wanted.push("tree.ged:$line: $reason") }
-        for diagnostic in lines {
-            let summary = for (line, reason) in expected {
-                if diagnostic.starts_with("tree.ged:$line:") && diagnostic.contains(reason) {
-                    break "tree.ged:$line: $reason"
-                }
-            } else { diagnostic.clone() }
-            actual.push(move summary)
-        }
-        let report = Report {}
-        compare_rule(mut report, "file order", std.json.encode(wanted), std.json.encode(actual))
-        finish_report(report, "5.5.1 diagnostic locations")
+        ])?
         assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
     }
 }
@@ -78,9 +77,7 @@ test "GEDCOM 5.5.1 chapter 3 encoding errors point to their physical lines and p
         let file = legacy_document("0 @N@ NOTE Café\n0 @I@ INDI\n1 SEX X\n").replace("UTF-8", "ASCII")
         std.sys.write_text("tree.ged", file)?
         assert run(["validate", "tree.ged"])? == 1
-        let diagnostics = std.sys.Stdio.Capture.stderr_text()?
-        assert diagnostics.contains("tree.ged:10:") && diagnostics.contains("invalid ASCII")
-        assert diagnostics.contains("tree.ged:12:") && diagnostics.contains("SEX_VALUE")
+        check_diagnostics_551(std.sys.Stdio.Capture.stderr_text()?, [(10, "invalid ASCII"), (12, "SEX_VALUE")])?
     }
 }
 
