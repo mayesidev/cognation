@@ -338,6 +338,13 @@ test "5.5.1 pp. 11, 16, 23 and 74 retain the record identity and position after 
     for (text, expected) in cases {
         compare_problem_kinds(mut report, "record recovery", std.json.encode(text), case_errors_551(text)?, expected)
     }
+    for value in ["x\ty", "x\u{7F}y"] {
+        let damaged = "0 @A@ NOTE $value\n"
+        let file = legacy_document("0 @I@ INDI\n1 ALIA @B@\n$damaged").replace("0 TRLR\n", "")
+        compare_problem_kinds(mut report, "control", std.json.encode(file), case_errors_551(file)?, [
+            .UnresolvedPointer { id: "@B@" }, .ForbiddenCharacter, .MissingTrailer
+        ])
+    }
     finish_gedcom_report(report, "5.5.1 record recovery")
 }
 
@@ -354,6 +361,13 @@ test "5.5.1 pp. 26 and 28 a malformed child can only satisfy its own required ta
     ]
     for (text, expected) in cases {
         compare_problem_kinds(mut report, "child recovery", std.json.encode(text), record_errors_551(text)?, expected)
+    }
+    for value in ["x\ty", "x\u{7F}y"] {
+        let text = "0 @S@ SUBM\n1 NOTE $value\n0 @I@ INDI\n1 NOTE $value\n$family"
+        compare_problem_kinds(mut report, "control", std.json.encode(text), record_errors_551(text)?, [
+            .ForbiddenCharacter, .ForbiddenCharacter, .MissingChild { parent: "SUBM", tag: "SUBM", child: "NAME" },
+            .MissingFamilyLink { person: "@I@", required: "FAMC", family_line: 5 }
+        ])
     }
     finish_gedcom_report(report, "5.5.1 child recovery")
 }
