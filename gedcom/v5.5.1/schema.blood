@@ -137,7 +137,7 @@ priv fn legacy_child_rules(context: str, primitive: str) -> Vec<LegacyRule> {
         ],
         "cited-event" => [field("ROLE", .Optional, "ROLE_IN_EVENT")],
         "citation-data" => [
-            field("DATE", .Optional, "ENTRY_RECORDING_DATE"), branch("TEXT", .Many, "TEXT_FROM_SOURCE", "continued")
+            branch("DATE", .Optional, "ENTRY_RECORDING_DATE", "date-value"), branch("TEXT", .Many, "TEXT_FROM_SOURCE", "continued")
         ],
         "inline-source" => [
             branch("TEXT", .Many, "TEXT_FROM_SOURCE", "continued"), field("QUAY", .Optional, "CERTAINTY_ASSESSMENT")
@@ -204,7 +204,7 @@ priv fn legacy_ordinance(context: str) -> Vec<LegacyRule> {
         _ => "LDS_SPOUSE_SEALING_DATE_STATUS"
     }
     let rules: Vec<LegacyRule> = [
-        field("DATE", .Optional, "DATE_LDS_ORD"), field("TEMP", .Optional, "TEMPLE_CODE"),
+        branch("DATE", .Optional, "DATE_LDS_ORD", "date-value"), field("TEMP", .Optional, "TEMPLE_CODE"),
         field("PLAC", .Optional, "PLACE_LIVING_ORDINANCE"), branch("STAT", .Optional, move status, "ordinance-status")
     ]
     if context == "SLGC" { rules.push(field("FAMC", .Required, "@FAM")) }
@@ -235,7 +235,7 @@ priv fn legacy_substructures(context: str, mut rules: Vec<LegacyRule>) {
         if context == "adoption" { rules.push(branch("FAMC", .Optional, "@FAM", "ADOP-FAMC")) }
         let count: LegacyCount = if context == "classified" { .Required } else { .Optional }
         rules.push(field("TYPE", count, "EVENT_OR_FACT_CLASSIFICATION"))
-        rules.push(field("DATE", .Optional, "DATE_VALUE"))
+        rules.push(branch("DATE", .Optional, "DATE_VALUE", "date-value"))
         rules.push(branch("PLAC", .Optional, "PLACE_NAME", "PLAC"))
         rules.push(field("AGNC", .Optional, "RESPONSIBLE_AGENCY"))
         rules.push(field("RELI", .Optional, "RELIGIOUS_AFFILIATION"))
@@ -251,7 +251,7 @@ priv fn legacy_substructures(context: str, mut rules: Vec<LegacyRule>) {
     }
     let citation = context == "citation" || context == "inline-source"
     if event || name || ordinance || citation || (context.starts_with("record-") && context != "record-NOTE") ||
-        contains_token("ASSO CHAN INDI-FAMC FAMS PLAC source-data repository", context) {
+        contains_token("ASSO CHAN INDI-FAMC FAMS PLAC date-value source-data repository", context) {
         rules.push(branch("NOTE", .Many, "@NOTE", "note-link"))
     }
     if event || name || ordinance || contains_token("ASSO record-FAM record-INDI record-NOTE record-OBJE", context) {

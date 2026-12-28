@@ -74,7 +74,7 @@ priv fn terminal_field_551(context: str, parent: str, tag: str) -> bool {
         "ADDR" | "ASSO" | "AUTH" | "CHAN" | "CHAR" | "CORP" | "DATA" | "FAMC" | "FAMS" | "FONE" |
         "GEDC" | "MAP" | "NOTE" | "OBJE" | "PUBL" | "REFN" | "REPO" | "ROMN" | "SOUR" | "TEXT" |
         "EVEN" | "CALN" => false,
-        "DATE" => parent != "HEAD" && parent != "CHAN",
+        "DATE" => parent == "STAT" || context == "HEAD.SOUR.DATA" || context == "SOUR.DATA.EVEN",
         "COPR" | "FILE" => parent == "HEAD",
         "NAME" => parent != "INDI",
         "PLAC" => context == "SOUR.DATA.EVEN" || parent == "BAPL" || parent == "CONL" || parent == "SLGC" ||
