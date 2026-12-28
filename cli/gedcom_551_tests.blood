@@ -42,9 +42,9 @@ test "validate accepts GEDCOM 5.5.1 files in each chapter 3 encoding" {
 priv fn independent_diagnostics_551(text: str, diagnostics: str) -> str fails { std.sys.IoError, std.Malformed } {
     if diagnostics != fixture_diagnostics_551(text)? { return diagnostics.clone() }
     let parsed = parse_file_551(text, header_551(text), true)
-    let restored = Map.new<str, str>()
+    let isolation = Isolation551 {}
     let (_, errors, changed) = provide { std.sys.Random.Fixed } {
-        recheck_551(parsed, true, ([], violations(text)?), mut restored)?
+        recheck_551(parsed, true, ([], violations(text)?), mut isolation)?
     }
     if !changed { return diagnostics.clone() }
     provide { std.sys.Stdio.Capture } {
