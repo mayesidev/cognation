@@ -167,3 +167,42 @@ test "5.5.1 pp. 11, 16, 26 and 79 invalid bytes cannot establish identifier or f
     }
     finish_gedcom_report(report, "5.5.1 damaged cross-references")
 }
+
+test "5.5.1 pp. 11–14, 23–24 and 77–79 recover header declarations across invalid level delimiters" {
+    let report = Report {}
+    let file = legacy_document("0 @N@ NOTE Text\n0 @I@ INDI\n1 SEX X\n")
+    let separators: Vec<(str, ProblemKind)> = [("\t", .TabAfterLevel), ("  ", .InvalidTag)]
+    for (tag, level, line) in [("GEDC", "1", 4u64), ("VERS", "2", 5u64), ("CHAR", "1", 7u64)] {
+        for (delimiter, expected) in separators {
+            let broken = file.replace("$level $tag", "$level$delimiter$tag")
+            for charset in ["UTF-8", "ASCII", "ANSEL", "UNICODE"] {
+                let rule = "$tag ${std.json.encode(delimiter)} $charset"
+                let text = broken.replace("UTF-8", charset)
+                let bytes = std.bytes.Bytes.new()
+                if charset == "UNICODE" {
+                    bytes = unicode_551_fixture(text, true, true)
+                } else if charset == "ANSEL" {
+                    let parts = text.split("Text")
+                    bytes.push_str(parts[0])
+                    bytes.push_byte(0xE2)
+                    bytes.push_str("e")
+                    bytes.push_str(parts[1])
+                } else { bytes.push_str(text) }
+                let errors = file_errors_551(bytes) catch {
+                    std.Malformed { at } => {
+                        compare_rule(mut report, rule, charset, "read as UTF-8 at byte $at")
+                        continue
+                    },
+                    _ => ?
+                }
+                compare_rule(mut report, rule, "2 errors", "${errors.len()} errors")
+                compare_problem(mut report, rule, text, errors.get_cloned(0), line, expected)
+                let found = errors.len() > 1 && errors[1].line == 12 &&
+                    errors[1].kind is .Legacy { rule: .InvalidValue { tag: "SEX", primitive: "SEX_VALUE", .. } }
+                compare_rule(mut report, rule, "line 12 invalid SEX_VALUE=true", "line 12 invalid SEX_VALUE=$found")
+            }
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 header delimiters")
+    assert report.rules.len() == 24
+}
