@@ -12,6 +12,11 @@ priv fn index_records(nodes: Vec<Structure>, incomplete: bool, mut problems: Vec
     for i in 0..nodes.len() {
         let node = nodes[i]
         if node.xref.is_empty() { continue }
+        if node.damaged_xref {
+            records.incomplete = true
+            let _ = records.ambiguous.insert(i)
+            continue
+        }
         if records.first.get_cloned(node.xref) is .Some(previous) {
             problems.push(problem(node.line, .DuplicateIdentifier {
                 id: node.xref.clone(), first_line: nodes[previous].line
@@ -27,6 +32,7 @@ priv fn index_records(nodes: Vec<Structure>, incomplete: bool, mut problems: Vec
 
 priv fn resolve_pointer(node: Structure, datatype: str, records: Records, nodes: Vec<Structure>)
     -> Option<u64> fails { Problem } {
+    if node.damaged_value { return .None }
     let .Some(index) = records.first.get_cloned(node.value) else {
         if records.incomplete { return .None }
         fail problem(node.line, .UnresolvedPointer { id: node.value.clone() })
@@ -44,8 +50,12 @@ priv fn resolve_pointer(node: Structure, datatype: str, records: Records, nodes:
 priv fn check_reciprocal_family_links(nodes: Vec<Structure>, structures: Vec<Resolved>,
     records: Records, mut problems: Vec<Problem>) {
     let links = Set.new<str>()
+    let damaged_links = Set.new<u64>()
     for i in 0..structures.len() {
         if nodes[i].level != 1 || structures[structures[i].parent].kind != "record-INDI" { continue }
+        if nodes[i].damaged_value && structures[i].kind == "INDI-FAMC" {
+            let _ = damaged_links.insert(structures[i].parent)
+        }
         let .Some(family) = structures[i].target else { continue }
         if structures[i].kind == "FAMS" || structures[i].kind == "INDI-FAMC" {
             let _ = links.insert("${structures[i].parent}:${nodes[i].tag}:$family")
@@ -55,7 +65,7 @@ priv fn check_reciprocal_family_links(nodes: Vec<Structure>, structures: Vec<Res
         let family = structures[i].parent
         if structures[family].kind != "record-FAM" || records.ambiguous.contains(family) { continue }
         let .Some(person) = structures[i].target else { continue }
-        if nodes[person].incomplete { continue }
+        if nodes[person].incomplete || damaged_links.contains(person) { continue }
         let required = match structures[i].kind {
             "FAM-HUSB" | "FAM-WIFE" => "FAMS",
             "CHIL" => "FAMC",
