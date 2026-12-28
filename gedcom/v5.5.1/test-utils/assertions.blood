@@ -1,24 +1,26 @@
 namespace cognation
 
 priv fn case_errors_551(text: str) -> Vec<Problem> fails { std.sys.IoError } {
-    file_problems_551(text, violations(text)?)?
+    file_problems_551(text, violations(text)?, [])?
 }
 
-priv fn file_problems_551(bytes: [u8], move errors: Vec<Problem>) -> Vec<Problem> fails { std.sys.IoError } {
+priv fn file_problems_551(bytes: [u8], move errors: Vec<Problem>, tested_lines: Vec<u64>)
+    -> Vec<Problem> fails { std.sys.IoError } {
     if errors.is_empty() { return [] }
     let header = header_551(bytes)
     let parsed = parse_file_551(bytes, header, false)
     provide { std.sys.Random.Fixed } {
-        let isolation = Isolation551 {}
+        let isolation = Isolation551 { tested_lines: tested_lines.clone() }
         let (_, isolated, _) = recheck_551(parsed, false, ([], move errors), mut isolation)?
         isolated.sort_by_key() { error => error.line }
         errors = move isolated
     }
     let (text, _) = decode_551(bytes, header)
-    independent_errors_551(text, move errors, 0)?
+    independent_errors_551(text, move errors, tested_lines)?
 }
 
-priv fn independent_errors_551(text: str, move errors: Vec<Problem>, tested_line: u64) -> Vec<Problem> fails { std.sys.IoError } {
+priv fn independent_errors_551(text: str, move errors: Vec<Problem>, tested_lines: Vec<u64>)
+    -> Vec<Problem> fails { std.sys.IoError } {
     if errors.is_empty() { return [] }
     let fixture = legacy_document("")
     let baseline = violations(fixture)?
@@ -30,7 +32,7 @@ priv fn independent_errors_551(text: str, move errors: Vec<Problem>, tested_line
                 break true
             }
         } else { false }
-        if !shared || error.line == tested_line { independent.push(error.clone()) }
+        if !shared || tested_lines.contains(error.line) { independent.push(error.clone()) }
     }
     move independent
 }
@@ -113,7 +115,7 @@ priv fn record_errors_551(text: str) -> Vec<Problem> fails { std.sys.IoError } {
 
 priv fn record_result_551(text: str, move parsed: Parsed, details: bool) -> (Vec<Notice>, Vec<Problem>)
     fails { std.sys.IoError } {
-    let isolation = Isolation551 { restore_values: true }
+    let isolation = Isolation551 {}
     checked_fixture_551(text, move parsed, details, mut isolation)?
 }
 
@@ -123,12 +125,12 @@ priv fn checked_fixture_551(text: str, move parsed: Parsed, details: bool, mut i
         let original = check_records_551(parsed.clone(), details, LegacySchema {})?
         recheck_551(parsed, details, move original, mut isolation)?
     }
-    if text.contains(" SUBM\n") { problems = independent_errors_551(text, move problems, isolation.tested_line)? }
+    if text.contains(" SUBM\n") { problems = independent_errors_551(text, move problems, isolation.tested_lines)? }
     (move notices, move problems)
 }
 
 priv fn field_errors_551(text: str, line: u64) -> Vec<Problem> fails { std.sys.IoError } {
-    let isolation = Isolation551 { tested_line: line, restore_values: true }
+    let isolation = Isolation551 { tested_lines: [line] }
     let (_, errors) = checked_fixture_551(text, parse_551(text, false), false, mut isolation)?
     move errors
 }

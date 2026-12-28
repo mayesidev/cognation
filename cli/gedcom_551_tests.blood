@@ -39,10 +39,12 @@ test "validate accepts GEDCOM 5.5.1 files in each chapter 3 encoding" {
     finish_report(report, "5.5.1 file validation")
 }
 
-priv fn independent_diagnostics_551(text: str, diagnostics: str) -> str fails { std.sys.IoError, std.Malformed } {
+priv fn independent_diagnostics_551(text: str, diagnostics: str, expected: Vec<(u64, str)>)
+    -> str fails { std.sys.IoError, std.Malformed } {
     if diagnostics != fixture_diagnostics_551(text)? { return diagnostics.clone() }
     let parsed = parse_file_551(text, header_551(text), true)
     let isolation = Isolation551 {}
+    for (line, _) in expected { isolation.tested_lines.push(line) }
     let (_, errors, changed) = provide { std.sys.Random.Fixed } {
         recheck_551(parsed, true, ([], violations(text)?), mut isolation)?
     }
@@ -66,7 +68,7 @@ priv fn check_diagnostics_551(text: str, diagnostics: str, expected: Vec<(u64, s
     }
     compare_rule(mut report, "CLI file order", "ascending line numbers",
         if ordered { "ascending line numbers" } else { diagnostics.clone() })
-    let lines = independent_diagnostics_551(text, diagnostics)?.lines()
+    let lines = independent_diagnostics_551(text, diagnostics, expected)?.lines()
     compare_rule(mut report, "diagnostic count", "${expected.len()}", "${lines.len()}")
     for (line, reason) in expected {
         let actual = for diagnostic in lines {
