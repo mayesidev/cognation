@@ -31,6 +31,7 @@ priv fn fixture_forbids_551(context: str) -> bool fails { std.sys.IoError } {
 }
 
 priv fn blocked_value_551(example: str) -> bool fails { std.sys.IoError } {
+    if !example.starts_with("0 HEAD") { return false }
     let line = example.split("{value}")[0].lines().len()
     fixture_forbids_551(fixture_path_551(example, line))?
 }
@@ -45,17 +46,22 @@ priv fn legacy_accept(mut report: Report, rule: str, text: str) fails { std.sys.
 
 priv fn legacy_reject(mut report: Report, rule: str, text: str, line: u64, reason: str) fails { std.sys.IoError } {
     let errors = case_errors_551(text)?
+    compare_field_result_551(mut report, rule, text, errors, line, reason)
+}
+
+priv fn compare_field_result_551(mut report: Report, rule: str, text: str, errors: Vec<Problem>, line: u64, reason: str) {
     let _ = report.rules.insert(rule.clone())
-    if errors.len() == 1 && errors[0].line == line && errors[0].message.contains(reason) { return }
+    if reason.is_empty() && errors.is_empty() { return }
+    if !reason.is_empty() && errors.len() == 1 && errors[0].line == line && errors[0].message.contains(reason) { return }
+    let expected = if reason.is_empty() { "accepted" } else { "line $line, $reason" }
     let actual: Vec<str> = []
     for error in errors { actual.push("line ${error.line}: ${error.message}") }
-    report.failures.push_entry(rule.clone(),
-        "expected line $line, $reason, got ${std.json.encode(actual)}\n${std.json.encode(text)}")
+    report.failures.push_entry(rule.clone(), "expected $expected, got ${std.json.encode(actual)}\n${std.json.encode(text)}")
 }
 
 priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, valid: bool)
     fails { std.sys.IoError } {
-    let example = value_example_551(primitive)
+    let example = value_records_551(primitive)
     if example.is_empty() {
         compare_rule(mut report, primitive, "a GEDCOM example", "missing fixture")
         return
@@ -65,10 +71,25 @@ priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, vali
         compare_rule(mut report, primitive, "$value valid=$valid", "$value valid=${error.is_empty()}")
         return
     }
+    let reason = if valid { "" } else { primitive }
+    check_field_value_551(mut report, primitive, example, value, reason)?
+}
+
+priv fn check_field_value_551(mut report: Report, primitive: str, example: str, value: str, reason: str)
+    fails { std.sys.IoError } {
     let text = example.replace("{value}", value)
-    if valid { legacy_accept(mut report, primitive, text)? }
-    else {
-        let line = example.split("{value}")[0].lines().len()
-        legacy_reject(mut report, primitive, text, line, primitive)?
+    let line = example.split("{value}")[0].lines().len()
+    let (_, errors) = check_record_fields_551(text, parse_551(text))?
+    compare_field_result_551(mut report, primitive, text, errors, line, reason)
+}
+
+priv fn check_record_fields_551(text: str, move parsed: Parsed) -> (Vec<Notice>, Vec<Problem>) fails { std.sys.IoError } {
+    let problems = move parsed.problems
+    let records = provide { std.sys.Random.Fixed } {
+        index_records(parsed.nodes, parsed.lost_record, mut problems)?
     }
+    let notices: Vec<Notice> = []
+    let _ = legacy_structures(parsed.nodes, records, true, mut notices, mut problems)
+    if text.starts_with("0 HEAD") { problems = independent_errors_551(text, move problems)? }
+    (move notices, move problems)
 }
