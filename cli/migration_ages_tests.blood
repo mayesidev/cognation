@@ -25,7 +25,30 @@ test "migration guide stillbirth respects existing birth types and death ages in
     }
     guide_example(mut report, "birth type already present", "${person}1 BIRT\n2 TYPE Twin\n$source",
         "${person}1 DEAT\n2 AGE 0y\n1 BIRT\n2 TYPE Twin\n$result", "Reconcile")?
+    let marked = "1 BIRT\n2 AGE STILLBORN\n1 DEAT\n2 AGE STILLBORN\n"
+    let notes = "1 BIRT\n2 NOTE Stillborn\n1 DEAT\n2 NOTE Stillborn\n"
+    guide_example(mut report, "conflicting accounts", "$person$marked$other", "$person$notes$other", "Reconcile")?
     finish_report(report, "https://gedcom.io/migrate/#age-words")
+}
+
+test "stillbirth details stay with the dated account that supplied the age" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n"
+    for (tag, detail, missing) in [("BIRT", "TYPE Stillborn", "1 DEAT\n2 AGE 0y\n"),
+        ("DEAT", "AGE 0y", "1 BIRT\n2 TYPE Stillborn\n")] {
+        let a = "1 $tag\n2 DATE 1 JAN 1900\n2 SOUR Register A\n"
+        let b = "1 $tag\n2 DATE 1 JAN 1880\n2 AGE STILLBORN\n2 SOUR Register B\n"
+        let kept = "1 $tag\n2 DATE 1 JAN 1900\n2 SOUR"
+        let converted = "1 $tag\n2 $detail\n2 DATE 1 JAN 1880\n2 NOTE Stillborn\n2 SOUR"
+        guide_example(mut report, "$tag A then B", "$person$a$b",
+            "$person$missing$kept @C1@\n$converted @C2@\n0 @C1@ SOUR\n1 TITL Register A\n0 @C2@ SOUR\n1 TITL Register B\n", "stillbirth")?
+        guide_example(mut report, "$tag B then A", "$person$b$a",
+            "$person$missing$converted @C1@\n$kept @C2@\n0 @C1@ SOUR\n1 TITL Register B\n0 @C2@ SOUR\n1 TITL Register A\n", "stillbirth")?
+        let marked = "1 $tag\n2 AGE STILLBORN\n"
+        let result = "1 $tag\n2 $detail\n2 NOTE Stillborn\n"
+        guide_example(mut report, "$tag both marked", "$person$marked$marked", "$person$missing$result$result", "stillbirth")?
+    }
+    finish_report(report, "GEDCOM 5.5.1 pp. 20–21, GEDCOM 7 AGE and https://gedcom.io/migrate/#age-words")
 }
 
 test "migration guide family-event stillbirth applies only to the identified spouse" {

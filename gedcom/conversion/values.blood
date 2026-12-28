@@ -95,6 +95,7 @@ priv fn role_code(value: str) -> str {
         "MOTHER" => "MOTH",
         "HUSBAND" => "HUSB",
         "SPOUSE" => "SPOU",
+        "TWIN" | "TRIPLET" | "QUADRUPLET" => "MULTIPLE",
         "GODPARENT" | "GODMOTHER" | "GODFATHER" => "GODP",
         "NEIGHBOR" | "NEIGHBOUR" => "NGHBR",
         _ if contains_token(choices("ROLE"), name) => move name,

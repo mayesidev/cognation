@@ -53,56 +53,55 @@ priv fn index_stillbirths(doc: LegacyDocument, mut out: Conversion) {
     }
 }
 
-// https://gedcom.io/migrate/#age-words applies the exceptions across all
-// events for this person, including events after the preferred one.
-priv fn plan_stillbirth(doc: LegacyDocument, person: u64, age: u64, mut out: Conversion) {
-    let birth_type = false
-    let death_age = false
+// Separate accounts can disagree (5.5.1 pp. 20–21). Keep each detail with
+// the event that supplied it, after checking all accounts for conflicts.
+priv fn plan_stillbirth(doc: LegacyDocument, person: u64, age: u64, tag: str, mut out: Conversion) {
+    let first: Option<u64> = .None
+    let marked: Vec<u64> = []
+    let existing = false
     for event in doc.structures[person].children {
-        match doc.nodes[event].tag {
-            "BIRT" => {
-                if out.birth.is_none() { out.birth = .Some(event) }
-                if first_child(doc, event, "TYPE") is .Some(index) {
-                    birth_type = true
-                    if std.text.ascii_lower_str(doc.nodes[index].value) != "stillborn" {
-                        report_conversion(mut out, doc.nodes[index].line, "Kept this birth type. Reconcile it with STILLBORN on line ${doc.nodes[age].line}.")
-                    }
+        if doc.nodes[event].tag != tag { continue }
+        if first.is_none() { first = .Some(event) }
+        if first_child(doc, event, "AGE") is .Some(index) {
+            let value = std.text.ascii_lower_str(doc.nodes[index].value)
+            if value == "stillborn" {
+                marked.push(event)
+            } else if tag == "DEAT" {
+                existing = true
+                if value != "0y" && value != "0d" {
+                    report_conversion(mut out, doc.nodes[index].line, "Kept this death age. Reconcile it with STILLBORN on line ${doc.nodes[age].line}.")
                 }
-            },
-            "DEAT" => {
-                if out.death.is_none() { out.death = .Some(event) }
-                if first_child(doc, event, "AGE") is .Some(index) {
-                    let value = std.text.ascii_lower_str(doc.nodes[index].value)
-                    if value == "stillborn" { continue }
-                    death_age = true
-                    if value != "0y" && value != "0d" {
-                        report_conversion(mut out, doc.nodes[index].line, "Kept this death age. Reconcile it with STILLBORN on line ${doc.nodes[age].line}.")
-                    }
-                }
-            },
-            _ => ()
+            }
+        }
+        if tag == "BIRT" && first_child(doc, event, "TYPE") is .Some(index) {
+            existing = true
+            if std.text.ascii_lower_str(doc.nodes[index].value) != "stillborn" {
+                report_conversion(mut out, doc.nodes[index].line, "Kept this birth type. Reconcile it with STILLBORN on line ${doc.nodes[age].line}.")
+            }
         }
     }
-    if out.birth.is_none() {
-        emit_line(mut out, age, 1, "BIRT")
-        emit_line(mut out, age, 2, "TYPE", "Stillborn")
+    if existing { return }
+    if first is .Some(event) {
+        if marked.is_empty() { marked.push(event) }
+        for target in marked { let _ = out.stillbirth_events.insert(target) }
+    } else {
+        emit_line(mut out, age, 1, tag)
+        emit_stillbirth_detail(mut out, age, tag)
     }
-    if out.death.is_none() {
-        emit_line(mut out, age, 1, "DEAT")
-        emit_line(mut out, age, 2, "AGE", "0y")
-    }
-    if birth_type { out.birth = .None }
-    if death_age { out.death = .None }
+}
+
+priv fn emit_stillbirth_detail(mut out: Conversion, i: u64, tag: str) {
+    if tag == "BIRT" { emit_line(mut out, i, 2, "TYPE", "Stillborn") }
+    else { emit_line(mut out, i, 2, "AGE", "0y") }
 }
 
 priv fn stillbirth_details(doc: LegacyDocument, i: u64, level: u64, mut out: Conversion) {
     if level == 0 {
-        out.birth = .None
-        out.death = .None
-        if out.stillbirths.lookup(i) is .Some(age) { plan_stillbirth(doc, i, age, mut out) }
-    } else if out.birth is .Some(event) && i == event {
-        emit_line(mut out, i, 2, "TYPE", "Stillborn")
-    } else if out.death is .Some(event) && i == event {
-        emit_line(mut out, i, 2, "AGE", "0y")
+        if out.stillbirths.lookup(i) is .Some(age) {
+            plan_stillbirth(doc, i, age, "BIRT", mut out)
+            plan_stillbirth(doc, i, age, "DEAT", mut out)
+        }
+    } else if out.stillbirth_events.contains(i) {
+        emit_stillbirth_detail(mut out, i, doc.nodes[i].tag)
     }
 }

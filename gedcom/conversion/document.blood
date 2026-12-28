@@ -19,8 +19,7 @@ priv struct Conversion {
     system: str = "",
     moved: bool,
     stillbirths: Map<u64, u64> = Map.new(),
-    birth: Option<u64> = .None,
-    death: Option<u64> = .None,
+    stillbirth_events: Set<u64> = Set.new(),
 }
 
 priv fn report_conversion(mut out: Conversion, line: u64, move message: str, blocking: bool = false) {

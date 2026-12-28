@@ -28,8 +28,11 @@ test "migration guide RELA keeps the relationship wording with its ROLE" {
     let report = Report {}
     let person = "0 @I1@ INDI\n1 ASSO @I2@\n"
     let other = "0 @I2@ INDI\n1 NAME Jo\n"
-    for (relation, role) in [("Witness", "WITN\n3 PHRASE Witness"), ("Honorary uncle", "OTHER\n3 PHRASE Honorary uncle")] {
-        guide_example(mut report, relation, "${person}2 RELA $relation\n$other", "${person}2 ROLE $role\n$other")?
+    // GEDCOM 7 §3.4 ROLE uses MULTIPLE for siblings from the same pregnancy.
+    for (relation, role) in [("Witness", "WITN"), ("Honorary uncle", "OTHER"),
+        ("Twin", "MULTIPLE"), ("Triplet", "MULTIPLE"), ("Quadruplet", "MULTIPLE")] {
+        guide_example(mut report, relation, "${person}2 RELA $relation\n$other",
+            "${person}2 ROLE $role\n3 PHRASE $relation\n$other")?
     }
     finish_report(report, "https://gedcom.io/migrate/#rela")
 }
