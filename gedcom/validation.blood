@@ -20,19 +20,16 @@ pub struct Violations {
 
 priv fn assess_text(text: str, details: bool) -> Assessment needs { std.sys.Random, Images }
     fails { Violations, std.sys.IoError } {
-    if header_551(text).declared { return assess_551(text, details, [])? }
+    let header = header_551(text)
+    if header.declared { return assess_551(text, header, details)? }
     assess_7(text, details, .None)?
 }
 
 priv fn assess_bytes(bytes: [u8], details: bool) -> Assessment needs { std.sys.Random, Images }
     fails { std.Malformed, Violations, std.sys.IoError } {
     let header = header_551(bytes)
-    if header.declared {
-        let (text, problems) = decode_551(bytes, header)
-        return assess_551(text, details, move problems)?
-    }
-    let text = std.text.from_utf8_slice(bytes)?
-    if details { inspect(text)? } else { validate(text)? }
+    if header.declared { return assess_551(bytes, header, details)? }
+    assess_7(std.text.from_utf8_slice(bytes)?, details, .None)?
 }
 
 priv fn check_document(mut parsed: Parsed) {
