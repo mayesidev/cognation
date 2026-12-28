@@ -42,16 +42,11 @@ test "5.5.1 pp. 46–48 allow the original date phrase in a NOTE under DATE_VALU
     finish_gedcom_report(report, "5.5.1 DATE_VALUE")
 }
 
-test "5.5.1 pp. 31–35 event detail occurrences for every family event" {
+test "5.5.1 pp. 31–35 event detail occurrences for family events, individual events and attributes" {
     let report = Report {}
     check_contexts_551(mut report, family_event_contexts_551())?
-    finish_gedcom_report(report, "5.5.1 FAMILY_EVENT_DETAIL")
-}
-
-test "5.5.1 pp. 31–35 event detail occurrences for every individual event and attribute" {
-    let report = Report {}
     check_contexts_551(mut report, individual_event_contexts_551())?
-    finish_gedcom_report(report, "5.5.1 INDIVIDUAL_EVENT_DETAIL")
+    finish_gedcom_report(report, "5.5.1 EVENT_DETAIL")
 }
 
 test "5.5.1 pp. 31–32, 34 and 40 distinguish associations, pedigree, event and spouse links" {

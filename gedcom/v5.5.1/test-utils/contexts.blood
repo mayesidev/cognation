@@ -173,7 +173,7 @@ priv fn add_event_551(mut contexts: Vec<Context551>, record: str, tag: str, valu
     }
     let document = "0 @A@ $record\n1 $tag$value\n{children}$targets"
     add_context_551(mut contexts, "$record.$tag", kind, document, Examples551 {
-        required: move required, optional: move optional, repeatable: move repeatable,
+        declaration: "EVENT_DETAIL", required: move required, optional: move optional, repeatable: move repeatable,
         up_to_three: ["2 PHON 1", "2 EMAIL a@@b", "2 FAX 1", "2 WWW x"]
     })
 }
@@ -232,7 +232,8 @@ priv fn ordinance_contexts_551() -> Vec<Context551> {
             link = "2 FAMC @F@\n"
         }
         add_context_551(mut contexts, tag, kind, "$start{children}$family", Examples551 {
-            required: move required, optional: ["2 DATE 1900", "2 TEMP ABC", "2 PLAC City", "2 STAT COMPLETED\n3 DATE 1 JAN 1900"],
+            declaration: "LDS ordinances", required: move required,
+            optional: ["2 DATE 1900", "2 TEMP ABC", "2 PLAC City", "2 STAT COMPLETED\n3 DATE 1 JAN 1900"],
             repeatable: ["2 NOTE Text", "2 SOUR Book"]
         })
         let status = "$start${link}2 STAT COMPLETED\n{children}$family"
