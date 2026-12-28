@@ -27,7 +27,7 @@ priv fn legacy_structures(nodes: Vec<Structure>, records: Records, details: bool
             .None
         } else if node.level == 0 {
             if node.tag == "SUBN" {
-                if submission { problems.push(problem(node.line, .Legacy { rule: "at most one SUBN record is allowed" })) }
+                if submission { problems.push(problem_551(node.line, .RepeatedSubmission)) }
                 submission = true
             } else if node.tag != "HEAD" && node.tag != "TRLR" {
                 data = true
@@ -42,9 +42,7 @@ priv fn legacy_structures(nodes: Vec<Structure>, records: Records, details: bool
             if node.tag == "CONC" && i > 0 && !node.after_recovery &&
                 (i - 1 == parent || nodes[i - 1].tag == "CONC" || nodes[i - 1].tag == "CONT") &&
                 nodes[i - 1].value.ends_with(" ") {
-                problems.push(problem(nodes[i - 1].line, .Legacy {
-                    rule: "carry the trailing space to the start of the next CONC value"
-                }))
+                problems.push(problem_551(nodes[i - 1].line, .SplitSpace))
             }
             check_legacy_value(node, spec, records, nodes, details, mut resolved, mut notices, mut problems)
         } else if node.pointer {
@@ -62,7 +60,7 @@ priv fn legacy_structures(nodes: Vec<Structure>, records: Records, details: bool
     }
     finish_legacy_frames(mut stack, nodes, 0, details, mut notices, mut problems)
     if !data && !records.incomplete {
-        problems.push(problem(1, .Legacy { rule: "HEAD and TRLR must enclose at least one data record" }))
+        problems.push(problem_551(1, .MissingRecord))
     }
     move structures
 }
@@ -77,7 +75,7 @@ priv fn legacy_root(node: Structure, mut problems: Vec<Problem>) -> Option<Legac
         return .None
     }
     if node.xref.is_empty() {
-        problems.push(problem(node.line, .Legacy { rule: "${node.tag} record requires a cross-reference identifier" }))
+        problems.push(problem_551(node.line, .MissingIdentifier { tag: node.tag.clone() }))
     }
     let primitive = if node.tag == "NOTE" { "SUBMITTER_TEXT" } else { "" }
     .Some(branch(node.tag.clone(), .Many, move primitive, "record-${node.tag}"))
@@ -94,8 +92,8 @@ priv fn legacy_child(mut frame: LegacyFrame, parent: Structure, node: Structure,
         match rule.count {
             .Required | .Optional if seen > 1 =>
                 problems.push(problem(node.line, .DuplicateChild { parent: parent.tag.clone(), child: node.tag.clone() })),
-            .UpToThree if seen > 3 => problems.push(problem(node.line, .Legacy {
-                rule: "${parent.tag} permits at most three ${node.tag} lines"
+            .UpToThree if seen > 3 => problems.push(problem_551(node.line, .TooManyChildren {
+                parent: parent.tag.clone(), tag: node.tag.clone()
             })),
             _ => ()
         }

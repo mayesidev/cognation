@@ -43,7 +43,7 @@ priv fn check_551_decoding(mut report: Report, label: str, bytes: [u8], text: st
     compare_rule(mut report, "$label text", text, decoded)
 }
 
-priv fn check_551_encoding_error(mut report: Report, label: str, bytes: [u8], line: u64, rule: str) {
+priv fn check_551_encoding_error(mut report: Report, label: str, bytes: [u8], line: u64, rule: Problem551) {
     let (_, errors) = decode_551(bytes, header_551(bytes))
     compare_problem_kinds(mut report, "encoding mismatch", label, errors, [.Legacy { rule: rule.clone() }])
     if errors.len() == 1 { compare_rule(mut report, label, "line $line", "line ${errors[0].line}") }
@@ -112,17 +112,17 @@ test "5.5.1 chapter 3 reports encoding conflicts at CHAR or at the contradictory
     let header = "0 HEAD\n\r1 GEDC\r2 VERS 5.5.1\r\n1 CHAR"
     for charset in ["ASCII", "ANSEL", "UNICODE"] {
         check_551_encoding_error(mut report, "UTF-8 BOM $charset", "\u{FEFF}$header $charset\n", 4,
-            "CHAR $charset conflicts with the UTF-8 encoding")
+            .ConflictingCharset { declared: charset.clone(), actual: "UTF-8" })
     }
     check_551_encoding_error(mut report, "narrow bytes", "$header UNICODE\n", 4,
-        "CHAR UNICODE conflicts with the UTF-8 encoding")
+        .ConflictingCharset { declared: "UNICODE", actual: "UTF-8" })
     check_551_encoding_error(mut report, "UTF-16 BOM", unicode_551_fixture("$header UTF-8\n", true, true), 4,
-        "CHAR UTF-8 conflicts with the UNICODE encoding")
+        .ConflictingCharset { declared: "UTF-8", actual: "UNICODE" })
     let reversed = std.bytes.Bytes.new()
     reversed.push_u16_be(0xFEFF)
     reversed.push_bytes(unicode_551_fixture("$header UNICODE\n", true, false))
     check_551_encoding_error(mut report, "wrong byte order", reversed, 1,
-        "byte order mark conflicts with the encoded header")
+        .ConflictingBom)
     finish_gedcom_report(report, "5.5.1 encoding mismatch")
 }
 
@@ -138,7 +138,7 @@ test "5.5.1 chapter 3 illegal sequences before and after CHAR retain physical li
         bytes.push_str("\n0 TRLR\n")
         let (text, errors) = decode_551(bytes, header_551(bytes))
         let label = "$charset $bad"
-        let expected = ProblemKind.Legacy { rule: "invalid $charset byte sequence" }
+        let expected = ProblemKind.Legacy { rule: .InvalidEncoding { encoding: charset.clone() } }
         compare_rule(mut report, label, "2 errors", "${errors.len()} errors")
         compare_problem(mut report, label, "before CHAR", errors.get_cloned(0), 2, expected)
         compare_problem(mut report, label, "after CHAR", errors.get_cloned(1), 6, expected)

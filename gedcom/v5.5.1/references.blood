@@ -8,8 +8,8 @@ priv fn check_legacy_pointer(node: Structure, primitive: str, records: Records, 
     let target = resolve_pointer(node, primitive, records, nodes)?
     if target is .Some(index) && nodes[index].level != 0 {
         let expected = primitive[1..primitive.len()]
-        fail problem(node.line, .Legacy {
-            rule: "${node.tag} points to a substructure on line ${nodes[index].line}, expected $expected record"
+        fail problem_551(node.line, .NestedTarget {
+            tag: node.tag.clone(), line: nodes[index].line, expected: expected.clone()
         })
     }
     target
@@ -28,5 +28,5 @@ priv fn check_ancestral_file_address(nodes: Vec<Structure>, structures: Vec<Reso
     for child in structures[index].children {
         if contains_token("ADDR PHON EMAIL FAX WWW", nodes[child].tag) { return }
     }
-    problems.push(problem(nodes[index].line, .Legacy { rule: "the ANSTFILE submitter requires ADDR" }))
+    problems.push(problem_551(nodes[index].line, .MissingSubmitterAddress))
 }

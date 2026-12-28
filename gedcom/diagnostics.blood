@@ -8,7 +8,7 @@ pub struct Problem {
 
 @derive(Eq)
 pub enum ProblemKind {
-    Legacy { rule: str },
+    Legacy { rule: Problem551 },
     ForbiddenCharacter,
     BlankLine,
     IndentedLine,
@@ -70,7 +70,7 @@ priv fn problem(line: u64, move kind: ProblemKind) -> Problem {
 
 priv fn problem_message(kind: ProblemKind) -> str {
     match kind {
-        .Legacy { rule } => "GEDCOM 5.5.1: $rule",
+        .Legacy { rule } => "GEDCOM $VERSION_551: ${message_551(rule)}",
         .ForbiddenCharacter => "forbidden character in GEDCOM line",
         .BlankLine => "blank lines are not allowed",
         .IndentedLine => "the level must start in column 1 without indentation",
