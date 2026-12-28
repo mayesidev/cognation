@@ -31,7 +31,7 @@ priv fn fixture_forbids_551(context: str) -> bool fails { std.sys.IoError } {
 }
 
 priv fn blocked_value_551(example: str) -> bool fails { std.sys.IoError } {
-    if !example.starts_with("0 HEAD") { return false }
+    if !example.contains("0 @S@ SUBM") { return false }
     let line = example.split("{value}")[0].lines().len()
     fixture_forbids_551(fixture_path_551(example, line))?
 }
@@ -84,12 +84,7 @@ priv fn check_field_value_551(mut report: Report, primitive: str, example: str, 
 }
 
 priv fn check_record_fields_551(text: str, move parsed: Parsed) -> (Vec<Notice>, Vec<Problem>) fails { std.sys.IoError } {
-    let problems = move parsed.problems
-    let records = provide { std.sys.Random.Fixed } {
-        index_records(parsed.nodes, parsed.lost_record, mut problems)?
-    }
-    let notices: Vec<Notice> = []
-    let _ = legacy_structures(parsed.nodes, records, true, mut notices, mut problems)
-    if text.starts_with("0 HEAD") { problems = independent_errors_551(text, move problems)? }
+    let (notices, problems) = provide { std.sys.Random.Fixed } { check_records_551(move parsed, true)? }
+    if text.contains("0 @S@ SUBM") { problems = independent_errors_551(text, move problems)? }
     (move notices, move problems)
 }
