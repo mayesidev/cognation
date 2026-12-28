@@ -36,22 +36,44 @@ test "5.5.1 pp. 10–17 and 21 malformed lines report the violated production" {
         ("0", .MissingTag), ("0 @I@", .MissingTag), ("00 HEAD", .InvalidLevel),
         ("100 NOTE", .Legacy { rule: .InvalidLevel }),
         ("0 NOTE ", .MissingValue { tag: "NOTE" }),
-        ("0 NOTE a\ttext", .ForbiddenCharacter), ("0 NOTE a\u{007F}", .ForbiddenCharacter),
         ("0 NOTE a@b", .Legacy { rule: .UnescapedAt }),
         ("0 DATE @#DJULIAN 1900", .Legacy { rule: .UnterminatedEscape }),
         ("0 DATE @#DJULIAN@", .Legacy { rule: .InvalidEscape }),
         ("0 DATE @#@ 1", .Legacy { rule: .InvalidEscape }),
-        ("3 NOTE a", .SkippedParent), ("0 @I@ INDI\n2 NAME A", .SkippedParent)
+        ("3 NOTE a", .SkippedParent)
     ]
     for (raw, expected) in cases {
         check_551_line(mut report, "line grammar", raw, "\n", [expected.clone()])
     }
-    for raw in ["0 _A-B", "0 _a"] {
-        check_551_line(mut report, "tag alphabet", raw, "\n", [
-            .Legacy { rule: .InvalidTag }
-        ])
-    }
     finish_gedcom_report(report, "5.5.1 pp. 10–17 physical lines")
+}
+
+test "5.5.1 pp. 12–14 any_char excludes ASCII controls and uses @@ for a literal at sign" {
+    let report = Report {}
+    for code in 0..128 {
+        if code == 10 || code == 13 { continue }
+        let character = ""
+        std.text.push_scalar(mut character, code.to_u32())
+        let text = if character == "@" { "@@" } else { character.clone() }
+        let expected: Vec<ProblemKind> = if code < 32 || code == 127 { [.ForbiddenCharacter] } else { [] }
+        check_551_line(mut report, "any_char", "0 NOTE a${text}b", "\n", expected)
+    }
+    finish_gedcom_report(report, "5.5.1 line_item")
+}
+
+test "5.5.1 pp. 11–13, 17 and 21 allow lowercase alphanum in identifiers but require uppercase tags" {
+    let report = Report {}
+    let uppercase = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789"
+    let alphanum = "${uppercase}abcdefghijklmnopqrstuvwxyz"
+    for code in 33..127 {
+        let character = ""
+        std.text.push_scalar(mut character, code.to_u32())
+        let tag_errors: Vec<ProblemKind> = if uppercase.contains(character) { [] } else { [.Legacy { rule: .InvalidTag }] }
+        let id_errors: Vec<ProblemKind> = if alphanum.contains(character) { [] } else { [.Legacy { rule: .InvalidIdentifier }] }
+        check_551_line(mut report, "tag", "0 _A${character}B", "\n", tag_errors)
+        check_551_line(mut report, "xref_ID", "0 @${character}1@ INDI", "\n", id_errors)
+    }
+    finish_gedcom_report(report, "5.5.1 alphanum")
 }
 
 test "5.5.1 pp. 11–17 XREF and pointer allow 22 characters with initial alphanum" {
@@ -74,10 +96,13 @@ test "5.5.1 pp. 11–17 XREF and pointer allow 22 characters with initial alphan
     finish_gedcom_report(report, "5.5.1 XREF")
 }
 
-test "5.5.1 pp. 10–13 allow levels through 99" {
+test "5.5.1 pp. 10–15 allow levels through 99 and increases of at most one" {
     let report = Report {}
     let chain = "0 _ROOT abc"
-    for i in 1..100 { chain.push("\n$i 1MIXED_TAG abc") }
+    for i in 1..100 {
+        if i < 99 { check_551_line(mut report, "skipped level", "$chain\n${i + 1} NAME A", "\n", [.SkippedParent]) }
+        chain.push("\n$i 1MIXED_TAG abc")
+    }
     check_551_line(mut report, "levels", chain, "\n", [])
     check_551_line(mut report, "levels", "$chain\n100 NAME A", "\n", [.Legacy { rule: .InvalidLevel }])
     finish_gedcom_report(report, "5.5.1 levels")
