@@ -197,3 +197,19 @@ priv fn compare_value_error_551(mut report: Report, rule: str, error: Option<Pro
     }
     compare_rule(mut report, rule, expected, actual)
 }
+
+priv fn file_errors_551(bytes: [u8]) -> Vec<Problem> fails { std.sys.IoError, std.Malformed } {
+    file_problems_551(bytes, file_diagnostics_551(bytes)?, [])?
+}
+
+priv fn file_diagnostics_551(bytes: [u8]) -> Vec<Problem> fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Random.Fixed, NoImages } {
+        try {
+            let _ = assess_bytes(bytes, false)?
+            []
+        } catch {
+            Violations { problems } => move problems,
+            _ => ?
+        }
+    }
+}

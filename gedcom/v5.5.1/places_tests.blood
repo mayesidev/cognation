@@ -43,6 +43,55 @@ test "5.5.1 pp. 38–39 and 59 phonetic and romanized names follow the superior 
     finish_gedcom_report(report, "5.5.1 place name variations")
 }
 
+test "5.5.1 pp. 38–39 and 58–59 variations still follow FORM when PLAC cannot supply a name" {
+    let report = Report {}
+    let header = legacy_header_551().replace("1 CHAR", "1 PLAC\n2 FORM City, Country\n1 CHAR")
+    let single = header.replace("City, Country", "City")
+    let person = "0 @I@ INDI\n1 BIRT\n2 PLAC "
+    let local = "3 FORM City, Country\n"
+    let formats: Vec<(str, str, str, u64)> = [
+        ("", "", "", 0), ("", local.clone(), "", 4), ("", "", local, 6),
+        ("$header$SUBMITTER_551", "", "", 8), ("$single$SUBMITTER_551", "3 FORM City, Country\n", "", 15)
+    ]
+    for (tag, method) in [("FONE", "kana"), ("ROMN", "romaji")] {
+        for (start, before, after, form_line) in formats {
+            for pointer in ["@S@", "@A,B,C@"] {
+                let prefix = "$start$person$pointer\n$before"
+                for value in ["Tokyo, Japan", "Tokyo"] {
+                    let text = "${prefix}3 $tag $value\n4 TYPE $method\n$after"
+                    let expected: Vec<ProblemKind> = [.UnexpectedPointer { tag: "PLAC" }]
+                    if form_line != 0 && value == "Tokyo" {
+                        expected.push(.Legacy { rule: .PlaceVariation {
+                            tag: tag.clone(), line: form_line, expected: 2, actual: 1
+                        }})
+                    }
+                    let example = "FORM line $form_line, PLAC $pointer, $tag $value"
+                    compare_problem_kinds(mut report, tag, example, record_errors_551(text)?, expected)
+                }
+            }
+        }
+        let missing = "${person}@S@\n3 $tag Tokyo, Japan\n"
+        compare_problem_kinds(mut report, "required TYPE", missing, record_errors_551(missing)?, [
+            .UnexpectedPointer { tag: "PLAC" }, .MissingChild { parent: tag.clone(), tag: tag.clone(), child: "TYPE" }
+        ])
+    }
+    finish_gedcom_report(report, "5.5.1 place variation hierarchy")
+}
+
+test "5.5.1 pp. 58–59 and 79 damaged PLAC text cannot determine the jurisdiction count" {
+    let report = Report {}
+    let file = legacy_document("0 @I@ INDI\n1 BIRT\n2 PLAC ?\n3 FORM City, Country\n3 ROMN Tokyo, Japan\n4 TYPE romaji\n")
+    let encoding = ProblemKind.Legacy { rule: .InvalidEncoding { encoding: "UTF-8" } }
+    for text in [file.clone(), file.replace("3 FORM City, Country\n", "")] {
+        compare_problem_kinds(mut report, "damaged PLAC", text, file_errors_551(damaged_utf8_551(text))?, [encoding.clone()])
+    }
+    let mismatch = file.replace("Tokyo, Japan", "Tokyo")
+    compare_problem_kinds(mut report, "local FORM", mismatch, file_errors_551(damaged_utf8_551(mismatch))?, [
+        encoding.clone(), .Legacy { rule: .PlaceVariation { tag: "ROMN", line: 13, expected: 2, actual: 1 } }
+    ])
+    finish_gedcom_report(report, "5.5.1 place recovery after encoding errors")
+}
+
 test "GEDCOM 5.5.1 p. 58 coordinates use directional prefixes and decimal degrees" {
     let report = Report {}
     for value in ["N18.150944", "N051.5000", "N090.0000", "S90.0", "n00.00", "S89.999999"] {

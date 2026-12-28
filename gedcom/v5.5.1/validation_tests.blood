@@ -72,22 +72,6 @@ test "5.5.1 pp. 23–24 a submission does not satisfy the minimum RECORD count" 
     finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
 }
 
-priv fn file_errors_551(bytes: [u8]) -> Vec<Problem> fails { std.sys.IoError, std.Malformed } {
-    file_problems_551(bytes, file_diagnostics_551(bytes)?, [])?
-}
-
-priv fn file_diagnostics_551(bytes: [u8]) -> Vec<Problem> fails { std.sys.IoError, std.Malformed } {
-    provide { std.sys.Random.Fixed, NoImages } {
-        try {
-            let _ = assess_bytes(bytes, false)?
-            []
-        } catch {
-            Violations { problems } => move problems,
-            _ => ?
-        }
-    }
-}
-
 test "5.5.1 pp. 11 and 78 file validation reports parser and decoder violations" {
     let report = Report {}
     let file = legacy_document("0 @N@ NOTE ${std.text.repeat("a", 243)}\n")
@@ -244,17 +228,6 @@ test "5.5.1 pp. 10–14, 23–24 and 77–79 recover header declarations and fol
     }
     finish_gedcom_report(report, "5.5.1 header recovery")
     assert cases.len() == 47
-}
-
-priv fn damaged_utf8_551(text: str) -> std.bytes.Bytes {
-    let bytes = std.bytes.Bytes.new()
-    let parts = text.split("?")
-    bytes.push_str(parts[0])
-    for i in 1..parts.len() {
-        bytes.push_byte(if i == 1 { 0xFF } else { 0xFE })
-        bytes.push_str(parts[i])
-    }
-    move bytes
 }
 
 test "5.5.1 pp. 11, 16, 26 and 79 invalid bytes cannot establish identifier or family links" {
