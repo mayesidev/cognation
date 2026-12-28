@@ -30,6 +30,8 @@ priv fn check_legacy_value(node: Structure, rule: LegacyRule, records: Records, 
         "" => "cannot have a value",
         "Y" if node.value != "Y" && node.value != "y" => "permits only Y or no value",
         "Y" => "",
+        "EVENT_DESCRIPTOR" if node.value == "N" || node.value == "n" =>
+            "cannot use N as a negative assertion that an event did not occur",
         "AGE_AT_EVENT" | "CHANGE_DATE" | "DATE_LDS_ORD" | "DATE_PERIOD" | "DATE_VALUE" |
         "ENTRY_RECORDING_DATE" | "PUBLICATION_DATE" | "TIME_VALUE" | "TRANSMISSION_DATE" =>
             legacy_date_error(primitive, node.value, mut review),

@@ -34,7 +34,7 @@ test "5.5.1 pp. 25 and 33–34 require attribute values even when TYPE is presen
     finish_gedcom_report(report, "5.5.1 INDIVIDUAL_ATTRIBUTE_STRUCTURE")
 }
 
-test "5.5.1 pp. 32–35 allow only the declared event assertions and descriptors" {
+test "5.5.1 pp. 32–36 and 70 allow Y on four event tags and prohibit N on events" {
     let report = Report {}
     for tag in ["BIRT", "CHR", "DEAT", "MARR"] {
         let owner = if tag == "MARR" { "FAM" } else { "INDI" }
@@ -42,8 +42,17 @@ test "5.5.1 pp. 32–35 allow only the declared event assertions and descriptors
         for body in [" Y\n", " y\n", "\n2 DATE 1900\n", "\n2 NOTE Unconfirmed\n"] {
             expect_valid_records_551(mut report, tag, "$parent$body")?
         }
-        expect_record_message_551(mut report, tag, "$parent N\n", 2, "only Y")?
+        for value in ["N", "n", "Lease"] {
+            expect_record_message_551(mut report, tag, "$parent $value\n", 2, "only Y")?
+        }
         expect_record_error_551(mut report, tag, "$parent\n", 2, .EmptyStructure { tag: tag.clone() })?
+    }
+    for owner in ["INDI", "FAM"] {
+        let event = "0 @1@ $owner\n1 EVEN"
+        expect_valid_records_551(mut report, "$owner EVEN", "$event Naturalization\n")?
+        for value in ["N", "n"] {
+            expect_record_message_551(mut report, "$owner EVEN", "$event $value\n", 2, "negative assertion")?
+        }
     }
     finish_gedcom_report(report, "5.5.1 event assertions")
 }
