@@ -32,3 +32,34 @@ test "5.5.1 pp. 25 and 33–34 require attribute values even when TYPE is presen
     }
     finish_gedcom_report(report, "5.5.1 INDIVIDUAL_ATTRIBUTE_STRUCTURE")
 }
+
+test "5.5.1 pp. 32–35 allow only the declared event assertions and descriptors" {
+    let report = Report {}
+    for tag in ["BIRT", "CHR", "DEAT", "MARR"] {
+        let owner = if tag == "MARR" { "FAM" } else { "INDI" }
+        let parent = "0 @1@ $owner\n1 $tag"
+        for body in [" Y\n", " y\n", "\n2 DATE 1900\n", "\n2 NOTE Unconfirmed\n"] {
+            legacy_accept(mut report, tag, legacy_document("$parent$body"))?
+        }
+        legacy_reject(mut report, tag, legacy_document("$parent N\n"), 11, "only Y")?
+        legacy_reject(mut report, tag, legacy_document("$parent\n"), 11, "value or a child")?
+    }
+    finish_gedcom_report(report, "5.5.1 event assertions")
+}
+
+test "5.5.1 pp. 32–35 EVEN accepts a descriptor while CENS does not" {
+    let report = Report {}
+    for owner in ["INDI", "FAM"] {
+        legacy_accept(mut report, "$owner EVEN", legacy_document("0 @1@ $owner\n1 EVEN Lease\n"))?
+        legacy_accept(mut report, "$owner EVEN", legacy_document("0 @1@ $owner\n1 EVEN\n2 TYPE Lease\n"))?
+        legacy_reject(mut report, "$owner CENS", legacy_document("0 @1@ $owner\n1 CENS Y\n"), 11, "cannot have a value")?
+    }
+    finish_gedcom_report(report, "5.5.1 events and p. 35 erratum")
+}
+
+test "5.5.1 pp. 25 and 61 SEX takes a literal value" {
+    let report = Report {}
+    legacy_accept(mut report, "literal", legacy_document("0 @I@ INDI\n1 SEX F\n"))?
+    legacy_reject(mut report, "pointer", legacy_document("0 @I@ INDI\n1 SEX @S@\n"), 11, "cannot contain a pointer")?
+    finish_gedcom_report(report, "5.5.1 SEX_VALUE")
+}

@@ -195,3 +195,11 @@ test "GEDCOM 5.5.1 pp. 41, 54, 56–58, 61 open values and field sizes permit us
     expect_legacy_value(mut report, "ROMANIZED_TYPE", "local convention", true)?
     finish_report(report, "GEDCOM 5.5.1 open values and size guidance")
 }
+
+test "5.5.1 p. 62 SOURCE_MEDIA_TYPE takes film even though the p. 76 sample uses Microfilm" {
+    let report = Report {}
+    let file = legacy_document("0 @R@ REPO\n1 NAME Archive\n0 @B@ SOUR\n1 REPO @R@\n2 CALN A\n3 MEDI film\n")
+    legacy_accept(mut report, "film", file)?
+    legacy_reject(mut report, "film", file.replace("MEDI film", "MEDI Microfilm"), 15, "SOURCE_MEDIA_TYPE")?
+    finish_gedcom_report(report, "5.5.1 repository citation")
+}
