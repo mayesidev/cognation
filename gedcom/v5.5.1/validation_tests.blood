@@ -129,11 +129,16 @@ priv fn compare_file_value_error_551(mut report: Report, rule: str, error: Optio
     compare_rule(mut report, rule, expected, actual)
 }
 
-test "5.5.1 pp. 10, 23 and 78 a malformed level before GEDC or CHAR preserves version and encoding" {
+test "5.5.1 pp. 10, 23 and 78 recover declarations with malformed levels or trailing spaces" {
     let report = Report {}
     let file = legacy_document("0 @N@ NOTE Caf{accent}e\n0 @I@ INDI\n1 SEX X\n").replace("UTF-8", "ANSEL")
-    for (tag, line) in [("GEDC", 4u64), ("CHAR", 7u64)] {
-        let parts = file.replace("1 $tag", "01 LANG English\n1 $tag").split("{accent}")
+    for (original, replacement, line) in [
+        ("1 GEDC", "01 LANG English\n1 GEDC", 4u64), ("1 CHAR", "01 LANG English\n1 CHAR", 7u64),
+        ("1 GEDC", "01 GEDC", 4u64), ("2 VERS", "02 VERS", 5u64), ("1 CHAR", "01 CHAR", 7u64),
+        ("2 VERS 5.5.1", "2 VERS 5.5.1 ", 5u64), ("1 CHAR ANSEL", "1 CHAR ANSEL ", 7u64)
+    ] {
+        let tag = std.json.encode(replacement)
+        let parts = file.replace(original, replacement).split("{accent}")
         let bytes = std.bytes.Bytes.new()
         bytes.push_str(parts[0])
         bytes.push_byte(0xE2)
@@ -146,11 +151,18 @@ test "5.5.1 pp. 10, 23 and 78 a malformed level before GEDC or CHAR preserves ve
             _ => ?
         }
         compare_rule(mut report, tag, "2 errors", "${errors.len()} errors")
-        compare_problem(mut report, tag, "level", errors.get_cloned(0), line, .InvalidLevel)
-        compare_file_value_error_551(mut report, tag, errors.get_cloned(1), 13, "SEX", "SEX_VALUE")
+        if replacement.starts_with("0") {
+            compare_problem(mut report, tag, "level", errors.get_cloned(0), line, .InvalidLevel)
+        } else if line == 5 {
+            compare_file_value_error_551(mut report, tag, errors.get_cloned(0), line, "VERS", "VERSION_NUMBER")
+        } else {
+            compare_file_value_error_551(mut report, tag, errors.get_cloned(0), line, "CHAR", "CHARACTER_SET")
+        }
+        let body_line: u64 = if replacement.contains("\n") { 13 } else { 12 }
+        compare_file_value_error_551(mut report, tag, errors.get_cloned(1), body_line, "SEX", "SEX_VALUE")
     }
     finish_gedcom_report(report, "5.5.1 header recovery")
-    assert report.rules.len() == 2
+    assert report.rules.len() == 7
 }
 
 priv fn damaged_utf8_551(text: str) -> std.bytes.Bytes {
