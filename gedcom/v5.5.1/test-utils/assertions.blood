@@ -67,22 +67,37 @@ priv fn expect_invalid_value_551(mut report: Report, rule: str, text: str, line:
     if errors.len() == 1 && errors[0].line == line &&
         errors[0].kind is .Legacy { rule: .InvalidValue { tag: field_tag, primitive: field_type, .. } } &&
         field_tag == tag && field_type == primitive { return }
+    field_failure_551(mut report, rule, text, line, "invalid $tag ($primitive)", errors)
+}
+
+priv fn field_failure_551(mut report: Report, rule: str, text: str, line: u64, expected: str, errors: Vec<Problem>) {
     let actual: Vec<str> = []
     for error in errors {
         actual.push(if error.line == line { error.message.clone() } else { "line ${error.line}: ${error.message}" })
     }
     let result = if actual.is_empty() { "accepted" } else { std.text.join(actual, ", ") }
-    let outcome = "expected invalid $tag ($primitive), got $result\n      "
+    let parents = fixture_location_551(text, line, true)
     let input = text.lines().get_cloned(line - 1) ?? text.clone()
-    let example = "${fixture_path_551(text, line)} line $line ${std.json.encode(input)}"
+    let location = if parents.is_empty() { "line $line" } else { "$parents / line $line" }
+    group_failure_551(mut report, rule, "expected $expected, got $result", location, std.json.encode(input))
+}
+
+priv fn group_failure_551(mut report: Report, rule: str, reason: str, location: str, example: str) {
+    let outcome = "$reason\n      "
+    let prefix = "$location "
     let groups = report.failures.remove(rule) ?? []
     let grouped = for group in mut groups {
         if group.starts_with(outcome) {
-            group.push(", $example")
+            let lines = group.lines()
+            if lines[lines.len() - 1].starts_with("      $prefix") {
+                group.push(", $example")
+            } else {
+                group.push("\n      $prefix$example")
+            }
             break true
         }
     } else { false }
-    if !grouped { groups.push("$outcome$example") }
+    if !grouped { groups.push("$outcome$prefix$example") }
     report.failures.insert(rule.clone(), move groups)
 }
 
@@ -155,7 +170,9 @@ priv fn expect_record_error_551(mut report: Report, rule: str, text: str, line: 
 }
 
 priv fn expect_valid_field_551(mut report: Report, rule: str, text: str, line: u64) fails { std.sys.IoError } {
-    check_record_case_551(mut report, rule, std.json.encode(text), text, line, .None)?
+    let errors = field_errors_551(text, line)?
+    let _ = report.rules.insert(rule.clone())
+    if !errors.is_empty() { field_failure_551(mut report, rule, text, line, "valid input", errors) }
 }
 
 priv fn expect_valid_records_551(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {

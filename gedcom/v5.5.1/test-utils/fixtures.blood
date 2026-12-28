@@ -11,6 +11,10 @@ priv fn legacy_document(records: str) -> str {
 }
 
 priv fn fixture_path_551(text: str, target: u64) -> str {
+    fixture_location_551(text, target, false)
+}
+
+priv fn fixture_location_551(text: str, target: u64, include_parents: bool) -> str {
     let path: Vec<str> = []
     let lines = text.lines()
     for i in 0..lines.len() {
@@ -24,8 +28,13 @@ priv fn fixture_path_551(text: str, target: u64) -> str {
         }
         if index >= words.len() || level > path.len() { continue }
         path.truncate(level)
-        path.push(words[index].clone())
-        if i + 1 == target { return std.text.join(path, ".") }
+        if include_parents {
+            if i + 1 == target { return std.text.join(path, " / ") }
+            path.push(lines[i].clone())
+        } else {
+            path.push(words[index].clone())
+            if i + 1 == target { return std.text.join(path, ".") }
+        }
     }
     ""
 }
