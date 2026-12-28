@@ -1,8 +1,31 @@
 namespace cognation
 
+priv fn legacy_header_551() -> str {
+    "0 HEAD\n1 SOUR Test\n1 SUBM @S@\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n"
+}
+
 priv fn legacy_document(records: str) -> str {
-    let header = "0 HEAD\n1 SOUR Test\n1 SUBM @S@\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n"
-    "${header}0 @S@ SUBM\n1 NAME Jo\n${records}0 TRLR\n"
+    "${legacy_header_551()}0 @S@ SUBM\n1 NAME Jo\n${records}0 TRLR\n"
+}
+
+priv fn fixture_path_551(text: str, target: u64) -> str {
+    let path: Vec<str> = []
+    let lines = text.lines()
+    for i in 0..lines.len() {
+        let words = lines[i].split(" ")
+        if words.len() < 2 { continue }
+        let level = std.num.parse_u64(words[0]) ?? continue
+        let index: u64 = 1
+        if words[1].starts_with("@") {
+            while index < words.len() && !words[index].ends_with("@") { index += 1 }
+            index += 1
+        }
+        if index >= words.len() || level > path.len() { continue }
+        path.truncate(level)
+        path.push(words[index].clone())
+        if i + 1 == target { return std.text.join(path, ".") }
+    }
+    ""
 }
 
 priv fn unicode_551_fixture(text: str, little: bool, bom: bool) -> std.bytes.Bytes {

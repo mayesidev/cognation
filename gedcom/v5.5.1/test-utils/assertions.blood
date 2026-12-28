@@ -1,19 +1,18 @@
 namespace cognation
 
 priv fn case_errors_551(text: str) -> Vec<Problem> fails { std.sys.IoError } {
-    independent_errors_551(violations(text)?)?
+    independent_errors_551(text, violations(text)?)?
 }
 
-priv fn independent_errors_551(move errors: Vec<Problem>) -> Vec<Problem> fails { std.sys.IoError } {
+priv fn independent_errors_551(text: str, move errors: Vec<Problem>) -> Vec<Problem> fails { std.sys.IoError } {
     if errors.is_empty() { return [] }
-    let baseline = violations(legacy_document(""))?
+    let fixture = legacy_document("")
+    let baseline = violations(fixture)?
     if baseline.is_empty() { return move errors }
     let independent: Vec<Problem> = []
     for error in errors {
         let shared = for issue in baseline {
-            if issue.kind != error.kind { continue }
-            if issue.line == error.line || issue.kind is .MissingChild { .. } ||
-                issue.kind is .ForbiddenChild { .. } {
+            if issue.kind == error.kind && fixture_path_551(fixture, issue.line) == fixture_path_551(text, error.line) {
                 break true
             }
         } else { false }
@@ -32,15 +31,8 @@ priv fn fixture_forbids_551(context: str) -> bool fails { std.sys.IoError } {
 }
 
 priv fn blocked_value_551(example: str) -> bool fails { std.sys.IoError } {
-    let path: Vec<str> = []
-    for line in example.lines() {
-        let words = line.split(" ")
-        path.truncate(std.num.parse_u64(words[0]) ?? 0)
-        let tag = if words[1].starts_with("@") { words[2] } else { words[1] }
-        path.push(tag.clone())
-        if line.contains("{value}") { return fixture_forbids_551(std.text.join(path, "."))? }
-    }
-    false
+    let line = example.split("{value}")[0].lines().len()
+    fixture_forbids_551(fixture_path_551(example, line))?
 }
 
 priv fn legacy_accept(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {
@@ -89,7 +81,7 @@ priv fn observed_notices_551(mut report: Report, rule: str, text: str, details: 
             move assessment.notices
         } catch {
             Violations { problems } => {
-                let errors = independent_errors_551(move problems)?
+                let errors = independent_errors_551(text, move problems)?
                 if !errors.is_empty() {
                     compare_rule(mut report, rule, "valid", "line ${errors[0].line}: ${errors[0].message}")
                     return []
