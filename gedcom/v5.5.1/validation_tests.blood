@@ -387,13 +387,8 @@ test "5.5.1 pp. 11–14 and 77 ANSEL marks cannot cross the tag delimiter" {
     let report = Report {}
     for (record, line) in [("0 @I@ INDI\n1 NOTE", 11u64), ("0 @N@ NOTE", 10u64)] {
         for value in ["? x", " ?x"] {
-            let text = legacy_document("$record$value\n").replace("UTF-8", "ANSEL")
-            let parts = text.split("?")
-            let bytes = std.bytes.Bytes.new()
-            bytes.push_str(parts[0])
-            bytes.push_byte(0xE2)
-            bytes.push_str(parts[1])
-            let errors = file_errors_551(bytes)?
+            let text = "$record$value\n"
+            let errors = file_errors_551(ansel_acute_551(text))?
             if value.starts_with("?") {
                 compare_single_problem_551(mut report, "tag delimiter", text, errors, line, .Legacy { rule: .InvalidTag })
             } else { compare_problem_kinds(mut report, "tag delimiter", text, errors, []) }
@@ -424,4 +419,50 @@ test "5.5.1 chapter 3 UNICODE files accept either byte order unless the BOM cont
     }
     finish_gedcom_report(report, "5.5.1 UNICODE files")
     assert report.rules.len() == 2
+}
+
+priv fn ansel_acute_551(records: str) -> std.bytes.Bytes {
+    let parts = legacy_document(records).replace("UTF-8", "ANSEL").split("?")
+    let bytes = std.bytes.Bytes.new()
+    for i in 0..parts.len() {
+        if i > 0 { bytes.push_byte(0xE2) }
+        bytes.push_str(parts[i])
+    }
+    move bytes
+}
+
+test "5.5.1 pp. 11–14 and 77 ANSEL references must begin with an alphanum before mark reordering" {
+    let report = Report {}
+    for id in ["@?A@", "@A?B@"] {
+        let person = "0 $id INDI\n1 NAME Jo\n"
+        let link = "0 @I@ INDI\n1 ALIA $id\n"
+        let identifiers = file_errors_551(ansel_acute_551(person))?
+        let pointers = file_errors_551(ansel_acute_551("$link$person"))?
+        if id == "@?A@" {
+            compare_single_problem_551(mut report, "xref_ID", person, identifiers, 10, .Legacy { rule: .InvalidIdentifier })
+            compare_rule(mut report, "pointer", "2", "${pointers.len()}")
+            compare_problem(mut report, "pointer", link, pointers.get_cloned(0), 11, .InvalidPointer { tag: "ALIA" })
+            compare_problem(mut report, "xref_ID", person, pointers.get_cloned(1), 12, .Legacy { rule: .InvalidIdentifier })
+        } else {
+            compare_problem_kinds(mut report, "xref_ID", person, identifiers, [])
+            compare_problem_kinds(mut report, "pointer", link, pointers, [])
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 ANSEL references")
+}
+
+test "5.5.1 pp. 12–14 and 77 ANSEL marks preserve literal at signs and escape boundaries" {
+    let report = Report {}
+    let cases: Vec<(str, str, str, Problem551)> = [
+        ("literal @", "x@?@", "x@@?A", .UnescapedAt),
+        ("escape end", "@#x?@", "@#x@ ?A", .InvalidEscape),
+        ("escape start", "x@?#x@ A", "x@#x@ ?A", .UnescapedAt)
+    ]
+    for (rule, invalid, valid, expected) in cases {
+        let prefix = "0 @I@ INDI\n1 NOTE "
+        let errors = file_errors_551(ansel_acute_551("$prefix$invalid\n"))?
+        compare_single_problem_551(mut report, rule, invalid, errors, 11, .Legacy { rule: expected.clone() })
+        compare_problem_kinds(mut report, rule, valid, file_errors_551(ansel_acute_551("$prefix$valid\n"))?, [])
+    }
+    finish_gedcom_report(report, "5.5.1 ANSEL escapes")
 }
