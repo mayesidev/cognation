@@ -9,3 +9,36 @@ priv fn review_legacy_value(node: Structure, primitive: str, mut notices: Vec<No
         _ => ()
     }
 }
+
+priv fn review_contexts_551(nodes: Vec<Structure>, structures: Vec<Resolved>, mut notices: Vec<Notice>) {
+    for i in 0..structures.len() {
+        let node = nodes[i]
+        let structure = structures[i]
+        if structure.invalid { continue }
+        match structure.kind {
+            "date-value" => {
+                let owner = structures[structure.parent]
+                if contains_token("BAPL ENDL SLGC SLGS", owner.kind) {
+                    let location = for child in owner.children {
+                        if nodes[child].tag == "TEMP" || nodes[child].tag == "PLAC" { break true }
+                    } else { false }
+                    if !location { notices.push(notice(node.line, .MissingTemple)) }
+                } else if contains_token("event birth adoption family-event", owner.kind) &&
+                    nodes[structure.parent].tag != "RESI" {
+                    let date = std.text.ascii_upper_str(node.value)
+                    if date.starts_with("FROM ") || date.starts_with("TO ") {
+                        notices.push(notice(node.line, .EventPeriod))
+                    }
+                }
+            },
+            "repository" if !node.pointer => {
+                let described = for child in structure.children {
+                    if nodes[child].tag == "NOTE" { break true }
+                } else { false }
+                if !described { notices.push(notice(node.line, .RepositoryNote)) }
+            },
+            "PLAC-FORM" => notices.push(notice(node.line, .LocalPlaceFormat)),
+            _ => ()
+        }
+    }
+}

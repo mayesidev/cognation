@@ -129,3 +129,44 @@ test "5.5.1 pp. 12–14 and 45–48 a literal @@ counts once in DATE_VALUE" {
     }
     finish_gedcom_report(report, "5.5.1 DATE_VALUE length")
 }
+
+test "5.5.1 p. 35 favors ranges over periods for events" {
+    let report = Report {}
+    for owner in ["INDI", "FAM"] {
+        let event = if owner == "INDI" { "BIRT" } else { "MARR" }
+        let prefix = "0 @A@ $owner\n1 $event\n2 DATE "
+        for period in ["FROM 1900", "TO 1902", "from 1900 to 1902"] {
+            expect_advice_551(mut report, owner, "$prefix$period\n", .EventPeriod, [3])?
+        }
+        expect_advice_551(mut report, owner, "${prefix}BET 1900 AND 1902\n", .EventPeriod, [])?
+    }
+    for attribute in ["RESI", "OCCU Baker", "FACT Skill\n2 TYPE Trade"] {
+        let text = "0 @A@ INDI\n1 $attribute\n2 DATE FROM 1900 TO 1902\n"
+        expect_advice_551(mut report, attribute, text, .EventPeriod, [])?
+    }
+    finish_gedcom_report(report, "5.5.1 event dates")
+}
+
+test "5.5.1 pp. 36–37 and 46 recommend a temple code with a temple ordinance date" {
+    let report = Report {}
+    for tag in ["BAPL", "CONL", "ENDL", "SLGC", "SLGS"] {
+        let owner = if tag == "SLGS" { "FAM" } else { "INDI" }
+        let start = "0 @A@ $owner\n1 $tag\n"
+        let family = if tag == "SLGC" { "2 FAMC @F@\n0 @F@ FAM\n1 NCHI 1\n" } else { "" }
+        let dated = "${start}2 DATE 1900\n"
+        expect_advice_551(mut report, tag, "$dated$family", .MissingTemple, [3])?
+        expect_advice_551(mut report, tag, "${dated}2 TEMP SLAKE\n$family", .MissingTemple, [])?
+        expect_advice_551(mut report, tag, "${start}2 STAT COMPLETED\n3 DATE 1 JAN 1900\n$family", .MissingTemple, [])?
+        expect_advice_551(mut report, tag, "${dated}2 PLAC Rome\n$family", .MissingTemple, [])?
+    }
+    finish_gedcom_report(report, "5.5.1 DATE_LDS_ORD")
+}
+
+test "5.5.1 p. 40 recommends a note for a repository citation without a repository record" {
+    let report = Report {}
+    let source = "0 @B@ SOUR\n1 REPO"
+    expect_advice_551(mut report, "REPO", "$source\n2 CALN Book\n", .RepositoryNote, [2])?
+    expect_advice_551(mut report, "REPO", "$source\n2 NOTE Home\n", .RepositoryNote, [])?
+    expect_advice_551(mut report, "REPO", "$source @R@\n0 @R@ REPO\n1 NAME Archive\n", .RepositoryNote, [])?
+    finish_gedcom_report(report, "5.5.1 SOURCE_REPOSITORY_CITATION")
+}
