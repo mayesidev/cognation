@@ -26,14 +26,14 @@ Neither makes the file invalid.
 
 Use the reported locations to correct errors, then validate again. Some
 checks need a readable record or an unambiguous reference before they
-can run.
+can run. Passing validation doesn’t guarantee full conformance with the
+declared GEDCOM version or historical accuracy.
 
 Cognation uses the version declared in a `.ged` file to select the
 [GEDCOM 5.5.1](https://gedcom.io/specifications/ged551-with-inline-errata.html)
 or [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
 rules. For newer 7.x minor releases, it applies the rules it knows and
-flags the version as unverified. Passing these checks doesn’t guarantee
-full conformance or historical accuracy.
+flags the version as unverified.
 
 ### Troubleshoot a GEDZIP archive
 
