@@ -178,6 +178,22 @@ priv fn add_event_551(mut contexts: Vec<Context551>, record: str, tag: str, valu
     })
 }
 
+priv fn event_value_cases_551(fixture: Context551) -> Vec<(str, str, str, str)> {
+    if fixture.kind == "spouse-age" {
+        let spouse = fixture.name.split(".")[2]
+        return [("AGE", "3 AGE oops", "AGE_AT_EVENT", "FAMILY_EVENT_DETAIL.$spouse.AGE")]
+    }
+    if fixture.examples.declaration != "EVENT_DETAIL" { return [] }
+    let cases: Vec<(str, str, str, str)> = [
+        ("DATE", "2 DATE 31 APR 1999", "DATE_VALUE", "EVENT_DETAIL.DATE"),
+        ("RESN", "2 RESN limited", "RESTRICTION_NOTICE", "EVENT_DETAIL.RESN")
+    ]
+    if fixture.name.starts_with("INDI.") {
+        cases.push(("AGE", "2 AGE oops", "AGE_AT_EVENT", "INDIVIDUAL_EVENT_DETAIL.AGE"))
+    }
+    move cases
+}
+
 priv fn family_event_contexts_551() -> Vec<Context551> {
     let contexts: Vec<Context551> = []
     for tag in family_events_551() {
