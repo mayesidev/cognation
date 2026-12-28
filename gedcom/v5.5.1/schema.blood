@@ -29,6 +29,7 @@ priv fn legacy_form(rule: LegacyRule, pointer: bool) -> LegacyRule {
 }
 
 priv fn legacy_child_rules(context: str, primitive: str) -> Vec<LegacyRule> {
+    if context == "PLAC" && primitive != "PLACE_NAME" { return [] }
     let rules: Vec<LegacyRule> = match context {
         "HEAD" => [
             branch("SOUR", .Required, "APPROVED_SYSTEM_ID", "HEAD-SOUR"),
@@ -77,7 +78,7 @@ priv fn legacy_child_rules(context: str, primitive: str) -> Vec<LegacyRule> {
             field("AGNC", .Optional, "RESPONSIBLE_AGENCY")
         ],
         "recorded-event" => [
-            field("DATE", .Optional, "DATE_PERIOD"), field("PLAC", .Optional, "SOURCE_JURISDICTION_PLACE")
+            field("DATE", .Optional, "DATE_PERIOD"), branch("PLAC", .Optional, "SOURCE_JURISDICTION_PLACE", "PLAC")
         ],
         "record-SUBN" => [
             field("SUBM", .Optional, "@SUBM"), field("FAMF", .Optional, "NAME_OF_FAMILY_FILE"),
@@ -205,7 +206,8 @@ priv fn legacy_ordinance(context: str) -> Vec<LegacyRule> {
     }
     let rules: Vec<LegacyRule> = [
         branch("DATE", .Optional, "DATE_LDS_ORD", "date-value"), field("TEMP", .Optional, "TEMPLE_CODE"),
-        field("PLAC", .Optional, "PLACE_LIVING_ORDINANCE"), branch("STAT", .Optional, move status, "ordinance-status")
+        branch("PLAC", .Optional, "PLACE_LIVING_ORDINANCE", "PLAC"),
+        branch("STAT", .Optional, move status, "ordinance-status")
     ]
     if context == "SLGC" { rules.push(field("FAMC", .Required, "@FAM")) }
     move rules

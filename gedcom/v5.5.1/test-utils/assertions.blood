@@ -89,3 +89,14 @@ priv fn record_result_551(text: str, move parsed: Parsed, details: bool) -> (Vec
     if text.contains(" SUBM\n") { problems = independent_errors_551(text, move problems)? }
     (move notices, move problems)
 }
+
+priv fn expect_record_error_551(mut report: Report, rule: str, text: str, line: u64, expected: ProblemKind)
+    fails { std.sys.IoError } {
+    let errors = record_errors_551(text)?
+    compare_problem_kinds(mut report, rule, std.json.encode(text), errors, [expected.clone()])
+    if errors.len() == 1 { compare_rule(mut report, rule, "line $line", "line ${errors[0].line}") }
+}
+
+priv fn expect_valid_records_551(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {
+    compare_problem_kinds(mut report, rule, std.json.encode(text), record_errors_551(text)?, [])
+}

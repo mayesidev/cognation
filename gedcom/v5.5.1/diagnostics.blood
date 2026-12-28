@@ -16,6 +16,7 @@ pub enum Problem551 {
     MissingRecord,
     ConflictingCharset { declared: str, actual: str },
     InvalidEncoding { encoding: str },
+    PlaceVariation { tag: str, line: u64, expected: u64, actual: u64 },
     NestedTarget { tag: str, line: u64, expected: str },
     MissingValue { tag: str, primitive: str },
     InvalidValue { tag: str, primitive: str, reason: str },
@@ -45,6 +46,8 @@ priv fn message_551(rule: Problem551) -> str {
         .MissingRecord => "HEAD and TRLR must enclose at least one data record",
         .ConflictingCharset { declared, actual } => "CHAR $declared conflicts with the $actual encoding",
         .InvalidEncoding { encoding } => "invalid $encoding byte sequence",
+        .PlaceVariation { tag, line, expected, actual } =>
+            "$tag jurisdiction count is $actual, expected $expected from PLAC on line $line",
         .NestedTarget { tag, line, expected } =>
             "$tag points to a substructure on line $line, expected $expected record",
         .MissingValue { tag, primitive } => "$tag requires a $primitive value",

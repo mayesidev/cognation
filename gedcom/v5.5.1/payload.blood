@@ -39,7 +39,17 @@ priv fn check_legacy_value(node: Structure, rule: LegacyRule, records: Records, 
         problems.push(problem_551(node.line, .InvalidValue {
             tag: node.tag.clone(), primitive: primitive.clone(), reason: move error
         }))
-    } else if details {
+        return
+    }
+    if rule.context == "place-FONE" || rule.context == "place-ROMN" {
+        let place = nodes[resolved.parent]
+        let expected = place_format(place).count
+        let actual = place_format(node).count
+        if !place.value.is_empty() && actual != expected {
+            problems.push(problem_551(node.line, .PlaceVariation { tag: node.tag.clone(), line: place.line, expected, actual }))
+        }
+    }
+    if details {
         review_legacy_value(node, primitive, mut notices)
         if unverified { notices.push(notice(node.line, .LegacyCalendar)) }
     }
