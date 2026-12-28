@@ -235,7 +235,8 @@ test "5.5.1 pp. 46–47 warn when comparable period or range endpoints are rever
         let prefix = "0 @I@ INDI\n1 OCCU Baker\n2 DATE $start"
         for (later, earlier) in [("1930", "1920"), ("APR 1900", "MAR 1900"), ("2 JAN 1900", "1 JAN 1900"),
                                  ("1 B.C.", "2 B.C."), ("@#DJULIAN@ 1901", "@#DJULIAN@ 1900"),
-                                 ("1699/00", "1600"), ("1701", "1699/00"), ("1699/00", "1697/98")] {
+                                 ("1699/00", "1600"), ("1701", "1699/00"), ("1699/00", "1697/98"),
+                                 ("29 FEB 1695/96", "1 MAR 1695"), ("1 MAR 1696", "29 FEB 1696/97")] {
             expect_advice_551(mut report, start, "$prefix $later $joiner $earlier\n", .ReversedDates, [3])?
             expect_advice_551(mut report, start, "$prefix $earlier $joiner $later\n", .ReversedDates, [])?
         }

@@ -212,5 +212,9 @@ priv fn comparable_date_551(value: str) -> Option<CalendarDate> {
         if date.month == 0 { return .None }
     }
     if parts.len() == 3 { date.day = std.num.parse_u64(parts[0]) ?? return .None }
+    if !date.alternate_year.is_empty() && date.month == 2 && date.day == 29 {
+        if day_limit(calendar, "FEB", date.year, false) < date.day { date.year = date.alternate_year.clone() }
+        date.alternate_year = ""
+    }
     .Some(move date)
 }
