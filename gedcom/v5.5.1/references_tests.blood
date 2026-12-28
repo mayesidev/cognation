@@ -153,6 +153,7 @@ test "5.5.1 pp. 16, 23–40 and 64–65 each XREF type requires a matching recor
     let family = "0 @F@ FAM\n"
     let cases: Vec<(str, str, str, str)> = [
         ("FAM", individual.clone(), "FAMC", "FAM\n1 NCHI 1"),
+        ("FAM", individual.clone(), "FAMS", "FAM\n1 NCHI 1"),
         ("INDI", individual.clone(), "ALIA", "INDI\n1 NAME Jo"),
         ("INDI", individual.clone(), "ASSO", "INDI\n1 SEX U"),
         ("INDI", family.clone(), "HUSB", "INDI\n1 SEX U"),
