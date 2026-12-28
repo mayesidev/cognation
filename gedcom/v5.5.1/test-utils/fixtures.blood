@@ -39,13 +39,19 @@ priv fn fixture_location_551(text: str, target: u64, include_parents: bool) -> s
     ""
 }
 
-priv fn replace_byte_markers_551(move text: str, code: u8) -> std.bytes.Bytes {
-    assert text.contains("?")
+priv fn replace_byte_markers_551(mut report: Report, move text: str, code: u8) -> Option<std.bytes.Bytes> {
+    if !text.contains("?") {
+        let rule = "byte fixture"
+        let _ = report.rules.insert(rule.clone())
+        let example = FailureCase551 { location: "byte $code", input: std.json.encode(text) }
+        group_failure_551(mut report, rule, "missing '?' marker", example)
+        return .None
+    }
     let bytes = std.text.into_bytes(move text)
     for i in 0..bytes.len() {
         if bytes.byte(i) == '?' { bytes.set(i, code) }
     }
-    move bytes
+    .Some(move bytes)
 }
 
 priv fn unicode_551_fixture(text: str, little: bool, bom: bool) -> std.bytes.Bytes {
