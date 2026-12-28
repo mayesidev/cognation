@@ -137,7 +137,7 @@ priv fn restore_required_551(mut schema: LegacySchema, nodes: Vec<Structure>) ->
 }
 
 priv fn recheck_551(parsed: Parsed, details: bool, move result: (Vec<Notice>, Vec<Problem>),
-    mut restored: Map<str, str>) -> (Vec<Notice>, Vec<Problem>) needs { std.sys.Random } fails { std.sys.IoError } {
+    mut restored: Map<str, str>) -> (Vec<Notice>, Vec<Problem>, bool) needs { std.sys.Random } fails { std.sys.IoError } {
     let schema = LegacySchema {}
     let checked_required = false
     while true {
@@ -156,7 +156,7 @@ priv fn recheck_551(parsed: Parsed, details: bool, move result: (Vec<Notice>, Ve
         if !changed { break }
         result = check_records_551(parsed.clone(), details, schema.clone())?
     }
-    move result
+    (move result.0, move result.1, !schema.children.is_empty())
 }
 
 priv fn reported_in_minimum_551(context: str, key: str) -> bool fails { std.sys.IoError } {

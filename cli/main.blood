@@ -15,6 +15,12 @@ priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Ran
     validate_file(args[args.len() - 1], details)?
 }
 
+priv fn write_problems(source: str, problems: Vec<Problem>) needs { std.sys.Stdio } {
+    for error in problems {
+        std.sys.Stdio.eprintln("$source:${error.line}: ${error.message}")
+    }
+}
+
 priv fn validate_file(path: str, details: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Random }
     fails { std.sys.IoError } {
     let lower = std.text.ascii_lower_str(path)
@@ -61,9 +67,7 @@ priv fn validate_file(path: str, details: bool) -> u8 needs { std.sys.Fs, std.sy
             return 1
         },
         Violations { problems } => {
-            for error in problems {
-                std.sys.Stdio.eprintln("$source:${error.line}: ${error.message}")
-            }
+            write_problems(source, problems)
             return 1
         },
         _ => ?

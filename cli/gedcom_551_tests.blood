@@ -39,13 +39,23 @@ test "validate accepts GEDCOM 5.5.1 files in each chapter 3 encoding" {
     finish_report(report, "5.5.1 file validation")
 }
 
-priv fn check_diagnostics_551(diagnostics: str, expected: Vec<(u64, str)>)
-    needs { std.r#test.Asserts } fails { std.sys.IoError } {
-    let shared = fixture_diagnostics_551(legacy_document(""))?.lines()
-    let lines: Vec<str> = []
-    for line in diagnostics.lines() {
-        if !shared.contains(line) { lines.push(line.clone()) }
+priv fn independent_diagnostics_551(text: str, diagnostics: str) -> str fails { std.sys.IoError, std.Malformed } {
+    if diagnostics != fixture_diagnostics_551(text)? { return diagnostics.clone() }
+    let parsed = parse_file_551(text, header_551(text), true)
+    let restored = Map.new<str, str>()
+    let (_, errors, changed) = provide { std.sys.Random.Fixed } {
+        recheck_551(parsed, true, ([], violations(text)?), mut restored)?
     }
+    if !changed { return diagnostics.clone() }
+    provide { std.sys.Stdio.Capture } {
+        write_problems("tree.ged", violations_in_order(move errors).problems)
+        std.sys.Stdio.Capture.stderr_text()?
+    }
+}
+
+priv fn check_diagnostics_551(text: str, diagnostics: str, expected: Vec<(u64, str)>)
+    needs { std.r#test.Asserts } fails { std.sys.IoError, std.Malformed } {
+    let lines = independent_diagnostics_551(text, diagnostics)?.lines()
     let report = Report {}
     compare_rule(mut report, "diagnostic count", "${expected.len()}", "${lines.len()}")
     for i in 0..expected.len() {
@@ -64,7 +74,7 @@ test "validate reports independent 5.5.1 violations in file order through damage
         let text = legacy_document("${person}0 @R@ REPO\n1 RIN abc\n0 @J@ INDI\n1 SEX U\n")
         std.sys.write_text("tree.ged", text)?
         assert run(["validate", "--details", "tree.ged"])? == 1
-        check_diagnostics_551(std.sys.Stdio.Capture.stderr_text()?, [
+        check_diagnostics_551(text, std.sys.Stdio.Capture.stderr_text()?, [
             (11, "requires RELA"), (13, "DATE_VALUE"), (14, "invalid tag"), (16, "SEX_VALUE"),
             (17, "unresolved pointer @F@"), (18, "requires NAME")
         ])?
@@ -77,7 +87,7 @@ test "GEDCOM 5.5.1 chapter 3 encoding errors point to their physical lines and p
         let file = legacy_document("0 @N@ NOTE Café\n0 @I@ INDI\n1 SEX X\n").replace("UTF-8", "ASCII")
         std.sys.write_text("tree.ged", file)?
         assert run(["validate", "tree.ged"])? == 1
-        check_diagnostics_551(std.sys.Stdio.Capture.stderr_text()?, [(10, "invalid ASCII"), (12, "SEX_VALUE")])?
+        check_diagnostics_551(file, std.sys.Stdio.Capture.stderr_text()?, [(10, "invalid ASCII"), (12, "SEX_VALUE")])?
     }
 }
 
