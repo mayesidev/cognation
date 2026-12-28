@@ -131,6 +131,22 @@ priv fn ansel_scalar(b: u8) -> u32 {
     }
 }
 
+priv fn ansel_delimiter(bytes: [u8], at: u64) -> bool {
+    let i: u64 = 0
+    while i < at && (bytes[i] == ' ' || bytes[i] == '\t') { i += 1 }
+    while i < at && bytes[i] != ' ' { i += 1 }
+    if i == at { return true }
+    i += 1
+    if i < at && bytes[i] == '@' {
+        i += 1
+        while i < at && bytes[i] != '@' { i += 1 }
+        if i == at { return false }
+        i += 2
+    }
+    while i < at && bytes[i] != ' ' { i += 1 }
+    i >= at
+}
+
 priv fn ansel_line(bytes: [u8], mut text: str) -> bool {
     let valid = true
     let i: u64 = 0
@@ -143,12 +159,14 @@ priv fn ansel_line(bytes: [u8], mut text: str) -> bool {
         }
         let base = ansel_scalar(bytes[i])
         if base == 0xFFFD { valid = false }
-        std.text.push_scalar(mut text, base)
+        let delimiter = i > start && base == ' ' && ansel_delimiter(bytes, i)
+        if !delimiter { std.text.push_scalar(mut text, base) }
         let mark = i
         while mark > start {
             mark -= 1
             std.text.push_scalar(mut text, ansel_scalar(bytes[mark]))
         }
+        if delimiter { text.push(" ") }
         i += 1
     }
     valid
