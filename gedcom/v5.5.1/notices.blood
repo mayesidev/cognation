@@ -22,6 +22,14 @@ priv fn review_legacy_value(node: Structure, primitive: str, mut notices: Vec<No
     }
 }
 
+priv fn review_date_551(node: Structure, review: DateReview551, mut notices: Vec<Notice>) {
+    if !review.size.is_empty() { notices.push(notice_with_detail(node.line, .LegacyFieldSize, "DATE ${review.size}")) }
+    if review.unverified { notices.push(notice(node.line, .LegacyCalendar)) }
+    if review.has_day && std.text.ascii_upper_str(node.value).starts_with("ABT ") {
+        notices.push(notice(node.line, .ApproximateDay))
+    }
+}
+
 priv fn review_contexts_551(nodes: Vec<Structure>, structures: Vec<Resolved>, mut notices: Vec<Notice>) {
     for i in 0..structures.len() {
         let node = nodes[i]

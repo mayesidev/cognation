@@ -193,3 +193,27 @@ test "5.5.1 p. 54 verifying the contents of linked media requires the file" {
     expect_record_notice_551(mut report, "HEAD.FILE", "$header$SUBMITTER_551", .LegacyMedia, true, [])?
     finish_gedcom_report(report, "5.5.1 MULTIMEDIA_FORMAT")
 }
+
+test "5.5.1 pp. 45, 48 and 53 day six of COMP needs a leap rule after the last completed French Republican year" {
+    let report = Report {}
+    let date = "0 @I@ INDI\n1 BIRT\n2 DATE @#DFRENCH R@ "
+    for value in ["6 COMP 3", "6 COMP 7", "6 COMP 11", "5 COMP 14", "6 VEND 14"] {
+        expect_record_notice_551(mut report, "COMP", "$date$value\n", .LegacyCalendar, true, [])?
+    }
+    for value in ["6 COMP 14", "6 COMP 15", "6 COMP 18446744073709551616"] {
+        expect_record_notice_551(mut report, "COMP", "$date$value\n", .LegacyCalendar, true, [3])?
+    }
+    finish_gedcom_report(report, "5.5.1 DAY")
+}
+
+test "5.5.1 p. 48 prefers month precision over an approximate day" {
+    let report = Report {}
+    let date = "0 @I@ INDI\n1 BIRT\n2 DATE "
+    for value in ["ABT 12 MAY 1890", "abt @#DJULIAN@ 3 JAN 1900"] {
+        expect_advice_551(mut report, "ABT", "$date$value\n", .ApproximateDay, [3])?
+    }
+    for value in ["MAY 1890", "ABT MAY 1890", "12 MAY 1890", "CAL 12 MAY 1890", "(ABT 12 MAY 1890)"] {
+        expect_advice_551(mut report, "ABT", "$date$value\n", .ApproximateDay, [])?
+    }
+    finish_gedcom_report(report, "5.5.1 DATE_VALUE")
+}
