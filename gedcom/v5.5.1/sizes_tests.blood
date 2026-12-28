@@ -145,13 +145,23 @@ priv fn size_example_551(primitive: str) -> str {
     }
 }
 
-priv fn check_size_boundary_551(mut report: Report, primitive: str, example: str, length: u64, expected: bool)
-    fails { std.sys.IoError } {
-    if example.is_empty() {
-        check_legacy_size(mut report, primitive, length, expected)
-        return
+priv fn component_examples_551(primitive: str) -> Vec<str> {
+    match primitive {
+        "NEW_TAG" => ["0 @I@ INDI\n1 {value} x\n", "0 @I@ INDI\n1 _GROUP\n2 {value} x\n"],
+        "REGISTERED_RESOURCE_IDENTIFIER" => ["0 @I@ INDI\n1 RFN {value}:1\n"],
+        "RECORD_IDENTIFIER" => ["0 @I@ INDI\n1 RFN DB:{value}\n"],
+        "PERMANENT_RECORD_FILE_NUMBER" => [value_records_551(primitive)],
+        "NAME_PIECE" => ["0 @I@ INDI\n1 NAME Jo\n2 GIVN Jo, {value}\n",
+                         "0 @I@ INDI\n1 NAME Jo\n2 SURN {value}, Li\n"],
+        "EVENT_ATTRIBUTE_TYPE" => ["0 @B@ SOUR\n1 DATA\n2 EVEN BIRT, {value}\n"],
+        _ => []
     }
-    let value = match primitive {
+}
+
+priv fn size_boundary_value_551(primitive: str, length: u64) -> str {
+    match primitive {
+        "NEW_TAG" => "_${std.text.repeat("A", length - 1)}",
+        "PERMANENT_RECORD_FILE_NUMBER" => "A:${std.text.repeat("1", length - 2)}",
         "CHANGE_DATE" | "PUBLICATION_DATE" | "TRANSMISSION_DATE" => "1 JAN ${std.text.repeat("1", length - 6)}",
         "PLACE_LATITUDE" => "N1.${std.text.repeat("1", length - 3)}",
         "PLACE_LONGITUDE" => "E1.${std.text.repeat("1", length - 3)}",
@@ -171,39 +181,70 @@ priv fn check_size_boundary_551(mut report: Report, primitive: str, example: str
         "SOCIAL_SECURITY_NUMBER" | "PHONE_NUMBER" | "ADDRESS_FAX" => std.text.repeat("1", length),
         _ => std.text.repeat("界", length)
     }
-    let line = example.split("{value}")[0].lines().len()
-    let parsed = parse_551(example)
-    if parsed.nodes.len() < line || parsed.nodes[line - 1].value != "{value}" {
-        compare_rule(mut report, primitive, "field on line $line", std.json.encode(example))
+}
+
+priv fn check_size_boundary_551(mut report: Report, primitive: str, example: str, length: u64, expected: bool)
+    fails { std.sys.IoError } {
+    if example.is_empty() {
+        check_legacy_size(mut report, primitive, length, expected)
         return
     }
-    parsed.nodes[line - 1].value = move value
-    let (notices, errors) = record_result_551(example, move parsed, true)?
-    let label = "$length characters"
+    let value = size_boundary_value_551(primitive, length)
+    let line = example.split("{value}")[0].lines().len()
+    let text = example.replace("{value}", value)
+    let physical = text.lines()[line - 1]
+    let parsed = if std.text.char_count(physical) + 1 <= 255 { parse_551(text) } else {
+        let short = parse_551(example)
+        if short.nodes.len() < line || short.nodes[line - 1].value != "{value}" {
+            compare_rule(mut report, primitive, "field on line $line", std.json.encode(example))
+            return
+        }
+        short.nodes[line - 1].value = move value
+        move short
+    }
+    let (notices, errors) = record_result_551(text, move parsed, true)?
+    let label = "$length characters in ${std.json.encode(example)}"
     if !errors.is_empty() {
-        compare_rule(mut report, primitive, "$label accepted", "${errors[0].message}\n${std.json.encode(example)}")
+        compare_rule(mut report, primitive, "$label accepted", errors[0].message)
         return
     }
     let lines: Vec<u64> = []
     for item in notices {
-        if item.kind == .LegacyFieldSize {
-            lines.push(item.line)
-            compare_rule(mut report, primitive, "$label unverified=false", "$label unverified=${item.unverified}")
+        if item.kind != .LegacyFieldSize { continue }
+        if primitive == "PERMANENT_RECORD_FILE_NUMBER" && item.message.contains("RECORD_IDENTIFIER") { continue }
+        if !component_examples_551(primitive).is_empty() && primitive != "PERMANENT_RECORD_FILE_NUMBER" &&
+            !item.message.contains(primitive) {
+            compare_rule(mut report, primitive, "$label identifies $primitive", item.message)
         }
+        lines.push(item.line)
+        compare_rule(mut report, primitive, "$label unverified=false", "$label unverified=${item.unverified}")
     }
     let want = if expected { "[$line]" } else { "[]" }
     compare_rule(mut report, primitive, "$label notices $want", "$label notices ${std.json.encode(lines)}")
 }
 
-test "5.5.1 pp. 23–65 with errata apply field size recommendations in characters" {
+test "5.5.1 pp. 11, 17 and 23–65 with errata apply field size recommendations in characters" {
     let report = Report {}
     for declaration in field_sizes_551() {
         let fields = declaration.split(":")
         let primitive = fields[0]
-        let example = size_example_551(primitive)
-        if blocked_value_551(example)? { example = "" }
         let minimum = std.num.parse_u64(fields[1])?
         let maximum = std.num.parse_u64(fields[2])?
+        let components = component_examples_551(primitive)
+        if !components.is_empty() {
+            for fixture in components {
+                if primitive != "PERMANENT_RECORD_FILE_NUMBER" {
+                    check_size_boundary_551(mut report, primitive, fixture, minimum, false)?
+                }
+                for length in [maximum - 1, maximum, maximum + 1] {
+                    check_size_boundary_551(mut report, primitive, fixture, length, length > maximum)?
+                }
+                if primitive == "NEW_TAG" { check_size_boundary_551(mut report, primitive, fixture, 31, true)? }
+            }
+            continue
+        }
+        let example = size_example_551(primitive)
+        if blocked_value_551(example)? { example = "" }
         if minimum > 1 {
             check_size_boundary_551(mut report, primitive, example, minimum - 1, true)?
             check_size_boundary_551(mut report, primitive, example, minimum, false)?
@@ -218,67 +259,4 @@ test "5.5.1 pp. 23–65 with errata apply field size recommendations in characte
     }
     finish_gedcom_report(report, "5.5.1 field sizes")
     assert report.rules.len() == 143
-}
-
-test "5.5.1 pp. 41, 48–50 and 55–60 size recommendations apply to individual components" {
-    let report = Report {}
-    let resource = std.text.repeat("R", 25)
-    let record = std.text.repeat("1", 18)
-    let name = std.text.repeat("界", 90)
-    let event = std.text.repeat("A", 15)
-    let cases: Vec<(str, str, Vec<str>)> = [
-        ("PERMANENT_RECORD_FILE_NUMBER", "$resource:$record", []),
-        ("PERMANENT_RECORD_FILE_NUMBER", "${resource}X:$record", ["REGISTERED_RESOURCE_IDENTIFIER"]),
-        ("PERMANENT_RECORD_FILE_NUMBER", "$resource:${record}X", ["RECORD_IDENTIFIER"]),
-        ("PERMANENT_RECORD_FILE_NUMBER", "${resource}X:${record}X", ["REGISTERED_RESOURCE_IDENTIFIER", "RECORD_IDENTIFIER"]),
-        ("PERMANENT_RECORD_FILE_NUMBER", "A:${std.text.repeat("1", 88)}", ["RECORD_IDENTIFIER"]),
-        ("PERMANENT_RECORD_FILE_NUMBER", "A:${std.text.repeat("1", 89)}", ["RECORD_IDENTIFIER", "1 to 90"]),
-        ("SUBMITTER_REGISTERED_RFN", "${record}X", []),
-        ("NAME_PIECE_GIVEN", "Jo, $name", []),
-        ("NAME_PIECE_GIVEN", "Jo, ${name}X", ["NAME_PIECE"]),
-        ("NAME_PIECE_SURNAME", "$name, Li", []),
-        ("NAME_PIECE_SURNAME", "${name}X, Li", ["NAME_PIECE"]),
-        ("EVENTS_RECORDED", "BIRT, $event", []),
-        ("EVENTS_RECORDED", "BIRT, ${event}X", ["EVENT_ATTRIBUTE_TYPE"])
-    ]
-    for (field_name, value, expected) in cases {
-        let fixture = if field_name == "PERMANENT_RECORD_FILE_NUMBER" {
-            value_records_551(field_name)
-        } else { size_example_551(field_name) }
-        let text = fixture.replace("{value}", value)
-        let line = fixture.split("{value}")[0].lines().len()
-        let (notices, errors) = record_result_551(text, parse_551(text), true)?
-        compare_problem_kinds(mut report, field_name, text, errors, [])
-        let actual: Vec<str> = []
-        for item in notices {
-            if item.kind != .LegacyFieldSize { continue }
-            if item.line != line || item.unverified { compare_rule(mut report, field_name, "advice on line $line", item.message) }
-            actual.push(item.message.clone())
-        }
-        let matched = actual.len() == expected.len()
-        for component in expected {
-            if !actual.any({ message => message.contains(component) }) { matched = false }
-        }
-        if !matched { compare_rule(mut report, field_name, "$value: ${std.json.encode(expected)}", std.json.encode(actual)) }
-    }
-    finish_gedcom_report(report, "5.5.1 field components")
-}
-
-test "5.5.1 pp. 11, 17 and 56 recommend 15 characters for a user-defined tag" {
-    let report = Report {}
-    for prefix in ["0 @I@ INDI\n1", "0 @I@ INDI\n1 _GROUP\n2"] {
-        for length in [15u64, 16, 31] {
-            let tag = "_${std.text.repeat("A", length - 1)}"
-            let text = "$prefix $tag x\n"
-            let (notices, errors) = record_result_551(text, parse_551(text), true)?
-            compare_problem_kinds(mut report, "NEW_TAG", text, errors, [])
-            let lines: Vec<u64> = []
-            for item in notices {
-                if item.kind == .LegacyFieldSize && !item.unverified { lines.push(item.line) }
-            }
-            let expected: Vec<u64> = if length == 15 { [] } else { [text.lines().len()] }
-            compare_rule(mut report, "NEW_TAG", "$tag ${std.json.encode(expected)}", "$tag ${std.json.encode(lines)}")
-        }
-    }
-    finish_gedcom_report(report, "5.5.1 NEW_TAG")
 }
