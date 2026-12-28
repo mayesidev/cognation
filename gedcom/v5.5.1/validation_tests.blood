@@ -127,40 +127,114 @@ test "5.5.1 pp. 44 and 77–79 validate and inspect enforce ASCII across the tra
     finish_gedcom_report(report, "5.5.1 ASCII transmission")
 }
 
-test "5.5.1 pp. 10, 23 and 78 recover declarations with malformed levels or trailing spaces" {
+priv enum RecoveryDiagnostic551 {
+    Syntax(ProblemKind),
+    InvalidValue { tag: str, primitive: str },
+}
+
+priv fn check_recovery_diagnostic_551(mut report: Report, example: str, errors: Vec<Problem>, line: u64,
+    expected: RecoveryDiagnostic551) {
+    let rule = match expected {
+        .Syntax(kind) => problem_message(kind),
+        .InvalidValue { primitive, .. } => primitive.clone()
+    }
+    let _ = report.rules.insert(rule.clone())
+    let actual: Vec<str> = []
+    let matches = false
+    for error in errors {
+        if error.line != line { continue }
+        matches = match expected {
+            .Syntax(kind) => error.kind == kind,
+            .InvalidValue { tag, primitive } =>
+                error.kind is .Legacy { rule: .InvalidValue { tag: name, primitive: field, .. } } &&
+                    name == tag && field == primitive
+        }
+        actual.push(error.message.clone())
+    }
+    if actual.len() == 1 && matches { return }
+    let result = if actual.is_empty() { "no diagnostic" } else { std.text.join(actual, ", ") }
+    group_failure_551(mut report, rule, "got $result", FailureCase551 { location: "line $line", input: example.clone() })
+}
+
+priv fn check_header_recovery_551(mut report: Report, example: str, bytes: [u8], line: u64,
+    expected: RecoveryDiagnostic551, body_line: u64) fails { std.sys.IoError } {
+    let _ = report.rules.insert("declared encoding")
+    let errors = file_field_errors_551(bytes, [line, body_line]) catch {
+        std.Malformed { at } => {
+            let failure = FailureCase551 { location: "byte $at", input: example.clone() }
+            group_failure_551(mut report, "declared encoding", "read as UTF-8", failure)
+            return
+        },
+        _ => ?
+    }
+    check_recovery_diagnostic_551(mut report, example, errors, line, expected)
+    check_recovery_diagnostic_551(mut report, example, errors, body_line, .InvalidValue { tag: "SEX", primitive: "SEX_VALUE" })
+    let _ = report.rules.insert("diagnostic count and order")
+    let previous: u64 = 0
+    for error in errors {
+        if error.line < previous || (error.line != line && error.line != body_line) {
+            let failure = FailureCase551 { location: "line ${error.line}", input: example.clone() }
+            group_failure_551(mut report, "diagnostic count and order", "unexpected ${error.message}", failure)
+        }
+        previous = error.line
+    }
+}
+
+test "5.5.1 pp. 10–14, 23–24 and 77–79 recover header declarations and following record errors" {
     let report = Report {}
-    let file = legacy_document("0 @N@ NOTE Caf{accent}e\n0 @I@ INDI\n1 SEX X\n").replace("UTF-8", "ANSEL")
+    let cases = Set.new<str>()
+    let ansel = legacy_document("0 @N@ NOTE Caf{accent}e\n0 @I@ INDI\n1 SEX X\n").replace("UTF-8", "ANSEL")
     for (original, replacement, line) in [
         ("1 GEDC", "01 LANG English\n1 GEDC", 4u64), ("1 CHAR", "01 LANG English\n1 CHAR", 7u64),
         ("1 GEDC", "01 GEDC", 4u64), ("2 VERS", "02 VERS", 5u64), ("1 CHAR", "01 CHAR", 7u64),
         ("2 VERS 5.5.1", "2 VERS 5.5.1 ", 5u64), ("1 CHAR ANSEL", "1 CHAR ANSEL ", 7u64)
     ] {
-        let tag = std.json.encode(replacement)
-        let parts = file.replace(original, replacement).split("{accent}")
+        let parts = ansel.replace(original, replacement).split("{accent}")
         let bytes = std.bytes.Bytes.new()
         bytes.push_str(parts[0])
         bytes.push_byte(0xE2)
         bytes.push_str(parts[1])
         let body_line: u64 = if replacement.contains("\n") { 13 } else { 12 }
-        let errors = file_field_errors_551(bytes, [line, body_line]) catch {
-            std.Malformed { at } => {
-                compare_rule(mut report, tag, "ANSEL", "read as UTF-8 at byte $at")
-                continue
-            },
-            _ => ?
+        let expected: RecoveryDiagnostic551 = if replacement.starts_with("0") { .Syntax(.InvalidLevel) }
+            else if line == 5 { .InvalidValue { tag: "VERS", primitive: "VERSION_NUMBER" } }
+            else { .InvalidValue { tag: "CHAR", primitive: "CHARACTER_SET" } }
+        let example = "ANSEL ${std.json.encode(replacement)}"
+        let _ = cases.insert(example.clone())
+        check_header_recovery_551(mut report, example, bytes, line, expected, body_line)?
+    }
+    let file = legacy_document("0 @N@ NOTE Text\n0 @I@ INDI\n1 SEX X\n")
+    for (left, right, line) in [("1", "GEDC", 4u64), ("2", "VERS", 5u64), ("1", "CHAR", 7u64),
+                                ("VERS", "5.5.1", 5u64), ("CHAR", "UTF-8", 7u64)] {
+        for delimiter in ["\t", "  "] {
+            let broken = file.replace("$left $right", "$left$delimiter$right")
+            for charset in ["UTF-8", "ASCII", "ANSEL", "UNICODE"] {
+                let text = broken.replace("UTF-8", charset)
+                let bytes = std.bytes.Bytes.new()
+                if charset == "UNICODE" {
+                    bytes = unicode_551_fixture(text, true, true)
+                } else if charset == "ANSEL" {
+                    let parts = text.split("Text")
+                    bytes.push_str(parts[0])
+                    bytes.push_byte(0xE2)
+                    bytes.push_str("e")
+                    bytes.push_str(parts[1])
+                } else { bytes.push_str(text) }
+                let expected: RecoveryDiagnostic551 = if left == "1" || left == "2" {
+                    .Syntax(if delimiter == "\t" { .TabAfterLevel } else { .InvalidTag })
+                } else if delimiter == "\t" {
+                    .Syntax(.ForbiddenCharacter)
+                } else {
+                    let field = if left == "VERS" { "VERSION_NUMBER" } else { "CHARACTER_SET" }
+                    .InvalidValue { tag: left.clone(), primitive: field }
+                }
+                let example = "$charset ${std.json.encode(text.lines()[line - 1])}"
+                let _ = cases.insert(example.clone())
+                check_header_recovery_551(mut report, example, bytes, line, expected, 12)?
+            }
         }
-        compare_rule(mut report, tag, "2 errors", "${errors.len()} errors")
-        if replacement.starts_with("0") {
-            compare_problem(mut report, tag, "level", errors.get_cloned(0), line, .InvalidLevel)
-        } else if line == 5 {
-            compare_value_error_551(mut report, tag, errors.get_cloned(0), line, "VERS", "VERSION_NUMBER")
-        } else {
-            compare_value_error_551(mut report, tag, errors.get_cloned(0), line, "CHAR", "CHARACTER_SET")
-        }
-        compare_value_error_551(mut report, tag, errors.get_cloned(1), body_line, "SEX", "SEX_VALUE")
     }
     finish_gedcom_report(report, "5.5.1 header recovery")
-    assert report.rules.len() == 7
+    assert cases.len() == 47
 }
 
 priv fn damaged_utf8_551(text: str) -> std.bytes.Bytes {
@@ -193,51 +267,6 @@ test "5.5.1 pp. 11, 16, 26 and 79 invalid bytes cannot establish identifier or f
         compare_problem_kinds(mut report, "identifier recovery", records, file_errors_551(bytes)?, expected)
     }
     finish_gedcom_report(report, "5.5.1 damaged cross-references")
-}
-
-test "5.5.1 pp. 11–14, 23–24 and 77–79 recover header declarations across invalid delimiters" {
-    let report = Report {}
-    let file = legacy_document("0 @N@ NOTE Text\n0 @I@ INDI\n1 SEX X\n")
-    for (left, right, line) in [("1", "GEDC", 4u64), ("2", "VERS", 5u64), ("1", "CHAR", 7u64),
-                                ("VERS", "5.5.1", 5u64), ("CHAR", "UTF-8", 7u64)] {
-        for delimiter in ["\t", "  "] {
-            let broken = file.replace("$left $right", "$left$delimiter$right")
-            for charset in ["UTF-8", "ASCII", "ANSEL", "UNICODE"] {
-                let rule = "$left${std.json.encode(delimiter)}$right $charset"
-                let text = broken.replace("UTF-8", charset)
-                let bytes = std.bytes.Bytes.new()
-                if charset == "UNICODE" {
-                    bytes = unicode_551_fixture(text, true, true)
-                } else if charset == "ANSEL" {
-                    let parts = text.split("Text")
-                    bytes.push_str(parts[0])
-                    bytes.push_byte(0xE2)
-                    bytes.push_str("e")
-                    bytes.push_str(parts[1])
-                } else { bytes.push_str(text) }
-                let errors = file_field_errors_551(bytes, [line, 12]) catch {
-                    std.Malformed { at } => {
-                        compare_rule(mut report, rule, charset, "read as UTF-8 at byte $at")
-                        continue
-                    },
-                    _ => ?
-                }
-                compare_rule(mut report, rule, "2 errors", "${errors.len()} errors")
-                if left == "1" || left == "2" {
-                    let expected = if delimiter == "\t" { ProblemKind.TabAfterLevel } else { ProblemKind.InvalidTag }
-                    compare_problem(mut report, rule, text, errors.get_cloned(0), line, expected)
-                } else if delimiter == "\t" {
-                    compare_problem(mut report, rule, text, errors.get_cloned(0), line, .ForbiddenCharacter)
-                } else {
-                    let field = if left == "VERS" { "VERSION_NUMBER" } else { "CHARACTER_SET" }
-                    compare_value_error_551(mut report, rule, errors.get_cloned(0), line, left, field)
-                }
-                compare_value_error_551(mut report, rule, errors.get_cloned(1), 12, "SEX", "SEX_VALUE")
-            }
-        }
-    }
-    finish_gedcom_report(report, "5.5.1 header delimiters")
-    assert report.rules.len() == 40
 }
 
 test "5.5.1 pp. 11 and 16 a damaged extension identifier cannot supply a missing record" {
