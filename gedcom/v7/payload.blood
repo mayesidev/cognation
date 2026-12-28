@@ -69,8 +69,8 @@ priv fn valid_payload(expected: str, kind: str, value: str, newer: bool) -> bool
         },
         "Age" => valid_age(value),
         "Time" => valid_time(value),
-        "Latitude" => coordinate(value, true),
-        "Longitude" => coordinate(value, false),
+        "Latitude" => coordinate(value, true, .Some(2)),
+        "Longitude" => coordinate(value, false, .Some(3)),
         "Text" => kind != "ADDR" || !value.is_empty(),
         "List#Text" => valid_text_list(value),
         _ => false

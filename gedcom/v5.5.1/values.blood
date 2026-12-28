@@ -102,10 +102,10 @@ priv fn legacy_value_error(primitive: str, value: str) -> str {
             }
         },
         "PLACE_LATITUDE" => {
-            if !coordinate(value, true) { return "expected N or S followed by degrees from 0 to 90" }
+            if !coordinate(value, true, .None) { return "expected N or S followed by degrees from 0 to 90" }
         },
         "PLACE_LONGITUDE" => {
-            if !coordinate(value, false) { return "expected E or W followed by degrees from 0 to 180" }
+            if !coordinate(value, false, .None) { return "expected E or W followed by degrees from 0 to 180" }
         },
         "SOCIAL_SECURITY_NUMBER" => {
             for group in value.replace("-", " ").split(" ") {
