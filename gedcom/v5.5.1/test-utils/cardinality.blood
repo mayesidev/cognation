@@ -58,17 +58,6 @@ priv fn check_placements_551(mut report: Report, context: str, parent: str, leve
     }
 }
 
-priv fn check_occurrence_551(mut report: Report, rule: str, text: str, line: u64, expected: ProblemKind)
-    fails { std.sys.IoError } {
-    let errors = record_errors_551(text)?
-    compare_problem_kinds(mut report, rule, std.json.encode(text), errors, [expected.clone()])
-    if errors.len() == 1 { compare_rule(mut report, rule, "line $line", "line ${errors[0].line}") }
-}
-
-priv fn allow_occurrence_551(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {
-    compare_problem_kinds(mut report, rule, std.json.encode(text), record_errors_551(text)?, [])
-}
-
 priv fn terminal_field_551(context: str, parent: str, tag: str) -> bool {
     match tag {
         "ADDR" | "ASSO" | "AUTH" | "CHAN" | "CHAR" | "CORP" | "DATA" | "FAMC" | "FAMS" | "FONE" |
@@ -132,7 +121,7 @@ priv fn check_children_551(mut report: Report, context: str, document: str, exam
     for field_text in examples.required { base.push("$field_text\n") }
     for field_text in examples.one_or_more { base.push("$field_text\n") }
     let suffix = parts[1]
-    allow_occurrence_551(mut report, "$context minimum", "$base$suffix")?
+    expect_valid_records_551(mut report, "$context minimum", "$base$suffix")?
     let allowed = Set.new<str>()
     let groups: Vec<(str, Vec<str>)> = [
         ("1:1", examples.required.clone()), ("0:1", examples.optional.clone()),
@@ -155,18 +144,18 @@ priv fn check_children_551(mut report: Report, context: str, document: str, exam
             if count == "1:1" || count == "1:M" {
                 let absent = base.replace("$entry\n", "")
                 let missing = ProblemKind.MissingChild { parent: parent.clone(), tag: parent.clone(), child: tag.clone() }
-                check_occurrence_551(mut report, rule, "$absent$suffix", lines.len(), missing)?
+                expect_record_error_551(mut report, rule, "$absent$suffix", lines.len(), missing)?
                 if count == "1:M" && !examples.optional.is_empty() {
                     let sibling = examples.optional[0]
                     absent.push("$sibling\n")
                     prefix.push("$sibling\n")
-                    check_occurrence_551(mut report, rule, "$absent$suffix", lines.len(), missing)?
-                    allow_occurrence_551(mut report, rule, "$prefix$suffix")?
+                    expect_record_error_551(mut report, rule, "$absent$suffix", lines.len(), missing)?
+                    expect_valid_records_551(mut report, rule, "$prefix$suffix")?
                 }
             } else {
                 if count == "0:3" && tag != "CONT" && tag != "LANG" { prefix.push("$level ADDR Street\n") }
                 prefix.push("$entry\n")
-                allow_occurrence_551(mut report, rule, "$prefix$suffix")?
+                expect_valid_records_551(mut report, rule, "$prefix$suffix")?
                 valid_parent = !report.failures.contains(rule)
             }
             if valid_parent && !entry.contains("\n") && terminal_field_551(context, parent, tag) {
@@ -176,15 +165,15 @@ priv fn check_children_551(mut report: Report, context: str, document: str, exam
             let second = if tag == "RIN" { "$level RIN second" } else { entry.clone() }
             let twice = "$prefix$second\n"
             if count == "0:1" || count == "1:1" {
-                check_occurrence_551(mut report, rule, "$twice$suffix", prefix.lines().len() + 1,
+                expect_record_error_551(mut report, rule, "$twice$suffix", prefix.lines().len() + 1,
                     .DuplicateChild { parent: parent.clone(), child: tag.clone() })?
             } else {
-                allow_occurrence_551(mut report, rule, "$twice$suffix")?
+                expect_valid_records_551(mut report, rule, "$twice$suffix")?
                 if count == "0:M" || count == "1:M" {
-                    allow_occurrence_551(mut report, rule, "$twice$entry\n$entry\n$suffix")?
+                    expect_valid_records_551(mut report, rule, "$twice$entry\n$entry\n$suffix")?
                 } else {
-                    allow_occurrence_551(mut report, rule, "$twice$entry\n$suffix")?
-                    check_occurrence_551(mut report, rule, "$twice$entry\n$entry\n$suffix", twice.lines().len() + 2,
+                    expect_valid_records_551(mut report, rule, "$twice$entry\n$suffix")?
+                    expect_record_error_551(mut report, rule, "$twice$entry\n$entry\n$suffix", twice.lines().len() + 2,
                         .Legacy { rule: .TooManyChildren { parent: parent.clone(), tag: tag.clone() } })?
                 }
             }

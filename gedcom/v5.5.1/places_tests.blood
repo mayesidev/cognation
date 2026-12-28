@@ -12,6 +12,37 @@ test "5.5.1 pp. 38–39 and 58 PLAC.FORM overrides the header only for this plac
     finish_gedcom_report(report, "5.5.1 PLACE_HIERARCHY")
 }
 
+test "5.5.1 pp. 27, 35–36, 58 and 62 the header format applies to ordinance and source places" {
+    let report = Report {}
+    let header = legacy_header_551().replace("1 CHAR", "1 PLAC\n2 FORM City, Country\n1 CHAR")
+    let person = "0 @I@ INDI\n"
+    for prefix in ["${person}1 BAPL\n2", "${person}1 CONL\n2", "${person}1 ENDL\n2",
+        "0 @F@ FAM\n1 NCHI 1\n${person}1 SLGC\n2 FAMC @F@\n2", "0 @F@ FAM\n1 SLGS\n2",
+        "0 @B@ SOUR\n1 DATA\n2 EVEN BIRT\n3"] {
+        let text = "$header$SUBMITTER_551$prefix PLAC Rome\n"
+        let line = text.lines().len()
+        expect_record_error_551(mut report, prefix, text, line, .PlaceFormat { form_line: 8, expected: 2, actual: 1 })?
+        expect_valid_records_551(mut report, prefix, text.replace("Rome", "Rome,"))?
+    }
+    finish_gedcom_report(report, "5.5.1 PLACE_HIERARCHY")
+}
+
+test "5.5.1 pp. 38–39 and 59 phonetic and romanized names follow the superior place" {
+    let report = Report {}
+    for (tag, method) in [("FONE", "kana"), ("ROMN", "romaji")] {
+        for format in ["", "3 FORM City, Country\n"] {
+            let prefix = "0 @I@ INDI\n1 BIRT\n2 PLAC Rome, Italy\n$format"
+            let text = "${prefix}3 $tag Roma\n4 TYPE $method\n"
+            let line = prefix.lines().len() + 1
+            expect_record_error_551(mut report, tag, text, line, .Legacy { rule: .PlaceVariation {
+                tag: tag.clone(), line: 3, expected: 2, actual: 1
+            }})?
+            expect_valid_records_551(mut report, tag, text.replace("Roma", "Roma, Italia"))?
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 place name variations")
+}
+
 test "GEDCOM 5.5.1 p. 58 coordinates use directional prefixes and decimal degrees" {
     let report = Report {}
     for value in ["N18.150944", "S90.0", "n00.00", "S89.999999"] {
