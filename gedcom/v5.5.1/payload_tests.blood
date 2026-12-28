@@ -195,3 +195,61 @@ test "5.5.1 pp. 34, 38–39, 49 and 57–61 TYPE needs a descriptive classificat
     expect_valid_records_551(mut report, "free text", "0 @N@ NOTE  \n1 CONT  \n")?
     finish_gedcom_report(report, "5.5.1 classification text")
 }
+
+test "5.5.1 pp. 23–40 required text cannot be replaced by a legal child" {
+    let report = Report {}
+    let header = legacy_document("")
+    let person = "0 @I@ INDI\n"
+    let source = "0 @B@ SOUR\n"
+    let place = "${person}1 BIRT\n2 PLAC Rome\n"
+    let examples: Vec<(str, str, str)> = [
+        ("APPROVED_SYSTEM_ID", "Acme", header.replace("1 SOUR Test", "1 SOUR {value}\n2 NAME Acme")),
+        ("NAME_OF_BUSINESS", "Acme", header.replace("1 SUBM", "2 CORP {value}\n3 ADDR Street\n1 SUBM")),
+        ("NAME_OF_SOURCE_DATA", "Book", header.replace("1 SUBM", "2 DATA {value}\n3 DATE 1 JAN 1900\n1 SUBM")),
+        ("COPYRIGHT_SOURCE_DATA", "Owner", header.replace("1 SUBM", "2 DATA Book\n3 COPR {value}\n4 CONT Author\n1 SUBM")),
+        ("TRANSMISSION_DATE", "1 JAN 1900", header.replace("1 SUBM", "1 DATE {value}\n2 TIME 12:00\n1 SUBM")),
+        ("CHARACTER_SET", "UTF-8", header.replace("1 CHAR UTF-8", "1 CHAR {value}\n2 VERS 1")),
+        ("GEDCOM_CONTENT_DESCRIPTION", "File", header.replace("1 SUBM", "1 NOTE {value}\n2 CONT Text\n1 SUBM")),
+        ("NAME_PERSONAL", "Jo", "${person}1 NAME {value}\n2 GIVN Jo\n"),
+        ("NAME_PHONETIC_VARIATION", "Jo", "${person}1 NAME Jo\n2 FONE {value}\n3 TYPE kana\n"),
+        ("NAME_ROMANIZED_VARIATION", "Jo", "${person}1 NAME Jo\n2 ROMN {value}\n3 TYPE romaji\n"),
+        ("PLACE_NAME", "Rome", "${person}1 BIRT\n2 PLAC {value}\n3 FORM City\n"),
+        ("PLACE_PHONETIC_VARIATION", "Roma", "${place}3 FONE {value}\n4 TYPE kana\n"),
+        ("PLACE_ROMANIZED_VARIATION", "Roma", "${place}3 ROMN {value}\n4 TYPE romaji\n"),
+        ("DATE_VALUE", "1900", "${person}1 BIRT\n2 DATE {value}\n3 NOTE Year\n"),
+        ("CHANGE_DATE", "1 JAN 1900", "${person}1 CHAN\n2 DATE {value}\n3 TIME 12:00\n"),
+        ("ADDRESS_LINE", "Street", "${SUBMITTER_551}1 ADDR {value}\n2 CITY Rome\n"),
+        ("USER_REFERENCE_NUMBER", "A", "${person}1 REFN {value}\n2 TYPE Local\n"),
+        ("MULTIMEDIA_FILE_REFERENCE", "a.jpg", "0 @M@ OBJE\n1 FILE {value}\n2 FORM jpg\n"),
+        ("MULTIMEDIA_FILE_REFERENCE", "a.jpg", "${person}1 OBJE\n2 FILE {value}\n3 FORM jpg\n"),
+        ("MULTIMEDIA_FORMAT", "jpg", "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM {value}\n3 TYPE photo\n"),
+        ("MULTIMEDIA_FORMAT", "jpg", "${person}1 OBJE\n2 FILE a.jpg\n3 FORM {value}\n4 MEDI photo\n"),
+        ("EVENTS_RECORDED", "BIRT", "${source}1 DATA\n2 EVEN {value}\n3 DATE FROM 1900\n"),
+        ("SOURCE_CALL_NUMBER", "A", "${source}1 REPO\n2 CALN {value}\n3 MEDI book\n"),
+        ("SOURCE_ORIGINATOR", "Jo", "${source}1 AUTH {value}\n2 CONT Author\n"),
+        ("SOURCE_DESCRIPTIVE_TITLE", "Book", "${source}1 TITL {value}\n2 CONT Title\n"),
+        ("SOURCE_PUBLICATION_FACTS", "Paris", "${source}1 PUBL {value}\n2 CONT France\n"),
+        ("TEXT_FROM_SOURCE", "Text", "${source}1 TEXT {value}\n2 CONT More\n"),
+        ("SOURCE_DESCRIPTION", "Book", "${person}1 SOUR {value}\n2 CONT More\n"),
+        ("EVENT_TYPE_CITED_FROM", "BIRT", "${source}1 TITL Book\n${person}1 SOUR @B@\n2 EVEN {value}\n3 ROLE CHIL\n"),
+        ("ENTRY_RECORDING_DATE", "1900", "${source}1 TITL Book\n${person}1 SOUR @B@\n2 DATA\n3 DATE {value}\n4 NOTE Year\n")
+    ]
+    for (tag, primitive) in [("BAPL", "LDS_BAPTISM_DATE_STATUS"), ("CONL", "LDS_BAPTISM_DATE_STATUS"),
+        ("ENDL", "LDS_ENDOWMENT_DATE_STATUS"), ("SLGC", "LDS_CHILD_SEALING_DATE_STATUS"), ("SLGS", "LDS_SPOUSE_SEALING_DATE_STATUS")] {
+        let owner = if tag == "SLGS" { "FAM" } else { "INDI" }
+        let event = "0 @A@ $owner\n1 $tag\n"
+        let family = if tag == "SLGC" { "2 FAMC @F@\n0 @F@ FAM\n1 NCHI 1\n" } else { "" }
+        examples.push((primitive.clone(), "COMPLETED", "${event}2 STAT {value}\n3 DATE 1 JAN 1900\n$family"))
+        examples.push(("DATE_LDS_ORD", "1900", "${event}2 DATE {value}\n3 NOTE Year\n$family"))
+    }
+    for (primitive, value, example) in examples {
+        let line = example.split("{value}")[0].lines().len()
+        let path = fixture_path_551(example, line)
+        let tags = path.split(".")
+        let tag = tags[tags.len() - 1]
+        expect_valid_records_551(mut report, path, example.replace("{value}", value))?
+        expect_record_error_551(mut report, path, example.replace(" {value}", ""), line,
+            .Legacy { rule: .MissingValue { tag: tag.clone(), primitive: primitive.clone() } })?
+    }
+    finish_gedcom_report(report, "5.5.1 required structure values")
+}
