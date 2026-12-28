@@ -62,9 +62,8 @@ priv fn ascii_header_prefix_551(bytes: [u8], units: Units551) -> str {
         let c = unit_551(bytes, i, units)
         i += width
         if c == ' ' || c == '\t' {
-            if result.is_empty() { continue }
-            if result.len() == 1 { result.push(" "); continue }
-            if result.len() == 2 && result.byte(1) == ' ' { continue }
+            if !result.is_empty() && !result.ends_with(" ") { result.push(" ") }
+            continue
         }
         std.text.push_scalar(mut result, if c < 128 { c.to_u32() } else { '?' })
     }
