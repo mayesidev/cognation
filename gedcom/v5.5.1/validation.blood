@@ -7,7 +7,7 @@ priv fn assess_551(bytes: [u8], header: Header551, details: bool) -> Assessment
     let (text, encoding) = decode_551(bytes, header)
     let parsed = parse_551(text, details)
     check_document(mut parsed)
-    for error in encoding { parsed.problems.push(error.clone()) }
+    record_encoding_errors_551(mut parsed, encoding)
     let (notices, problems) = check_records_551(move parsed, details)?
     if !problems.is_empty() { fail violations_in_order(move problems) }
     Assessment { version: VERSION_551, notices: move notices }
