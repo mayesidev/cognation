@@ -170,3 +170,26 @@ test "5.5.1 p. 40 recommends a note for a repository citation without a reposito
     expect_advice_551(mut report, "REPO", "$source @R@\n0 @R@ REPO\n1 NAME Archive\n", .RepositoryNote, [])?
     finish_gedcom_report(report, "5.5.1 SOURCE_REPOSITORY_CITATION")
 }
+
+test "5.5.1 p. 64 recommends labeled locations within a source" {
+    let report = Report {}
+    let citation = "0 @S@ SOUR\n1 TITL Book\n0 @I@ INDI\n1 SOUR @S@\n2 PAGE "
+    for location in ["Page: 23", "Film: 1234567, Frame: 344, Line: 28", "Time: 12:00"] {
+        expect_advice_551(mut report, "PAGE", "$citation$location\n", .CitationLocator, [])?
+    }
+    for location in ["23", ": 23", "Page: ", "Film: 123, 344", "Page: 1,, Line: 2"] {
+        expect_advice_551(mut report, "PAGE", "$citation$location\n", .CitationLocator, [5])?
+    }
+    finish_gedcom_report(report, "5.5.1 WHERE_WITHIN_SOURCE")
+}
+
+test "5.5.1 p. 54 verifying the contents of linked media requires the file" {
+    let report = Report {}
+    let media = "0 @M@ OBJE\n1 FILE photo.jpg\n2 FORM jpg\n"
+    let inline = "0 @I@ INDI\n1 OBJE\n2 FILE https://example.org/a.gif\n3 FORM gif\n"
+    let header = legacy_header_551().replace("1 GEDC", "1 FILE tree.ged\n1 GEDC")
+    expect_record_notice_551(mut report, "record", media, .LegacyMedia, true, [2])?
+    expect_record_notice_551(mut report, "inline", inline, .LegacyMedia, true, [3])?
+    expect_record_notice_551(mut report, "HEAD.FILE", "$header$SUBMITTER_551", .LegacyMedia, true, [])?
+    finish_gedcom_report(report, "5.5.1 MULTIMEDIA_FORMAT")
+}

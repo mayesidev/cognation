@@ -24,25 +24,29 @@ priv fn observed_notices_551(mut report: Report, rule: str, text: str, details: 
 priv fn check_notice_551(mut report: Report, rule: str, text: str, kind: NoticeKind, unverified: bool,
     lines: Vec<u64>) fails { std.sys.IoError } {
     let notices = observed_notices_551(mut report, rule, text, true)?
+    compare_notices_551(mut report, rule, rule, notices, kind, unverified, lines)
+}
+
+priv fn compare_notices_551(mut report: Report, rule: str, example: str, notices: Vec<Notice>, kind: NoticeKind,
+    unverified: bool, lines: Vec<u64>) {
     let actual: Vec<u64> = []
     for item in notices {
         if item.kind != kind { continue }
         actual.push(item.line)
-        compare_rule(mut report, rule, "unverified=$unverified", "unverified=${item.unverified}")
+        compare_rule(mut report, rule, "$example unverified=$unverified", "$example unverified=${item.unverified}")
     }
-    compare_rule(mut report, rule, std.json.encode(lines), std.json.encode(actual))
+    compare_rule(mut report, rule, "$example ${std.json.encode(lines)}", "$example ${std.json.encode(actual)}")
+}
+
+priv fn expect_record_notice_551(mut report: Report, rule: str, text: str, kind: NoticeKind, unverified: bool,
+    lines: Vec<u64>) fails { std.sys.IoError } {
+    let (notices, errors) = record_result_551(text, parse_551(text, true), true)?
+    let example = if kind == .RecordSize { "${std.text.char_count(text)} characters" } else { std.json.encode(text) }
+    compare_problem_kinds(mut report, rule, example, errors, [])
+    compare_notices_551(mut report, rule, example, notices, kind, unverified, lines)
 }
 
 priv fn expect_advice_551(mut report: Report, rule: str, text: str, kind: NoticeKind, lines: Vec<u64>)
     fails { std.sys.IoError } {
-    let (notices, errors) = record_result_551(text, parse_551(text, true), true)?
-    compare_problem_kinds(mut report, rule, text, errors, [])
-    let actual: Vec<u64> = []
-    for item in notices {
-        if item.kind != kind { continue }
-        actual.push(item.line)
-        if item.unverified { compare_rule(mut report, rule, "warning", item.message) }
-    }
-    let example = std.json.encode(text)
-    compare_rule(mut report, rule, "$example ${std.json.encode(lines)}", "$example ${std.json.encode(actual)}")
+    expect_record_notice_551(mut report, rule, text, kind, false, lines)?
 }
