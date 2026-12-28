@@ -29,7 +29,8 @@ priv fn assess_bytes(bytes: [u8], details: bool) -> Assessment needs { std.sys.R
     fails { std.Malformed, Violations, std.sys.IoError } {
     let header = header_551(bytes)
     if header.declared { return assess_551(bytes, header, details)? }
-    assess_7(std.text.from_utf8_slice(bytes)?, details, .None)?
+    let text = std.text.from_utf8_slice(bytes)?
+    if details { inspect(text)? } else { validate(text)? }
 }
 
 priv fn check_document(mut parsed: Parsed) {
