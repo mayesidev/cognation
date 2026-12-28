@@ -9,6 +9,9 @@ priv fn check_legacy_value(node: Structure, rule: LegacyRule, records: Records, 
             return
         }
         match try resolve_pointer(node, primitive, records, nodes) {
+            .Ok(.Some(index)) if nodes[index].level != 0 => problems.push(problem(node.line, .Legacy {
+                rule: "${node.tag} points to a substructure on line ${nodes[index].line}, expected ${primitive[1..primitive.len()]} record"
+            })),
             .Ok(target) => resolved.target = target,
             .Err(error) => problems.push(error.clone())
         }
