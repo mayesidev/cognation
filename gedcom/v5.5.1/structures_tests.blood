@@ -34,7 +34,7 @@ test "5.5.1 pp. 10 and 21 require a value, pointer or child even in extensions" 
             legacy_accept(mut report, "_FLAG", legacy_document("$field$value\n"))?
         }
     }
-    legacy_accept(mut report, "child", legacy_document("${person}1 _FLAG\n2 TYPE Custom\n"))?
+    legacy_accept(mut report, "child", legacy_document("${person}1 _FLAG\n2 _TYPE Custom\n"))?
     finish_gedcom_report(report, "5.5.1 empty structures")
 }
 
@@ -101,11 +101,19 @@ test "5.5.1 p. 20 each occurrence of a parent has independent limits" {
     finish_gedcom_report(report, "5.5.1 Minimum and maximum occurrences")
 }
 
-test "5.5.1 pp. 17, 23, 56–57 and 74 user-defined tags have their own context" {
+test "5.5.1 pp. 17, 23 and 83 extensions use underscored tags at every level" {
     let report = Report {}
-    let first = "0 @I@ INDI\n1 _12345678901234A x\n"
-    legacy_accept(mut report, "extension data", legacy_document("${first}2 TYPE custom\n1 SEX F\n"))?
-    legacy_reject(mut report, "unknown", legacy_document("${first}1 CUSTOM x\n"), 12, "CUSTOM is not allowed")?
-    legacy_reject(mut report, "back to standard", legacy_document("${first}2 TYPE custom\n1 SEX X\n"), 13, "SEX_VALUE")?
+    for (parent, context, level) in [("_GROUP", "0 @I@ INDI\n1 _GROUP\n", "2"),
+                                     ("_ITEM", "0 @I@ INDI\n1 _GROUP\n2 _ITEM\n", "3")] {
+        for tag in ["CUSTOM", "TYPE"] {
+            let text = "$context$level $tag x\n"
+            compare_problem_kinds(mut report, tag, text, record_errors_551(text)?,
+                [.ForbiddenChild { parent: parent.clone(), child: tag.clone() }])
+            let valid = "$context$level _$tag x\n"
+            compare_problem_kinds(mut report, tag, valid, record_errors_551(valid)?, [])
+        }
+    }
+    let text = "0 @I@ INDI\n1 _GROUP\n2 _TYPE custom\n1 SEX X\n"
+    compare_field_result_551(mut report, "SEX", text, record_errors_551(text)?, 4, "SEX_VALUE")
     finish_gedcom_report(report, "5.5.1 extensions")
 }
