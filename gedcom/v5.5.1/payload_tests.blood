@@ -36,7 +36,7 @@ test "5.5.1 pp. 25 and 33–34 require attribute values even when TYPE is presen
     ]
     for (tag, primitive) in attributes {
         let record = "0 @I@ INDI\n1 $tag 1\n2 TYPE Custom\n"
-        expect_valid_records_551(mut report, tag, record)?
+        check_record_case_551(mut report, tag, tag, record, 2, .None)?
         expect_record_error_551(mut report, tag, record.replace("$tag 1", tag), 2,
             .Legacy { rule: .MissingValue { tag: tag.clone(), primitive: primitive.clone() } })?
     }
@@ -172,8 +172,8 @@ test "5.5.1 pp. 34, 38–39, 49 and 57–61 TYPE needs a descriptive classificat
     let report = Report {}
     for parent in ["FACT Veteran", "IDNO 42", "EVEN Lease"] {
         let prefix = "0 @I@ INDI\n1 $parent\n2 TYPE "
-        expect_valid_records_551(mut report, parent, "${prefix}Service\n")?
-        expect_invalid_value_551(mut report, parent, "$prefix \n", 3, "TYPE", "EVENT_OR_FACT_CLASSIFICATION")?
+        check_record_case_551(mut report, "EVENT_OR_FACT_CLASSIFICATION", parent, "${prefix}Service\n", 3, .None)?
+        expect_invalid_value_551(mut report, "EVENT_OR_FACT_CLASSIFICATION", "$prefix \n", 3, "TYPE", "EVENT_OR_FACT_CLASSIFICATION")?
     }
     for (tag, primitive, method) in [("FONE", "PHONETIC_TYPE", "kana"), ("ROMN", "ROMANIZED_TYPE", "romaji")] {
         for (parent, level) in [("1 NAME Jo", 2u64), ("1 BIRT\n2 PLAC Rome", 3u64)] {
@@ -237,7 +237,7 @@ test "5.5.1 pp. 23–40 required text cannot be replaced by a legal child" {
         let path = fixture_path_551(example, line)
         let tags = path.split(".")
         let tag = tags[tags.len() - 1]
-        expect_valid_records_551(mut report, path, example.replace("{value}", value))?
+        check_record_case_551(mut report, path, path, example.replace("{value}", value), line, .None)?
         expect_record_error_551(mut report, path, example.replace(" {value}", ""), line,
             .Legacy { rule: .MissingValue { tag: tag.clone(), primitive: primitive.clone() } })?
     }

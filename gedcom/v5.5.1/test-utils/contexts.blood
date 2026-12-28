@@ -180,8 +180,7 @@ priv fn add_event_551(mut contexts: Vec<Context551>, record: str, tag: str, valu
 
 priv fn event_value_cases_551(fixture: Context551) -> Vec<(str, str, str, str)> {
     if fixture.kind == "spouse-age" {
-        let spouse = fixture.name.split(".")[2]
-        return [("AGE", "3 AGE oops", "AGE_AT_EVENT", "FAMILY_EVENT_DETAIL.$spouse.AGE")]
+        return [("AGE", "3 AGE oops", "AGE_AT_EVENT", "FAMILY_EVENT_DETAIL.AGE")]
     }
     if fixture.examples.declaration != "EVENT_DETAIL" { return [] }
     let cases: Vec<(str, str, str, str)> = [
