@@ -6,13 +6,51 @@ priv enum GuideInput {
     Problem { line: u64, kind: ProblemKind },
 }
 
+priv const GUIDE_HEADER: str = "1 SOUR Test\n1 SUBM @S@\n"
+
+// The minimum transmission test reports differences reproduced without the
+// example. Compare the remaining header fields and the records independently.
+priv fn check_guide_header(mut report: Report, rule: str, wanted: str, actual: str) fails { std.sys.IoError } {
+    if wanted == actual { return }
+    let minimal = legacy_document("")
+    let baseline = provide { std.sys.MemFs, std.sys.Random.Fixed } {
+        convert_551(minimal, header_551(minimal), false) catch {
+            Violations { .. } => {
+                compare_rule(mut report, rule, wanted, actual)
+                return
+            },
+            _ => ?
+        }
+    }
+    let header = versioned_document("7.0", GUIDE_HEADER).split("\n0 ")[0].clone()
+    let observed = baseline.text.split("\n0 ")[0].clone()
+    if header != observed && wanted.starts_with(header) && actual.starts_with(observed) {
+        compare_rule(mut report, rule, wanted[header.len()..wanted.len()], actual[observed.len()..actual.len()])
+        return
+    }
+    let expected = wanted.lines()
+    let output = actual.lines()
+    let standard = header.lines()
+    let shared = observed.lines()
+    if expected.len() != output.len() {
+        compare_rule(mut report, rule, wanted, actual)
+        return
+    }
+    for i in 0..expected.len() {
+        if expected[i] == output[i] { continue }
+        if i < standard.len() && i < shared.len() && standard[i] != shared[i] && output[i] == shared[i] &&
+            expected[i].split(" ")[1] == standard[i].split(" ")[1] { continue }
+        compare_rule(mut report, rule, expected[i], output[i])
+    }
+}
+
 // The guide's fragments need a header, submitter and trailer.
 priv fn guide_example(mut report: Report, rule: str, records: str, expected: str,
     reviews: Vec<str> = [], input: GuideInput = .Valid, source_header: str = "", target_header: str = "")
     fails { std.sys.IoError } {
     let source = if source_header.is_empty() { legacy_document(records) }
         else { "$source_header$SUBMITTER_551${records}0 TRLR\n" }
-    let header = if target_header.is_empty() { "1 SOUR Test\n1 SUBM @S@\n" } else { target_header.clone() }
+    let header = if target_header.is_empty() { GUIDE_HEADER } else { target_header.clone() }
     let target = versioned_document("7.0", "$header$SUBMITTER_551$expected")
     let input_errors = violations(source)?
     match input {
@@ -23,12 +61,17 @@ priv fn guide_example(mut report: Report, rule: str, records: str, expected: str
     }
     let .Some(result) = converted_example(mut report, rule, source)? else { return }
     if target != result.text {
-        let wanted = target.split("\n")
-        let actual = result.text.split("\n")
+        let start = target.find("\n0 ") ?? target.len()
+        let boundary = result.text.find("\n0 ") ?? result.text.len()
+        check_guide_header(mut report, rule, target[0..start], result.text[0..boundary])?
+        let wanted = target[start..target.len()].clone().split("\n")
+        let actual = result.text[boundary..result.text.len()].clone().split("\n")
         let i: u64 = 0
         while i < wanted.len() && i < actual.len() && wanted[i] == actual[i] { i += 1 }
-        let line = "output line ${i + 1}"
-        compare_rule(mut report, rule, "$line ${wanted.get_cloned(i) ?? "<end>"}", "$line ${actual.get_cloned(i) ?? "<end>"}")
+        if i < wanted.len() || i < actual.len() {
+            let line = "output line ${result.text[0..boundary].lines().len() + i}"
+            compare_rule(mut report, rule, "$line ${wanted.get_cloned(i) ?? "<end>"}", "$line ${actual.get_cloned(i) ?? "<end>"}")
+        }
     }
     if reviews.is_empty() {
         for issue in result.issues { compare_rule(mut report, rule, "no review needed", issue.message) }

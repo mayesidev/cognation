@@ -152,6 +152,41 @@ test "GEDCOM 7 SOURCE_RECORD cycles prevent conversion and identify both source 
     }
 }
 
+test "GEDCOM 7 section 1.5 conversion refuses to discard an extension with its parent" {
+    let report = Report {}
+    let base = legacy_document("0 @I@ INDI\n1 NOTE Text\n2 CONC continued\n")
+    let cases: Vec<(str, str, u64)> = [
+        ("1 CHAR UTF-8", "2 _CUSTOM value", 8),
+        ("2 FORM LINEAGE-LINKED", "3 _CUSTOM value", 7),
+        ("2 CONC continued", "3 _CUSTOM value", 13)
+    ]
+    for (parent, child, line) in cases {
+        let source = base.replace(parent, "$parent\n$child")
+        compare_problem_kinds(mut report, parent, source, violations(source)?, [])
+        expect_conversion_error(mut report, source, line, "parent of _CUSTOM has no GEDCOM 7 equivalent")?
+    }
+    finish_report(report, "5.5.1 chapter 1 user-defined tags and GEDCOM 7 §1.5")
+}
+
+test "convert reports each restricted source at its original citation line" {
+    let report = Report {}
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let records = "0 @I@ INDI\n1 RESN confidential\n1 SOUR Register\n1 BIRT\n2 DATE 1900\n2 SOUR Transcript\n"
+        std.sys.write_text("in.ged", legacy_document(records))?
+        let status = run(["convert", "in.ged", "out.ged"])?
+        let messages = std.sys.Stdio.Capture.stderr_text()?
+        compare_rule(mut report, "restricted sources", "0", "$status")
+        for (line, id) in [("12", "@C1@"), ("15", "@C2@")] {
+            let prefix = "in.ged:$line: review:"
+            let warnings = messages.lines().filter { message => message.contains("SOUR $id") }
+            if warnings.len() != 1 || !warnings[0].starts_with(prefix) || !warnings[0].contains("CONFIDENTIAL") {
+                compare_rule(mut report, id, "$prefix one confidentiality warning for $id", messages)
+            }
+        }
+    }
+    finish_report(report, "GEDCOM 7 RESN and SOURCE_RECORD")
+}
+
 test "convert reports reviewable changes with original line numbers and remedies" {
     let report = Report {}
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
