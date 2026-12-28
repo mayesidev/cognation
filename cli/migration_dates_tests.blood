@@ -67,6 +67,43 @@ test "migration guide dual dates choose a valid year and keep the original phras
     finish_report(report, "https://gedcom.io/migrate/#dual-dating")
 }
 
+test "GEDCOM 7 section 6.2 dual years retain the explicit Gregorian calendar across leap day" {
+    let report = Report {}
+    let event = "0 @I@ INDI\n1 BIRT\n2 DATE"
+    for (start, joiner) in [("BET", "AND"), ("FROM", "TO")] {
+        let original = "$start @#DGREGORIAN@ 29 FEB 1648/49 $joiner 1 MAR 1648"
+        let selected = "$start GREGORIAN 29 FEB 1648 $joiner 1 MAR 1648"
+        guide_example(mut report, start, "$event $original\n", "$event $selected\n3 PHRASE $original\n", "Dual year")?
+    }
+    finish_report(report, "GEDCOM 5.5.1 p. 45 and GEDCOM 7 §6.2")
+}
+
+test "reversed periods report one chronology error and preserve independent GEDCOM 7 errors" {
+    let report = Report {}
+    let cycle = "0 @N@ NOTE Research\n1 SOUR @B@\n0 @B@ SOUR\n1 TITL Book\n1 NOTE @N@\n"
+    for period in ["FROM @#DJULIAN@ 1900 TO 1800", "FROM 1648/49 TO 1640"] {
+        provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+            std.sys.write_text("in.ged", legacy_document("0 @I@ INDI\n1 BIRT\n2 DATE $period\n$cycle"))?
+            compare_rule(mut report, "$period input", "0", "${run(["validate", "in.ged"])?}")
+            let status = run(["convert", "in.ged", "out.ged"])?
+            let messages = std.sys.Stdio.Capture.stderr_text()?
+            compare_rule(mut report, period, "1", "$status")
+            let errors = messages.lines().filter { line => line.starts_with("in.ged:12: error:") }
+            if errors.len() != 1 || !errors[0].contains("period ends before it starts") {
+                compare_rule(mut report, period, "one chronology error on line 12", messages)
+            }
+            if period.contains("/") && !messages.contains("selected date FROM 1649 TO 1640") {
+                compare_rule(mut report, period, "review of the selected years", messages)
+            }
+            if !messages.contains("in.ged:17: error:") || !messages.contains("break the cycle") {
+                compare_rule(mut report, period, "citation cycle on line 17", messages)
+            }
+            compare_rule(mut report, "$period output", "false", "${std.sys.Fs.exists("out.ged")?}")
+        }
+    }
+    finish_report(report, "GEDCOM 7 date periods and source cycles")
+}
+
 test "migration guide ROMAN and UNKNOWN dates use extensions or retain the source phrase" {
     let report = Report {}
     let event = "0 @I@ INDI\n1 BIRT\n2 DATE"

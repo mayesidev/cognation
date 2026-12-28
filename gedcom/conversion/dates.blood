@@ -29,9 +29,8 @@ priv fn convert_endpoint(text: str, exact: bool) -> str {
         let later = "${first + 1}"
         if last == 2 && parts[1] == "FEB" && (std.num.parse_u64(parts[0]) ?? 0) == 29 &&
             day_limit("GREGORIAN", "FEB", later, false) < 29 {
-            // The guide also permits the earlier Julian year. Exact dates
-            // can only use Gregorian, so retain the valid first year there.
-            if !exact { prefix = "JULIAN " }
+            // A change of year numbering need not change the calendar (§6.2).
+            if !exact && prefix.is_empty() { prefix = "JULIAN " }
             parts[last] = move year
         } else { parts[last] = move later }
         date = std.text.join(parts, " ")
@@ -67,16 +66,14 @@ priv fn migrate_date(node: Structure, i: u64, level: u64, exact: bool, mut out: 
         let left = convert_endpoint(pair[0], false)
         let right = convert_endpoint(pair[1], false)
         let order = range_order(left, right, out.calendar_terms)
-        if order is .Reversed {
-            if range {
-                date = "BET $right AND $left"
-                report_conversion(mut out, node.line, "Reordered reversed BET bounds. Verify the earlier and later dates.")
-            } else {
-                report_conversion(mut out, node.line, "The period ends before it starts. Correct FROM and TO in the original file.", true)
-            }
+        if range && order is .Reversed {
+            date = "BET $right AND $left"
+            report_conversion(mut out, node.line, "Reordered reversed BET bounds. Verify the earlier and later dates.")
         } else {
             date = "${date[0..start]}$left$joiner$right"
-            if order is .Uncertain {
+            if order is .Reversed {
+                report_conversion(mut out, node.line, "The period ends before it starts. Correct FROM and TO in the original file.", true)
+            } else if order is .Uncertain {
                 report_conversion(mut out, node.line, "Date bounds overlap or cannot be compared. Check the calendars and supply more precise dates if known.")
             }
         }
