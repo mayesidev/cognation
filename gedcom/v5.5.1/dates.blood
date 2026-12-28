@@ -5,6 +5,7 @@ priv struct DateReview551 {
     unverified: bool = false,
     has_day: bool = false,
     reversed: bool = false,
+    order_unknown: bool = false,
     size: str = "",
 }
 
@@ -175,8 +176,10 @@ priv fn date_endpoints_551(dates: Vec<str>, ordinance: bool, mut review: DateRev
         if !error.is_empty() { return error }
     }
     if review.details && dates.len() == 2 && comparable_date_551(dates[0]) is .Some(start) &&
-        comparable_date_551(dates[1]) is .Some(end) && start.calendar == end.calendar {
-        review.reversed = date_before(end, start)
+        comparable_date_551(dates[1]) is .Some(end) {
+        review.reversed = start.calendar == end.calendar && date_before(end, start)
+        review.order_unknown = start.calendar != end.calendar ||
+            (start != end && !review.reversed && !date_before(start, end))
     }
     ""
 }
@@ -194,11 +197,16 @@ priv fn comparable_date_551(value: str) -> Option<CalendarDate> {
     if bce { text = text[0..text.len() - 4].clone().trim().clone() }
     let parts = text.split(" ")
     if parts.len() > 3 { return .None }
-    let year = parts[parts.len() - 1]
+    let years = parts[parts.len() - 1].split("/")
+    let year = years[0]
     if !digits(year) { return .None }
     let start: u64 = 0
     while start + 1 < year.len() && year.byte(start) == '0' { start += 1 }
     let date = CalendarDate { calendar: calendar.clone(), year: year[start..year.len()].clone(), bce }
+    if years.len() == 2 {
+        let first = std.num.parse_u64(year) ?? return .None
+        date.alternate_year = "${first + 1}"
+    }
     if parts.len() > 1 {
         date.month = month_number(calendar, parts[parts.len() - 2])
         if date.month == 0 { return .None }

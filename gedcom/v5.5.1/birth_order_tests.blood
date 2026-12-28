@@ -6,13 +6,18 @@ test "5.5.1 p. 25 prefers chronological CHIL links when birth dates establish th
     let first = "0 @A@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE"
     let second = "0 @B@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE"
     check_notice_551(mut report, "inspect", legacy_document("$family$first 1901\n$second 1900\n"), .BirthOrder, false, [12])?
-    for (later, earlier) in [("1901", "01900"), ("MAY 1900", "1 APR 1900"), ("3 MAY 1900", "2 MAY 1900"),
+    for (later, earlier) in [("1901", "01900"), ("1699/00", "1600"), ("MAY 1900", "1 APR 1900"), ("3 MAY 1900", "2 MAY 1900"),
         ("2B.C.", "3 B.C."), ("@#DJULIAN@ 1901", "@#DJULIAN@1900"),
         ("@#DHEBREW@ ADS 5784", "@#DHEBREW@ ADR 5784"), ("@#DFRENCH R@ COMP 3", "@#DFRENCH R@ VEND 3")] {
         let reversed = "$family$first $later\n$second $earlier\n"
         let ordered = "$family$first $earlier\n$second $later\n"
         expect_advice_551(mut report, "CHIL", reversed, .BirthOrder, [3])?
         expect_advice_551(mut report, "CHIL", ordered, .BirthOrder, [])?
+    }
+    for repeat in ["1901", "01901", "1901\n1 BIRT\n2 DATE 1901"] {
+        let text = "$family$first 1901\n1 BIRT\n2 DATE $repeat\n$second 1900\n"
+        expect_advice_551(mut report, "repeated date", text, .BirthOrder, [3])?
+        expect_record_notice_551(mut report, "repeated date", text, .BirthOrderUnknown, true, [])?
     }
     for date in ["1900", "MAY 1900", "ABT 1901", "BET 1900 AND 1902", "(spring)", "@#DJULIAN@ 1901",
                  "1901\n1 BIRT\n2 DATE 1899", "1901\n1 CHR\n2 DATE 1899"] {
@@ -21,4 +26,22 @@ test "5.5.1 p. 25 prefers chronological CHIL links when birth dates establish th
         expect_advice_551(mut report, "CHIL", text, .BirthOrder, lines)?
     }
     finish_gedcom_report(report, "5.5.1 FAM_RECORD")
+}
+
+test "5.5.1 p. 25 report missing birth order evidence once per family and compare the remaining children" {
+    let report = Report {}
+    let family = "0 @F@ FAM\n1 CHIL @A@\n1 CHIL @B@\n"
+    let first = "0 @A@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE 1902\n"
+    let second = "0 @B@ INDI\n1 FAMC @F@\n"
+    let last = "0 @C@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE 1900\n"
+    for evidence in ["", "1 BIRT Y\n", "1 BIRT\n2 DATE ABT 1901\n", "1 BIRT\n2 DATE @#DJULIAN@ 1901\n",
+                     "1 BIRT\n2 DATE 1901\n1 BIRT\n2 DATE 1903\n"] {
+        let text = "${family}1 CHIL @C@\n$first$second$evidence$last"
+        expect_record_notice_551(mut report, "partial order", text, .BirthOrderUnknown, true, [1])?
+        expect_advice_551(mut report, "known order", text, .BirthOrder, [4])?
+    }
+    expect_record_notice_551(mut report, "no dates", "${family}0 @A@ INDI\n1 FAMC @F@\n$second",
+        .BirthOrderUnknown, true, [1])?
+    expect_record_notice_551(mut report, "one child", "0 @F@ FAM\n1 CHIL @B@\n$second", .BirthOrderUnknown, true, [])?
+    finish_gedcom_report(report, "5.5.1 CHIL comparisons")
 }
