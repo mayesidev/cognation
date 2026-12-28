@@ -16,9 +16,9 @@ test "5.5.1 pp. 16 and 25 pointers must resolve in either record order" {
         for tag in ["FAMS", "_REF"] {
             let person = "0 @I@ INDI\n1 $tag $id\n"
             for records in ["$person$family", "$family$person"] {
-                expect_valid_records_551(mut report, "$tag $id", records)?
+                expect_valid_records_551(mut report, "pointer resolution", records)?
             }
-            expect_record_error_551(mut report, "$tag $id", person, 2, .UnresolvedPointer { id: id.clone() })?
+            expect_record_error_551(mut report, "pointer resolution", person, 2, .UnresolvedPointer { id: id.clone() })?
         }
     }
     finish_gedcom_report(report, "5.5.1 pointer")
@@ -45,10 +45,10 @@ test "5.5.1 pp. 16, 24–28 and 64–65 typed pointers require records, even whe
         let orders: Vec<(str, u64, u64)> = [("$extension$person", 2, 4), ("$person$extension", 4, 2)]
         for (text, target_line, link_line) in orders {
             let errors: Vec<Problem> = []
-            for error in field_errors_551(text, link_line)? {
+            for error in record_errors_551(text)? {
                 if error.line == link_line { errors.push(error.clone()) }
             }
-            compare_problem_kinds(mut report, link, text, errors, [.Legacy { rule: .NestedTarget {
+            compare_problem_kinds(mut report, "record target", std.json.encode(text), errors, [.Legacy { rule: .NestedTarget {
                 tag: link.clone(), line: target_line, expected: target.clone()
             }}])
         }
