@@ -21,7 +21,7 @@ priv fn identifier_551(raw: str, mut start: u64, line: u64) -> str fails { Probl
     move id
 }
 
-priv fn unescape_literal_at_signs_551(value: str, line: u64) -> str fails { Problem } {
+priv fn decode_text_551(value: str, line: u64, preserve_escapes: bool) -> str fails { Problem } {
     let i: u64 = 0
     let escape: Option<u64> = .None
     let decoded = ""
@@ -32,6 +32,7 @@ priv fn unescape_literal_at_signs_551(value: str, line: u64) -> str fails { Prob
         i = at + 1
         if i < value.len() && value.byte(i) == '@' {
             decoded.push(value[start..i])
+            if preserve_escapes { decoded.push("@") }
             i += 1
             start = i
         } else if escape is .Some(open) {
@@ -59,7 +60,7 @@ priv fn value_551(raw: str, end: u64, tag: str, line: u64) -> (str, bool) fails 
         if !reference_551(value) { fail problem(line, .InvalidPointer { tag: tag.clone() }) }
         return (raw[end + 1..raw.len()].clone(), true)
     }
-    (unescape_literal_at_signs_551(value, line)?, false)
+    (decode_text_551(value, line, tag == "DATE")?, false)
 }
 
 priv fn parse_line_551(raw: str, line: u64) -> Structure fails { Problem } {

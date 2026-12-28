@@ -178,6 +178,12 @@ test "5.5.1 pp. 23–65 with errata apply field size recommendations in characte
         check_size_boundary_551(mut report, primitive, example, maximum, false)?
         check_size_boundary_551(mut report, primitive, example, maximum + 1, true)?
     }
+    for count in [32u64, 33] {
+        let phrase = "(${std.text.repeat("a", count)}@@)"
+        let text = value_example_551("DATE_VALUE").replace("{value}", phrase)
+        let lines: Vec<u64> = if count == 32 { [] } else { [12] }
+        check_notice_551(mut report, "DATE_PHRASE literal @ ($count)", text, .LegacyFieldSize, false, lines)?
+    }
     compare_rule(mut report, "size declarations", "143", "${declarations.len()}")
     compare_rule(mut report, "complete document examples", "83", "${documents.len()}")
     finish_gedcom_report(report, "5.5.1 field sizes")
