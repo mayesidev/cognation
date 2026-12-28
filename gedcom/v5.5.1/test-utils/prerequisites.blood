@@ -219,6 +219,27 @@ priv fn reported_in_minimum_551(context: str, key: str) -> bool fails { std.sys.
     false
 }
 
+priv fn directly_tested_value_551(fixture: Context551, tag: str) -> bool {
+    for (field, _, _, _) in event_value_cases_551(fixture) {
+        if field == tag { return true }
+    }
+    let kind = fixture.kind
+    if contains_token(NAME_PIECES_551, tag) && contains_token("name name-FONE name-ROMN", kind) { return true }
+    if tag == "TYPE" && contains_token("classified event name-FONE name-ROMN place-FONE place-ROMN OBJE-FILE-FORM", kind) {
+        return true
+    }
+    if tag == "DATE" && contains_token("CHAN BAPL ENDL SLGC SLGS ordinance-status", kind) { return true }
+    if tag == "TIME" && kind == "exact-date" { return true }
+    if tag == "STAT" && contains_token("BAPL ENDL SLGC SLGS", kind) { return true }
+    if contains_token("RESN NCHI", tag) && contains_token("record-FAM record-INDI", kind) { return true }
+    if tag == "FORM" && contains_token("inline-file OBJE-FILE", kind) { return true }
+    let example = value_records_551(fixture_field_551(kind, tag, .Optional).primitive)
+    if example.is_empty() { return false }
+    let prefix = fixture.document.split("{children}")[0]
+    let parent = fixture_path_551(prefix, prefix.lines().len())
+    fixture_path_551(example, example.split("{value}")[0].lines().len()) == "$parent.$tag"
+}
+
 priv fn check_placement_example_551(mut report: Report, fixture: Context551, rule: str, text: str) -> bool
     fails { std.sys.IoError } {
     let isolation = Isolation551 { restore_values: true }
@@ -231,10 +252,7 @@ priv fn check_placement_example_551(mut report: Report, fixture: Context551, rul
         let requirement = if count is .Some(limit) {
             occurrence_rule_551(fixture, tag, limit)
         } else {
-            let checked = for (field, _, _, _) in event_value_cases_551(fixture) {
-                if field == tag { break true }
-            } else { false }
-            if checked { continue }
+            if directly_tested_value_551(fixture, tag) { continue }
             "${declaration_551(fixture)}.$tag"
         }
         let detail = "$name: $message"
