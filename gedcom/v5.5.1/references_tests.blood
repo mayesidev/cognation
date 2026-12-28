@@ -203,7 +203,21 @@ test "5.5.1 pp. 16, 23–40 and 64–65 each XREF type requires a matching recor
             SUBMITTER_551
         } else { "" }
         if tag == "ASSO" { prefix.push("2 RELA Friend\n") }
-        expect_valid_records_551(mut report, rule, "${prefix}0 @T@ $body\n$support")?
+        if rule == "INDI.FAMC" { prefix.push("2 PEDI birth\n") }
+        if rule == "INDI.FAMS" { prefix.push("2 NOTE Family\n") }
+        if rule == "INDI.ADOP.FAMC" { prefix.push("3 ADOP BOTH\n") }
+        let linked = "${prefix}0 @T@ $body\n$support"
+        expect_valid_records_551(mut report, rule, linked)?
+        let absent = linked.replace("$level $tag @T@", "$level $tag")
+        match tag {
+            "REPO" => expect_valid_records_551(mut report, rule, absent.replace("1 REPO\n", "1 REPO\n2 NOTE Family\n"))?,
+            "NOTE" => expect_valid_records_551(mut report, rule, absent.replace("1 NOTE\n", "1 NOTE\n2 CONT Family\n"))?,
+            "OBJE" => expect_valid_records_551(mut report, rule,
+                absent.replace("1 OBJE\n", "1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n"))?,
+            "SOUR" => expect_valid_records_551(mut report, rule, absent.replace("1 SOUR\n", "1 SOUR Book\n"))?,
+            _ => expect_record_error_551(mut report, rule, absent, line,
+                .RequiredPointer { tag: tag.clone(), expected: target.clone() })?
+        }
         expect_record_error_551(mut report, rule, "$prefix$support", line, .UnresolvedPointer { id: "@T@" })?
         expect_record_error_551(mut report, rule, "${prefix}0 @T@ _OTHER Test\n$support", line,
             .WrongTarget { tag: tag.clone(), target: "_OTHER", expected: target.clone() })?

@@ -126,7 +126,7 @@ priv fn expect_record_error_551(mut report: Report, rule: str, text: str, line: 
     fails { std.sys.IoError } {
     let errors = record_errors_551(text)?
     compare_problem_kinds(mut report, rule, std.json.encode(text), errors, [expected.clone()])
-    if errors.len() == 1 { compare_rule(mut report, rule, "line $line", "line ${errors[0].line}") }
+    if errors.len() == 1 { compare_problem(mut report, rule, text, errors.get_cloned(0), line, expected) }
 }
 
 priv fn expect_valid_records_551(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {
