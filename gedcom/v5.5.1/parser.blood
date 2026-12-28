@@ -88,7 +88,8 @@ priv fn parse_line_551(raw: str, line: u64, record: str, mut missing_space: bool
         fail problem_551(line, .InvalidTag)
     }
     let (value, pointer) = value_551(raw, end, tag, line, if level == 0 { xref } else { record }, mut missing_space)?
-    Structure { line, level, xref: move xref, tag: raw[start..end].clone(), value: move value, pointer }
+    let relative_pointer = pointer && raw[end + 1..raw.len()].starts_with("@!")
+    Structure { line, level, xref: move xref, tag: raw[start..end].clone(), value: move value, pointer, relative_pointer }
 }
 
 priv fn parse_551(text: str, details: bool) -> Parsed {

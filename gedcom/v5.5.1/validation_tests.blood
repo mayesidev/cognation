@@ -162,6 +162,8 @@ test "5.5.1 pp. 11, 16, 26 and 79 invalid bytes cannot establish identifier or f
         ("0 @I?@ INDI\n1 SEX F\n0 @F@ FAM\n1 CHIL @I?@\n", [bad.clone(), bad.clone()]),
         ("0 @I@ INDI\n1 SEX F\n0 @F?@ FAM\n1 CHIL @I@\n", [bad.clone()]),
         ("0 @I@ INDI\n1 FAMC @F?@\n0 @F@ FAM\n1 CHIL @I@\n", [bad.clone()]),
+        ("0 @I?@ INDI\n1 _REF @!1@\n1 FAMC @F@\n", [bad.clone(), .UnresolvedPointer { id: "@F@" }]),
+        ("0 @I@ INDI\n1 @I!?@ _REF @F�@\n", [bad.clone(), .UnresolvedPointer { id: "@F�@" }]),
         ("0 @I?@ INDI\n1 BAD-\n", [bad.clone(), .Legacy { rule: .InvalidTag }]),
         ("0 @IÉ@ NOTE ?\n0 @IÉ@ NOTE B\n", [bad.clone(), .DuplicateIdentifier { id: "@IÉ@", first_line: 10 }]),
         ("0 @I�@ INDI\n1 SEX F\n0 @I�@ INDI\n1 SEX M\n", [.DuplicateIdentifier { id: "@I�@", first_line: 10 }])
@@ -242,4 +244,36 @@ test "5.5.1 p. 17 tag prefixes remain significant when an identifier is damaged"
         } })
     }
     finish_gedcom_report(report, "5.5.1 extension tag prefixes")
+}
+
+test "5.5.1 pp. 11 and 64 only damage within the identifier affects uniqueness" {
+    let report = Report {}
+    for (first, duplicate) in [("@I�@ NOTE ?", true), ("@I?@ NOTE �", false), ("@I?@ NOTE ?", false)] {
+        let file = legacy_document("0 $first\n0 @I�@ NOTE Second\n")
+        for format in ["UTF-8", "UTF-16LE", "UTF-16BE"] {
+            let encoding = if format == "UTF-8" { "UTF-8" } else { "UNICODE" }
+            let text = file.replace("UTF-8", encoding)
+            let bytes = std.bytes.Bytes.new()
+            if format == "UTF-8" {
+                bytes = damaged_utf8_551(text)
+            } else {
+                let little = format == "UTF-16LE"
+                let parts = text.split("?")
+                bytes = unicode_551_fixture(parts[0], little, true)
+                for i in 1..parts.len() {
+                    if little { bytes.push_u16_le(0xD800) } else { bytes.push_u16_be(0xD800) }
+                    bytes.push_bytes(unicode_551_fixture(parts[i], little, false))
+                }
+            }
+            let errors = file_errors_551(bytes)?
+            let rule = "$format $first"
+            compare_rule(mut report, rule, if duplicate { "2 errors" } else { "1 errors" }, "${errors.len()} errors")
+            compare_problem(mut report, rule, text, errors.get_cloned(0), 10, .Legacy { rule: .InvalidEncoding { encoding } })
+            if duplicate {
+                compare_problem(mut report, rule, text, errors.get_cloned(1), 11,
+                    .DuplicateIdentifier { id: "@I�@", first_line: 10 })
+            }
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 identifier uniqueness after decoding")
 }

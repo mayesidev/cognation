@@ -9,6 +9,7 @@ pub struct Structure {
     continuation_lines: Vec<u64> = [],
     // Decoded text and a pointer can have identical values after @@ unescaping.
     pointer: bool,
+    relative_pointer: bool = false,
     incomplete: bool = false,
     damaged_xref: bool = false,
     damaged_value: bool = false,
