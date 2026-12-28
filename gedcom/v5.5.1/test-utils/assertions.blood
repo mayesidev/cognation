@@ -9,11 +9,10 @@ priv fn file_problems_551(bytes: [u8], move errors: Vec<Problem>) -> Vec<Problem
     let header = header_551(bytes)
     let parsed = parse_file_551(bytes, header, false)
     provide { std.sys.Random.Fixed } {
-        if isolated_schema_551(parsed.nodes, errors)? is .Some(schema) {
-            let (_, isolated) = check_records_551(move parsed, false, move schema)?
-            isolated.sort_by_key() { error => error.line }
-            errors = move isolated
-        }
+        let restored = Map.new<str, str>()
+        let (_, isolated) = recheck_551(parsed, false, ([], move errors), mut restored)?
+        isolated.sort_by_key() { error => error.line }
+        errors = move isolated
     }
     let (text, _) = decode_551(bytes, header)
     independent_errors_551(text, move errors)?
@@ -101,11 +100,15 @@ priv fn record_errors_551(text: str) -> Vec<Problem> fails { std.sys.IoError } {
 
 priv fn record_result_551(text: str, move parsed: Parsed, details: bool) -> (Vec<Notice>, Vec<Problem>)
     fails { std.sys.IoError } {
+    let restored = Map.new<str, str>()
+    checked_fixture_551(text, move parsed, details, mut restored)?
+}
+
+priv fn checked_fixture_551(text: str, move parsed: Parsed, details: bool, mut restored: Map<str, str>)
+    -> (Vec<Notice>, Vec<Problem>) fails { std.sys.IoError } {
     let (notices, problems) = provide { std.sys.Random.Fixed } {
         let original = check_records_551(parsed.clone(), details, LegacySchema {})?
-        if isolated_schema_551(parsed.nodes, original.1)? is .Some(schema) {
-            check_records_551(move parsed, details, move schema)?
-        } else { move original }
+        recheck_551(parsed, details, move original, mut restored)?
     }
     if text.contains(" SUBM\n") { problems = independent_errors_551(text, move problems)? }
     (move notices, move problems)

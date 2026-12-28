@@ -79,8 +79,26 @@ priv fn terminal_field_551(context: str, parent: str, tag: str) -> bool {
     }
 }
 
-priv fn check_children_551(mut report: Report, context: str, document: str, examples: Examples551)
+priv fn example_groups_551(examples: Examples551) -> Vec<(str, Vec<str>)> {
+    [
+        ("1:1", examples.required.clone()), ("0:1", examples.optional.clone()),
+        ("0:M", examples.repeatable.clone()), ("0:3", examples.up_to_three.clone()),
+        ("1:M", examples.one_or_more.clone())
+    ]
+}
+
+priv fn check_contexts_551(mut report: Report, contexts: Vec<Context551>)
     needs { std.r#test.Asserts } fails { std.sys.IoError } {
+    for fixture in contexts {
+        check_children_551(mut report, fixture)?
+    }
+}
+
+priv fn check_children_551(mut report: Report, fixture: Context551)
+    needs { std.r#test.Asserts } fails { std.sys.IoError } {
+    let context = fixture.name
+    let examples = fixture.examples
+    let document = fixture.document
     let parts = document.split("{children}")
     assert parts.len() == 2
     let lines = parts[0].lines()
@@ -95,14 +113,9 @@ priv fn check_children_551(mut report: Report, context: str, document: str, exam
     for field_text in examples.required { base.push("$field_text\n") }
     for field_text in examples.one_or_more { base.push("$field_text\n") }
     let suffix = parts[1]
-    expect_valid_records_551(mut report, "$context minimum", "$base$suffix")?
+    check_placement_example_551(mut report, fixture.kind, "$context minimum", "$base$suffix")?
     let allowed = Set.new<str>()
-    let groups: Vec<(str, Vec<str>)> = [
-        ("1:1", examples.required.clone()), ("0:1", examples.optional.clone()),
-        ("0:M", examples.repeatable.clone()), ("0:3", examples.up_to_three.clone()),
-        ("1:M", examples.one_or_more.clone())
-    ]
-    for (count, entries) in groups {
+    for (count, entries) in example_groups_551(examples) {
         for entry in entries {
             let tag = entry.lines()[0].split(" ")[1].clone()
             let _ = allowed.insert(tag.clone())
@@ -125,7 +138,7 @@ priv fn check_children_551(mut report: Report, context: str, document: str, exam
                 if tag == "ADR2" || tag == "ADR3" { prefix.push("$level CONT Two\n") }
                 if tag == "ADR3" { prefix.push("$level CONT Three\n") }
                 prefix.push("$entry\n")
-                expect_valid_records_551(mut report, rule, "$prefix$suffix")?
+                check_placement_example_551(mut report, fixture.kind, rule, "$prefix$suffix")?
                 valid_parent = !report.failures.contains(rule)
             }
             if valid_parent && !entry.contains("\n") && terminal_field_551(context, parent, tag) {
