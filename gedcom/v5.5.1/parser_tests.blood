@@ -20,9 +20,9 @@ test "5.5.1 pp. 12–14 non_at may follow an escape directly and @@ is literal t
     assert parsed.nodes[2].value == "@I-1@" && parsed.nodes[2].pointer
 }
 
-priv fn check_551_line(mut report: Report, rule: str, raw: str, expected: Vec<ProblemKind>) {
-    let errors = parse_551("$raw\n").problems
-    compare_problem_kinds(mut report, rule, std.json.encode(raw), errors, expected)
+priv fn check_551_line(mut report: Report, rule: str, raw: str, ending: str, expected: Vec<ProblemKind>) {
+    let errors = parse_551("$raw$ending").problems
+    compare_problem_kinds(mut report, rule, std.json.encode("$raw$ending"), errors, expected)
     if errors.len() == 1 && expected.len() == 1 {
         compare_rule(mut report, rule, "${std.json.encode(raw)} line ${raw.lines().len()}",
             "${std.json.encode(raw)} line ${errors[0].line}")
@@ -44,10 +44,10 @@ test "5.5.1 pp. 10–17 and 21 malformed lines report the violated production" {
         ("3 NOTE a", .SkippedParent), ("0 @I@ INDI\n2 NAME A", .SkippedParent)
     ]
     for (raw, expected) in cases {
-        check_551_line(mut report, "line grammar", raw, [expected.clone()])
+        check_551_line(mut report, "line grammar", raw, "\n", [expected.clone()])
     }
     for raw in ["0 _A-B", "0 _a"] {
-        check_551_line(mut report, "tag alphabet", raw, [
+        check_551_line(mut report, "tag alphabet", raw, "\n", [
             .Legacy { rule: .InvalidTag }
         ])
     }
@@ -64,12 +64,12 @@ test "5.5.1 pp. 11–17 XREF and pointer allow 22 characters with initial alphan
         compare_rule(mut report, "valid XREF", "$id retained=true", "$id retained=$retained")
     }
     for id in ["@a123456789123456789é1@", "@#x@", "@-@", "@a:b@", "@a@b@", "@a", "@@"] {
-        check_551_line(mut report, "invalid XREF", "0 $id INDI", [
+        check_551_line(mut report, "invalid XREF", "0 $id INDI", "\n", [
             .Legacy { rule: .InvalidIdentifier }
         ])
     }
     for id in ["@a123456789123456789é1@", "@-@", "@a:b@", "@a@b@", "@a"] {
-        check_551_line(mut report, "invalid pointer", "0 @I@ INDI\n1 FAMS $id", [.InvalidPointer { tag: "FAMS" }])
+        check_551_line(mut report, "invalid pointer", "0 @I@ INDI\n1 FAMS $id", "\n", [.InvalidPointer { tag: "FAMS" }])
     }
     finish_gedcom_report(report, "5.5.1 XREF")
 }
@@ -78,16 +78,16 @@ test "5.5.1 pp. 10–13 allow levels through 99" {
     let report = Report {}
     let chain = "0 _ROOT abc"
     for i in 1..100 { chain.push("\n$i 1MIXED_TAG abc") }
-    check_551_line(mut report, "levels", chain, [])
-    check_551_line(mut report, "levels", "$chain\n100 NAME A", [.Legacy { rule: .InvalidLevel }])
+    check_551_line(mut report, "levels", chain, "\n", [])
+    check_551_line(mut report, "levels", "$chain\n100 NAME A", "\n", [.Legacy { rule: .InvalidLevel }])
     finish_gedcom_report(report, "5.5.1 levels")
 }
 
 test "5.5.1 pp. 11–13 allow alphanum tags through 31 characters" {
     let report = Report {}
     let tag = "_123456789012345678901234567890"
-    check_551_line(mut report, "tag length", "0 $tag 1", [])
-    check_551_line(mut report, "tag length", "0 ${tag}A 1", [.Legacy { rule: .InvalidTag }])
+    check_551_line(mut report, "tag length", "0 $tag 1", "\n", [])
+    check_551_line(mut report, "tag length", "0 ${tag}A 1", "\n", [.Legacy { rule: .InvalidTag }])
     finish_gedcom_report(report, "5.5.1 tag")
 }
 
@@ -95,12 +95,10 @@ test "5.5.1 p. 11 counts characters through the terminator before unescaping" {
     let report = Report {}
     let value = "@@${std.text.repeat("é", 244)}"
     for ending in ["\r", "\n", "\r\n", "\n\r"] {
-        let label = std.json.encode(ending)
         let extra = if ending.len() == 1 { "a" } else { "" }
         let line = "0 NOTE $value$extra"
-        compare_problem_kinds(mut report, "255 characters", label, parse_551("$line$ending").problems, [])
-        compare_problem_kinds(mut report, "256 characters", label, parse_551("${line}a$ending").problems,
-            [.Legacy { rule: .LineTooLong }])
+        check_551_line(mut report, "255 characters", line, ending, [])
+        check_551_line(mut report, "256 characters", "${line}a", ending, [.Legacy { rule: .LineTooLong }])
     }
     finish_gedcom_report(report, "5.5.1 line length")
 }

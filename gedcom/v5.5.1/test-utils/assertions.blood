@@ -72,11 +72,6 @@ priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, vali
         return
     }
     let reason = if valid { "" } else { primitive }
-    check_field_value_551(mut report, primitive, example, value, reason)?
-}
-
-priv fn check_field_value_551(mut report: Report, primitive: str, example: str, value: str, reason: str)
-    fails { std.sys.IoError } {
     let text = example.replace("{value}", value)
     let line = example.split("{value}")[0].lines().len()
     let errors = record_errors_551(text)?
