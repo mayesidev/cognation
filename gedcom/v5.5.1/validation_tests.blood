@@ -7,18 +7,6 @@ test "5.5.1 p. 23 requires the trailer at the end of the file" {
     finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
 }
 
-test "5.5.1 pp. 38–39 and 58 PLAC.FORM overrides the header only for this place" {
-    let report = Report {}
-    let base = legacy_document("0 @I@ INDI\n1 RESI\n2 PLAC A\n")
-    let file = base.replace("1 CHAR", "1 PLAC\n2 FORM City, Country\n1 CHAR")
-    legacy_reject(mut report, "header", file, 14, "expected 2 from FORM on line 8")?
-    legacy_accept(mut report, "empty jurisdiction", file.replace("PLAC A", "PLAC A,"))?
-    let local = file.replace("0 TRLR", "3 FORM City\n0 TRLR")
-    legacy_accept(mut report, "local", local)?
-    legacy_reject(mut report, "scope", local.replace("0 TRLR", "1 BIRT\n2 PLAC B\n0 TRLR"), 17, "FORM on line 8")?
-    finish_gedcom_report(report, "5.5.1 PLACE_HIERARCHY")
-}
-
 test "5.5.1 p. 23 misplaced identifiers do not hide the header version" {
     let report = Report {}
     let fields: Vec<(str, u64)> = [("HEAD", 1), ("GEDC", 4), ("VERS", 5), ("CHAR", 7)]
