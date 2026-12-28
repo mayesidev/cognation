@@ -63,7 +63,7 @@ test "5.5.1 pp. 45–48 DATE_VALUE includes periods, ranges, approximations and 
         check_legacy_dates(mut report, primitive, ["INT (winter)"], "date after INT")?
         check_legacy_dates(mut report, primitive, ["ABT abc", "2 OCT", "1900-05-12", "spring", "BEF ", "ABT (spring)",
             "BET 1852 AND ", "INT MAY (spring)"], "year")?
-        check_legacy_dates(mut report, primitive, ["ABT BEF 1828", "BET 1900 AND EST 1902"], "month")?
+        check_legacy_dates(mut report, primitive, ["ABT BEF 1828", "BET 1900 AND EST 1902"], "date keyword")?
     }
     finish_gedcom_report(report, "5.5.1 DATE_VALUE")
 }
