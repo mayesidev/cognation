@@ -59,3 +59,13 @@ test "GEDCOM 5.5.1 p. 58 coordinates use directional prefixes and decimal degree
     }
     finish_report(report, "GEDCOM 5.5.1 latitude and longitude")
 }
+
+test "5.5.1 p. 58 discourages local place formats" {
+    let report = Report {}
+    let place = "0 @I@ INDI\n1 BIRT\n2 PLAC Rome\n"
+    expect_advice_551(mut report, "PLAC", place, .LocalPlaceFormat, [])?
+    expect_advice_551(mut report, "PLAC.FORM", "${place}3 FORM City\n", .LocalPlaceFormat, [4])?
+    let header = legacy_header_551().replace("1 CHAR", "1 PLAC\n2 FORM City\n1 CHAR")
+    expect_advice_551(mut report, "HEAD.PLAC.FORM", "$header$SUBMITTER_551$place", .LocalPlaceFormat, [])?
+    finish_gedcom_report(report, "5.5.1 PLACE_HIERARCHY")
+}

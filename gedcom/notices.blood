@@ -16,6 +16,7 @@ pub enum NoticeKind {
     AddressConflict, RepeatedResidence, ReservedPath, ReservedEntry,
     MultipleFiles, ExtendedText, OrdinanceStatus, LocalPath,
     Delimiter, SortDate, CalendarSpelling, OrdinanceDate, MissingSealing, NameTranslation,
+    EventPeriod, MissingTemple, RepositoryNote, LocalPlaceFormat,
     EventClassification, LegacyFieldSize, LegacyRegistration, LegacySource, LegacyCalendar,
     NewerVersion, ExtensionMeaning, CropDimensions, FileHost,
 }
@@ -61,6 +62,10 @@ priv fn notice_with_detail(line: u64, move kind: NoticeKind, detail: str) -> Not
         .MissingSealing => "PEDI SEALING has no corresponding SLGC for this family",
         .NameTranslation => "use the same name pieces in the original and its translation",
         .LocalPath => "prefer local media paths under media/",
+        .EventPeriod => "prefer BET … AND … for an event that occurred sometime during a period",
+        .MissingTemple => "include TEMP with a temple ordinance date",
+        .RepositoryNote => "use NOTE to describe the repository when no REPO record is linked",
+        .LocalPlaceFormat => "prefer a common PLAC.FORM in the header when possible",
         .EventClassification => "use TYPE to classify this EVEN",
         .LegacyFieldSize => detail.clone(),
         .LegacyRegistration => "cannot verify $detail against the external registry",

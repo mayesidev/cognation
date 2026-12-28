@@ -179,15 +179,15 @@ priv fn legacy_individual() -> Vec<LegacyRule> {
         branch("EVEN", .Many, "EVENT_DESCRIPTOR", "event"),
         branch("BAPL", .Many, "", "BAPL"), branch("CONL", .Many, "", "BAPL"),
         branch("ENDL", .Many, "", "ENDL"), branch("SLGC", .Many, "", "SLGC"),
-        branch("CAST", .Many, "CASTE_NAME", "event"), branch("DSCR", .Many, "PHYSICAL_DESCRIPTION", "description"),
-        branch("EDUC", .Many, "SCHOLASTIC_ACHIEVEMENT", "event"),
+        branch("CAST", .Many, "CASTE_NAME", "attribute"), branch("DSCR", .Many, "PHYSICAL_DESCRIPTION", "description"),
+        branch("EDUC", .Many, "SCHOLASTIC_ACHIEVEMENT", "attribute"),
         branch("IDNO", .Many, "NATIONAL_ID_NUMBER", "classified"),
-        branch("NATI", .Many, "NATIONAL_OR_TRIBAL_ORIGIN", "event"),
-        branch("NCHI", .Many, "COUNT_OF_CHILDREN", "event"), branch("NMR", .Many, "COUNT_OF_MARRIAGES", "event"),
-        branch("OCCU", .Many, "OCCUPATION", "event"), branch("PROP", .Many, "POSSESSIONS", "event"),
-        branch("RELI", .Many, "RELIGIOUS_AFFILIATION", "event"),
-        branch("SSN", .Many, "SOCIAL_SECURITY_NUMBER", "event"),
-        branch("TITL", .Many, "NOBILITY_TYPE_TITLE", "event"),
+        branch("NATI", .Many, "NATIONAL_OR_TRIBAL_ORIGIN", "attribute"),
+        branch("NCHI", .Many, "COUNT_OF_CHILDREN", "attribute"), branch("NMR", .Many, "COUNT_OF_MARRIAGES", "attribute"),
+        branch("OCCU", .Many, "OCCUPATION", "attribute"), branch("PROP", .Many, "POSSESSIONS", "attribute"),
+        branch("RELI", .Many, "RELIGIOUS_AFFILIATION", "attribute"),
+        branch("SSN", .Many, "SOCIAL_SECURITY_NUMBER", "attribute"),
+        branch("TITL", .Many, "NOBILITY_TYPE_TITLE", "attribute"),
         branch("FACT", .Many, "ATTRIBUTE_DESCRIPTOR", "classified")
     ]
     for tag in ["BURI", "CREM", "BAPM", "BARM", "BASM", "BLES", "CHRA", "CONF", "FCOM", "ORDN",
@@ -215,7 +215,7 @@ priv fn legacy_ordinance(context: str) -> Vec<LegacyRule> {
 
 priv fn legacy_substructures(context: str, mut rules: Vec<LegacyRule>) {
     if context.is_empty() { return }
-    let event = contains_token("event birth adoption family-event description classified", context)
+    let event = contains_token("event birth adoption family-event attribute description classified", context)
     let name = contains_token("name name-ROMN name-FONE", context)
     let ordinance = contains_token("BAPL ENDL SLGC SLGS", context)
     if name {
