@@ -114,6 +114,13 @@ priv fn check_absent_child_551(mut report: Report, fixture: Context551, rule: st
     compare_single_problem_551(mut report, rule, text, errors, line, missing)
 }
 
+priv fn minimum_children_551(examples: Examples551) -> str {
+    let children = ""
+    for field in examples.required { children.push("$field\n") }
+    for field in examples.one_or_more { children.push("$field\n") }
+    move children
+}
+
 priv fn check_children_551(mut report: Report, fixture: Context551)
     needs { std.r#test.Asserts } fails { std.sys.IoError } {
     let context = fixture.name
@@ -131,8 +138,7 @@ priv fn check_children_551(mut report: Report, fixture: Context551)
     if owner.len() == index + 1 && examples.required.is_empty() && examples.one_or_more.is_empty() {
         base.push("$level _TEST data\n")
     }
-    for field_text in examples.required { base.push("$field_text\n") }
-    for field_text in examples.one_or_more { base.push("$field_text\n") }
+    base.push(minimum_children_551(examples))
     let suffix = parts[1]
     let valid_minimum = check_placement_example_551(mut report, fixture, "$declaration minimum", "$base$suffix")?
     let allowed = Set.new<str>()

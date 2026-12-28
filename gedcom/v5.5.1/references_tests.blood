@@ -159,10 +159,7 @@ test "5.5.1 pp. 16, 23–40 and 64–65 each XREF type requires a matching recor
         ("INDI", family.clone(), "HUSB", "INDI\n1 SEX U"),
         ("INDI", family.clone(), "WIFE", "INDI\n1 SEX U"),
         ("INDI", family.clone(), "CHIL", "INDI\n1 FAMC @F@"),
-        ("NOTE", individual.clone(), "NOTE", "NOTE Text"),
-        ("OBJE", individual.clone(), "OBJE", "OBJE\n1 FILE a.jpg\n2 FORM jpg"),
         ("REPO", "0 @B@ SOUR\n", "REPO", "REPO\n1 NAME Archive"),
-        ("SOUR", individual.clone(), "SOUR", "SOUR\n1 TITL Book"),
         ("SUBM", individual.clone(), "SUBM", "SUBM\n1 NAME Jo"),
         ("SUBM", individual.clone(), "ANCI", "SUBM\n1 NAME Jo"),
         ("SUBM", individual.clone(), "DESI", "SUBM\n1 NAME Jo"),
@@ -191,10 +188,6 @@ test "5.5.1 pp. 16, 23–40 and 64–65 each XREF type requires a matching recor
         let absent = linked.replace("$level $tag @T@", "$level $tag")
         match tag {
             "REPO" => expect_valid_records_551(mut report, rule, absent.replace("1 REPO\n", "1 REPO\n2 NOTE Family\n"))?,
-            "NOTE" => expect_valid_records_551(mut report, rule, absent.replace("1 NOTE\n", "1 NOTE\n2 CONT Family\n"))?,
-            "OBJE" => expect_valid_records_551(mut report, rule,
-                absent.replace("1 OBJE\n", "1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n"))?,
-            "SOUR" => expect_valid_records_551(mut report, rule, absent.replace("1 SOUR\n", "1 SOUR Book\n"))?,
             _ => expect_record_error_551(mut report, rule, absent, line,
                 .RequiredPointer { tag: tag.clone(), expected: target.clone() })?
         }
@@ -203,4 +196,35 @@ test "5.5.1 pp. 16, 23–40 and 64–65 each XREF type requires a matching recor
             .WrongTarget { tag: tag.clone(), target: "_OTHER", expected: target.clone() })?
     }
     finish_gedcom_report(report, "5.5.1 typed pointers")
+}
+
+test "5.5.1 pp. 24–40 and 46–48 linked notes, citations and multimedia require matching records" {
+    let report = Report {}
+    for contexts in [family_and_individual_contexts_551(), other_record_contexts_551(), submitter_contexts_551(),
+                     common_contexts_551(), family_event_contexts_551(), individual_event_contexts_551(),
+                     relationship_contexts_551(), ordinance_contexts_551(), name_and_place_contexts_551(),
+                     source_contexts_551(), date_value_contexts_551()] {
+        for fixture in contexts {
+            for entry in fixture.examples.repeatable {
+                let fields = entry.lines()[0].split(" ")
+                let tag = fields[1]
+                let target = match tag {
+                    "NOTE" => "NOTE First",
+                    "SOUR" => "SOUR\n1 TITL Book",
+                    "OBJE" => "OBJE\n1 FILE a.jpg\n2 FORM jpg",
+                    _ => continue
+                }
+                let children = minimum_children_551(fixture.examples)
+                children.push("${fields[0]} $tag @T@\n")
+                let text = fixture.document.replace("{children}", children)
+                let line = fixture.document.split("{children}")[0].lines().len() + children.lines().len()
+                let rule = "XREF:$tag"
+                expect_valid_records_551(mut report, rule, "${text}0 @T@ $target\n")?
+                expect_record_error_551(mut report, rule, text, line, .UnresolvedPointer { id: "@T@" })?
+                expect_record_error_551(mut report, rule, "${text}0 @T@ INDI\n1 SEX U\n", line,
+                    .WrongTarget { tag: tag.clone(), target: "INDI", expected: tag.clone() })?
+            }
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 linked structures")
 }
