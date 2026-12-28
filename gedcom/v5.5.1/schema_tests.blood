@@ -2,163 +2,32 @@ namespace cognation
 
 test "5.5.1 pp. 20, 23–24 and Appendix A header placement and occurrences" {
     let report = Report {}
-    let base = legacy_document("")
-    check_children_551(mut report, "HEAD", "0 HEAD\n{children}0 @A@ SUBN\n1 ANCE 1\n${SUBMITTER_551}0 TRLR\n",
-        Examples551 {
-            required: ["1 SOUR Test", "1 SUBM @S@", "1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED", "1 CHAR UTF-8"],
-            optional: ["1 DEST App", "1 DATE 2 MAY 1900", "1 SUBN @A@", "1 FILE tree.ged", "1 COPR Author",
-                "1 LANG English", "1 PLAC\n2 FORM City", "1 NOTE Text"]
-        })?
-    let before_submitter = "{children}1 SUBM"
-    check_children_551(mut report, "HEAD.SOUR", base.replace("1 SUBM", before_submitter),
-        Examples551 { optional: ["2 VERS 1", "2 NAME App", "2 CORP Publisher", "2 DATA Register"] })?
-    check_children_551(mut report, "HEAD.SOUR.CORP", base.replace("1 SUBM", "2 CORP Publisher\n$before_submitter"),
-        Examples551 { optional: ["3 ADDR Street"], up_to_three: ["3 PHON 1", "3 EMAIL a@@b", "3 FAX 1", "3 WWW x"] })?
-    check_children_551(mut report, "HEAD.SOUR.DATA", base.replace("1 SUBM", "2 DATA Register\n$before_submitter"),
-        Examples551 { optional: ["3 DATE 1 MAY 1900", "3 COPR Author"] })?
-    check_children_551(mut report, "HEAD.SOUR.DATA.COPR",
-        base.replace("1 SUBM", "2 DATA Register\n3 COPR Author\n$before_submitter"),
-        Examples551 { repeatable: ["4 CONT More", "4 CONC text"] })?
-    check_children_551(mut report, "HEAD.DATE", base.replace("1 SUBM", "1 DATE 2 MAY 1900\n$before_submitter"),
-        Examples551 { optional: ["2 TIME 12:30"] })?
-    check_children_551(mut report, "HEAD.GEDC", base.replace("2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n", "{children}"),
-        Examples551 { required: ["2 VERS 5.5.1", "2 FORM LINEAGE-LINKED"] })?
-    check_children_551(mut report, "HEAD.CHAR", base.replace("0 @S@", "{children}0 @S@"),
-        Examples551 { optional: ["2 VERS 1"] })?
-    check_children_551(mut report, "HEAD.PLAC", base.replace("0 @S@", "1 PLAC\n{children}0 @S@"),
-        Examples551 { required: ["2 FORM City"] })?
-    check_children_551(mut report, "HEAD.NOTE", base.replace("0 @S@", "1 NOTE Text\n{children}0 @S@"),
-        Examples551 { repeatable: ["2 CONC text", "2 CONT More"] })?
+    check_contexts_551(mut report, header_contexts_551())?
     finish_gedcom_report(report, "5.5.1 HEADER")
 }
 
 test "5.5.1 pp. 24–26 and 32–36 family and individual record placement and occurrences" {
     let report = Report {}
-    let family = "${SUBMITTER_551}0 @F@ FAM\n{children}0 @I@ INDI\n1 FAMS @F@\n0 @C@ INDI\n1 FAMC @F@\n"
-    let events: Vec<str> = ["1 CHIL @C@", "1 SUBM @S@", "1 SLGS\n2 DATE 1900", "1 REFN A", "1 NOTE Text",
-        "1 SOUR Book", "1 OBJE\n2 FILE photo.jpg\n3 FORM jpg"]
-    for tag in family_events_551() { events.push("1 $tag\n2 DATE 1900") }
-    check_children_551(mut report, "FAM", family, Examples551 {
-        optional: ["1 RESN privacy", "1 HUSB @I@", "1 WIFE @I@", "1 NCHI 2", "1 RIN a", "1 CHAN\n2 DATE 1 MAY 1900"],
-        repeatable: move events
-    })?
-    let person = "${SUBMITTER_551}0 @I@ INDI\n{children}0 @F@ FAM\n1 NCHI 1\n0 @B@ INDI\n1 NAME Bob\n"
-    let facts: Vec<str> = ["1 NAME Jo", "1 BAPL\n2 DATE 1900", "1 CONL\n2 DATE 1900", "1 ENDL\n2 DATE 1900",
-        "1 SLGC\n2 FAMC @F@", "1 FAMC @F@", "1 FAMS @F@", "1 SUBM @S@", "1 ASSO @B@\n2 RELA Friend",
-        "1 ALIA @B@", "1 ANCI @S@", "1 DESI @S@", "1 REFN A", "1 NOTE Text", "1 SOUR Book",
-        "1 OBJE\n2 FILE photo.jpg\n3 FORM jpg"]
-    for tag in individual_events_551() { facts.push("1 $tag\n2 DATE 1900") }
-    for tag in attributes_551() { facts.push("1 $tag 1\n2 TYPE Custom") }
-    check_children_551(mut report, "INDI", person, Examples551 {
-        optional: ["1 RESN privacy", "1 SEX U", "1 RFN DB:123", "1 AFN 123", "1 RIN a", "1 CHAN\n2 DATE 1 MAY 1900"],
-        repeatable: move facts
-    })?
+    check_contexts_551(mut report, family_and_individual_contexts_551())?
     finish_gedcom_report(report, "5.5.1 FAM_RECORD and INDIVIDUAL_RECORD")
 }
 
 test "5.5.1 pp. 26–28 and 31 other lineage-linked records and their allowed children" {
     let report = Report {}
-    let change = "1 CHAN\n2 DATE 1 MAY 1900"
-    check_children_551(mut report, "OBJE", "0 @M@ OBJE\n{children}", Examples551 {
-        one_or_more: ["1 FILE a.jpg\n2 FORM jpg"], optional: ["1 RIN a", change.clone()],
-        repeatable: ["1 REFN A", "1 NOTE Text", "1 SOUR Book"]
-    })?
-    check_children_551(mut report, "NOTE", "0 @N@ NOTE Text\n{children}", Examples551 {
-        optional: ["1 RIN a", change.clone()], repeatable: ["1 CONC text", "1 CONT More", "1 REFN A", "1 SOUR Book"]
-    })?
-    let contacts: Vec<str> = ["1 PHON 1", "1 EMAIL a@@b", "1 FAX 1", "1 WWW x"]
-    check_children_551(mut report, "REPO", "0 @R@ REPO\n{children}", Examples551 {
-        required: ["1 NAME Archive"], optional: ["1 ADDR Street", "1 RIN a", change.clone()],
-        up_to_three: move contacts, repeatable: ["1 NOTE Text", "1 REFN A"]
-    })?
-    check_children_551(mut report, "SOUR", "0 @B@ SOUR\n{children}0 @R@ REPO\n1 NAME Archive\n",
-        Examples551 {
-            optional: ["1 DATA\n2 AGNC Archive", "1 AUTH Jo", "1 TITL Book", "1 ABBR B", "1 PUBL Press",
-                "1 TEXT Entry", "1 RIN a", change.clone()],
-            repeatable: ["1 REPO @R@", "1 REPO\n2 NOTE Family library", "1 REFN A", "1 NOTE Text",
-                "1 OBJE\n2 FILE photo.jpg\n3 FORM jpg"]
-        })?
-    check_children_551(mut report, "SUBN", "${SUBMITTER_551}0 @A@ SUBN\n{children}", Examples551 {
-        optional: ["1 SUBM @S@", "1 FAMF Family", "1 TEMP ABC", "1 ANCE 2", "1 DESC 1", "1 ORDI yes",
-            "1 RIN a", change.clone()], repeatable: ["1 NOTE Text"]
-    })?
+    check_contexts_551(mut report, other_record_contexts_551())?
     finish_gedcom_report(report, "5.5.1 pp. 26–28")
 }
 
 test "5.5.1 p. 28 submitter occurrences" {
     let report = Report {}
-    let change = "1 CHAN\n2 DATE 1 MAY 1900"
-    let contacts: Vec<str> = ["1 PHON 1", "1 EMAIL a@@b", "1 FAX 1", "1 WWW x", "1 LANG English"]
-    check_children_551(mut report, "SUBM", "0 @S@ SUBM\n{children}", Examples551 {
-        required: ["1 NAME Sam"], optional: ["1 ADDR Street", "1 RFN 123", "1 RIN a", move change],
-        up_to_three: move contacts, repeatable: ["1 OBJE\n2 FILE photo.jpg\n3 FORM jpg", "1 NOTE Text"]
-    })?
+    check_contexts_551(mut report, submitter_contexts_551())?
     finish_gedcom_report(report, "5.5.1 SUBMITTER_RECORD")
 }
 
 test "5.5.1 pp. 24–28 and 31 address, reference and change date substructures" {
     let report = Report {}
-    let records: Vec<(str, str)> = [
-        ("INDI", ""), ("FAM", ""), ("NOTE", " Text"), ("OBJE", "\n1 FILE a.jpg\n2 FORM jpg"),
-        ("REPO", "\n1 NAME Archive"), ("SOUR", ""), ("SUBM", "\n1 NAME Jo"), ("SUBN", "")
-    ]
-    for (tag, content) in records {
-        let extra = if tag == "SUBN" { SUBMITTER_551 } else { "" }
-        let start = "${extra}0 @A@ $tag$content\n"
-        if tag != "SUBM" && tag != "SUBN" {
-            check_children_551(mut report, "$tag.REFN", "${start}1 REFN A\n{children}",
-                Examples551 { optional: ["2 TYPE Local"] })?
-        }
-        check_children_551(mut report, "$tag.CHAN", "${start}1 CHAN\n{children}",
-            Examples551 { required: ["2 DATE 1 JAN 2000"], repeatable: ["2 NOTE Text"] })?
-        check_children_551(mut report, "$tag.CHAN.DATE", "${start}1 CHAN\n2 DATE 1 JAN 2000\n{children}",
-            Examples551 { optional: ["3 TIME 12:30"] })?
-    }
-    let addresses: Vec<(str, str, u64)> = [
-        ("SUBM", "${SUBMITTER_551}1 ADDR Street\n{children}", 2),
-        ("REPO", "0 @R@ REPO\n1 NAME Archive\n1 ADDR Street\n{children}", 2),
-        ("HEAD.SOUR.CORP", legacy_document("").replace("1 SUBM", "2 CORP Test\n3 ADDR Street\n{children}1 SUBM"), 4),
-        ("INDI.BIRT", "0 @I@ INDI\n1 BIRT\n2 ADDR Street\n{children}", 3),
-        ("FAM.MARR", "0 @F@ FAM\n1 MARR\n2 ADDR Street\n{children}", 3)
-    ]
-    for (context, document, level) in addresses {
-        check_children_551(mut report, "$context.ADDR", document, Examples551 {
-            up_to_three: ["$level CONT Text"],
-            optional: ["$level ADR1 Street", "$level ADR2 Two", "$level ADR3 Three", "$level CITY Paris",
-                "$level STAE Region", "$level POST 12345", "$level CTRY France"]
-        })?
-    }
+    check_contexts_551(mut report, common_contexts_551())?
     finish_gedcom_report(report, "5.5.1 ADDRESS_STRUCTURE, REFN and CHANGE_DATE")
-}
-
-priv fn check_event_551(mut report: Report, record: str, tag: str, value: str)
-    needs { std.r#test.Asserts } fails { std.sys.IoError } {
-    let required: Vec<str> = []
-    let optional: Vec<str> = ["2 DATE 1900", "2 PLAC Paris", "2 ADDR Street", "2 AGNC Archive",
-        "2 RELI Catholic", "2 CAUS Illness", "2 RESN privacy"]
-    let repeatable: Vec<str> = ["2 NOTE Text", "2 SOUR Book", "2 OBJE\n3 FILE a.jpg\n4 FORM jpg"]
-    if tag == "IDNO" || tag == "FACT" { required.push("2 TYPE Custom") }
-    else { optional.push("2 TYPE Custom") }
-    if record == "FAM" {
-        optional.push("2 HUSB\n3 AGE 20y")
-        optional.push("2 WIFE\n3 AGE 24y")
-    } else {
-        optional.push("2 AGE 10y")
-    }
-    let targets = ""
-    if tag == "BIRT" || tag == "CHR" || tag == "ADOP" {
-        optional.push("2 FAMC @F@")
-        targets = "0 @F@ FAM\n1 NCHI 1\n"
-    }
-    if tag == "DSCR" {
-        repeatable.push("2 CONC text")
-        repeatable.push("2 CONT More")
-    }
-    let document = "0 @A@ $record\n1 $tag$value\n{children}$targets"
-    check_children_551(mut report, "$record.$tag", document, Examples551 {
-        required: move required, optional: move optional, repeatable: move repeatable,
-        up_to_three: ["2 PHON 1", "2 EMAIL a@@b", "2 FAX 1", "2 WWW x"]
-    })?
 }
 
 test "5.5.1 pp. 46–48 allow the original date phrase in a NOTE under DATE_VALUE" {
@@ -167,7 +36,7 @@ test "5.5.1 pp. 46–48 allow the original date phrase in a NOTE under DATE_VALU
         let example = value_records_551(primitive).replace("{value}", "ABT 1900")
         let level: u64 = if primitive == "ENTRY_RECORDING_DATE" { 4 } else { 3 }
         let text = "${example}$level NOTE Shortly after the harvest\n"
-        compare_problem_kinds(mut report, primitive, text, record_errors_551(text)?, [])
+        check_placement_example_551(mut report, "date-value", primitive, text)?
         let allowed = Set.new<str>()
         let _ = allowed.insert("NOTE")
         check_placements_551(mut report, primitive, "DATE", level, example, "", allowed)?
@@ -177,172 +46,42 @@ test "5.5.1 pp. 46–48 allow the original date phrase in a NOTE under DATE_VALU
 
 test "5.5.1 pp. 31–35 event detail occurrences for every family event" {
     let report = Report {}
-    for tag in family_events_551() {
-        check_event_551(mut report, "FAM", tag, "")?
-        for spouse in ["HUSB", "WIFE"] {
-            let document = "0 @F@ FAM\n1 $tag\n2 $spouse\n{children}"
-            check_children_551(mut report, "FAM.$tag.$spouse", document, Examples551 { required: ["3 AGE 20y"] })?
-        }
-    }
+    check_contexts_551(mut report, family_event_contexts_551())?
     finish_gedcom_report(report, "5.5.1 FAMILY_EVENT_DETAIL")
 }
 
 test "5.5.1 pp. 31–35 event detail occurrences for every individual event and attribute" {
     let report = Report {}
-    for tag in individual_events_551() { check_event_551(mut report, "INDI", tag, "")? }
-    for tag in attributes_551() { check_event_551(mut report, "INDI", tag, " 1")? }
+    check_contexts_551(mut report, individual_event_contexts_551())?
     finish_gedcom_report(report, "5.5.1 INDIVIDUAL_EVENT_DETAIL")
 }
 
 test "5.5.1 pp. 31–32, 34 and 40 distinguish associations, pedigree, event and spouse links" {
     let report = Report {}
-    let person = "0 @I@ INDI\n"
-    let family = "0 @F@ FAM\n1 NCHI 1\n"
-    check_children_551(mut report, "ASSO", "${person}1 ASSO @J@\n{children}0 @J@ INDI\n1 NAME Jo\n",
-        Examples551 { required: ["2 RELA Friend"], repeatable: ["2 SOUR Book", "2 NOTE Text"] })?
-    check_children_551(mut report, "INDI.FAMC", "${person}1 FAMC @F@\n{children}$family",
-        Examples551 { optional: ["2 PEDI birth", "2 STAT proven"], repeatable: ["2 NOTE Text"] })?
-    check_children_551(mut report, "INDI.FAMS", "${person}1 FAMS @F@\n{children}$family",
-        Examples551 { repeatable: ["2 NOTE Text"] })?
-    for tag in ["BIRT", "CHR", "ADOP"] {
-        let link = "${person}1 $tag\n2 FAMC @F@\n{children}$family"
-        let fields = Examples551 {}
-        if tag == "ADOP" { fields.optional.push("3 ADOP BOTH") }
-        check_children_551(mut report, "INDI.$tag.FAMC", link, fields)?
-    }
+    check_contexts_551(mut report, relationship_contexts_551())?
     finish_gedcom_report(report, "5.5.1 ASSO, FAMC and FAMS")
 }
 
 test "5.5.1 pp. 36–37 individual and spouse ordinance children and status dates" {
     let report = Report {}
-    for tag in ["BAPL", "CONL", "ENDL", "SLGC", "SLGS"] {
-        let record = if tag == "SLGS" { "FAM" } else { "INDI" }
-        let start = "0 @A@ $record\n1 $tag\n"
-        let required: Vec<str> = []
-        let family = ""
-        let link = ""
-        if tag == "SLGC" {
-            required.push("2 FAMC @F@")
-            family = "0 @F@ FAM\n1 NCHI 1\n"
-            link = "2 FAMC @F@\n"
-        }
-        check_children_551(mut report, tag, "$start{children}$family", Examples551 {
-            required: move required, optional: ["2 DATE 1900", "2 TEMP ABC", "2 PLAC City", "2 STAT COMPLETED\n3 DATE 1 JAN 1900"],
-            repeatable: ["2 NOTE Text", "2 SOUR Book"]
-        })?
-        let status = "$start${link}2 STAT COMPLETED\n{children}$family"
-        check_children_551(mut report, "$tag.STAT", status, Examples551 { required: ["3 DATE 1 JAN 1900"] })?
-    }
+    check_contexts_551(mut report, ordinance_contexts_551())?
     finish_gedcom_report(report, "5.5.1 LDS_INDIVIDUAL_ORDINANCE and LDS_SPOUSE_SEALING")
 }
 
 test "5.5.1 pp. 26–27 and 37 distinguish linked and inline notes and multimedia" {
     let report = Report {}
-    let person = "0 @I@ INDI\n"
-    let media = "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n"
-    check_children_551(mut report, "OBJE.FILE", "0 @M@ OBJE\n1 FILE a.jpg\n{children}",
-        Examples551 { required: ["2 FORM jpg"], optional: ["2 TITL Photo"] })?
-    check_children_551(mut report, "OBJE.FILE.FORM", "$media{children}",
-        Examples551 { optional: ["3 TYPE photo"] })?
-    check_children_551(mut report, "linked OBJE", "${person}1 OBJE @M@\n{children}$media",
-        Examples551 {})?
-    let inline = "${person}1 OBJE\n"
-    check_children_551(mut report, "inline OBJE", "$inline{children}",
-        Examples551 { one_or_more: ["2 FILE a.jpg\n3 FORM jpg"], optional: ["2 TITL Photo"] })?
-    check_children_551(mut report, "inline OBJE.FILE", "${inline}2 FILE a.jpg\n{children}",
-        Examples551 { required: ["3 FORM jpg"] })?
-    check_children_551(mut report, "inline OBJE.FILE.FORM", "${inline}2 FILE a.jpg\n3 FORM jpg\n{children}",
-        Examples551 { optional: ["4 MEDI photo"] })?
-    check_children_551(mut report, "linked NOTE", "${person}1 NOTE @N@\n{children}0 @N@ NOTE Text\n",
-        Examples551 {})?
-    check_children_551(mut report, "inline NOTE", "${person}1 NOTE Text\n{children}",
-        Examples551 { repeatable: ["2 CONC text", "2 CONT More"] })?
+    check_contexts_551(mut report, media_and_note_contexts_551())?
     finish_gedcom_report(report, "5.5.1 MULTIMEDIA_LINK and NOTE_STRUCTURE")
 }
 
 test "5.5.1 pp. 37–39 personal name pieces, variations and place coordinates" {
     let report = Report {}
-    let name = "0 @I@ INDI\n1 NAME Jo\n"
-    let place = "0 @I@ INDI\n1 BIRT\n2 PLAC Rome\n"
-    let pieces = Examples551 {
-        optional: ["2 TYPE birth", "2 NPFX Dr", "2 GIVN Jo", "2 NICK Joe", "2 SPFX de", "2 SURN Lee", "2 NSFX Jr"],
-        repeatable: ["2 NOTE Text", "2 SOUR Book", "2 FONE Jo\n3 TYPE kana", "2 ROMN Jo\n3 TYPE romaji"]
-    }
-    check_children_551(mut report, "NAME", "$name{children}", pieces)?
-    check_children_551(mut report, "PLAC", "$place{children}", Examples551 {
-        optional: ["3 FORM City", "3 MAP\n4 LATI N1.23\n4 LONG E1.23"],
-        repeatable: ["3 FONE Rome\n4 TYPE kana", "3 ROMN Rome\n4 TYPE romaji", "3 NOTE Text"]
-    })?
-    for tag in ["FONE", "ROMN"] {
-        let method = if tag == "FONE" { "kana" } else { "romaji" }
-        check_children_551(mut report, "NAME.$tag", "${name}2 $tag Jo\n{children}", Examples551 {
-            required: ["3 TYPE $method"],
-            optional: ["3 NPFX Dr", "3 GIVN Jo", "3 NICK Joe", "3 SPFX de", "3 SURN Lee", "3 NSFX Jr"],
-            repeatable: ["3 NOTE Text", "3 SOUR Book"]
-        })?
-        check_children_551(mut report, "PLAC.$tag", "${place}3 $tag Rome\n{children}",
-            Examples551 { required: ["4 TYPE $method"] })?
-    }
-    check_children_551(mut report, "PLAC.MAP", "${place}3 MAP\n{children}",
-        Examples551 { required: ["4 LATI N1.23", "4 LONG E1.23"] })?
+    check_contexts_551(mut report, name_and_place_contexts_551())?
     finish_gedcom_report(report, "5.5.1 PERSONAL_NAME_STRUCTURE and PLACE_STRUCTURE")
 }
 
 test "5.5.1 pp. 27–28 and 39–40 source records, repositories and citation alternatives" {
     let report = Report {}
-    let book = "0 @B@ SOUR\n"
-    let continued = Examples551 { repeatable: ["2 CONC text", "2 CONT More"] }
-    for tag in ["AUTH", "TITL", "PUBL", "TEXT"] {
-        check_children_551(mut report, "SOUR.$tag", "${book}1 $tag Book\n{children}", continued)?
-    }
-    check_children_551(mut report, "SOUR.DATA", "${book}1 DATA\n{children}",
-        Examples551 { optional: ["2 AGNC Archive"], repeatable: ["2 EVEN BIRT", "2 NOTE Text"] })?
-    check_children_551(mut report, "SOUR.DATA.EVEN", "${book}1 DATA\n2 EVEN BIRT\n{children}",
-        Examples551 { optional: ["3 DATE FROM 1900", "3 PLAC Rome"] })?
-    for repo in ["1 REPO @R@", "1 REPO"] {
-        let start = "0 @R@ REPO\n1 NAME Archive\n$book$repo\n"
-        check_children_551(mut report, "SOUR $repo", "$start{children}",
-            Examples551 { repeatable: ["2 NOTE Archive", "2 CALN 123"] })?
-        check_children_551(mut report, "SOUR $repo.CALN", "${start}2 CALN 123\n{children}",
-            Examples551 { optional: ["3 MEDI film"] })?
-    }
-    let linked = "${book}1 TITL Book\n0 @I@ INDI\n1 SOUR @B@\n"
-    check_children_551(mut report, "linked SOUR", "$linked{children}", Examples551 {
-        optional: ["2 PAGE 1", "2 EVEN BIRT", "2 DATA\n3 TEXT Details", "2 QUAY 2"],
-        repeatable: ["2 OBJE\n3 FILE a.jpg\n4 FORM jpg", "2 NOTE Text"]
-    })?
-    check_children_551(mut report, "linked SOUR.EVEN", "${linked}2 EVEN BIRT\n{children}",
-        Examples551 { optional: ["3 ROLE CHIL"] })?
-    check_children_551(mut report, "linked SOUR.DATA", "${linked}2 DATA\n{children}",
-        Examples551 { optional: ["3 DATE 1900"], repeatable: ["3 TEXT Text"] })?
-    check_children_551(mut report, "linked SOUR.DATA.TEXT", "${linked}2 DATA\n3 TEXT Text\n{children}",
-        Examples551 { repeatable: ["4 CONC text", "4 CONT More"] })?
-    let inline = "0 @I@ INDI\n1 SOUR Book\n"
-    check_children_551(mut report, "inline SOUR", "$inline{children}", Examples551 {
-        optional: ["2 QUAY 2"],
-        repeatable: ["2 CONC text", "2 CONT More", "2 TEXT Details", "2 OBJE\n3 FILE a.jpg\n4 FORM jpg", "2 NOTE Text"]
-    })?
-    check_children_551(mut report, "inline SOUR.TEXT", "${inline}2 TEXT Text\n{children}",
-        Examples551 { repeatable: ["3 CONC text", "3 CONT More"] })?
+    check_contexts_551(mut report, source_contexts_551())?
     finish_gedcom_report(report, "5.5.1 SOURCE_RECORD, SOURCE_REPOSITORY_CITATION and SOURCE_CITATION")
-}
-
-test "5.5.1 pp. 24–26 and 31–39 shared record and structure fields are independently optional" {
-    let report = Report {}
-    let seen: Vec<ProblemKind> = []
-    for fixture in prerequisites_551() {
-        for (field, value) in fixture.fields {
-            let text = "${fixture.prefix}${fixture.level} ${field.tag}$value\n${fixture.suffix}"
-            let (_, errors) = provide { std.sys.Random.Fixed } {
-                check_records_551(parse_551(text, false), false, LegacySchema {})?
-            }
-            for error in errors {
-                if seen.contains(error.kind) { continue }
-                seen.push(error.kind.clone())
-                compare_rule(mut report, fixture.context, "valid ${std.json.encode(text)}", error.message)
-            }
-            let _ = report.rules.insert(fixture.context.clone())
-        }
-    }
-    finish_gedcom_report(report, "5.5.1 shared structures")
 }
