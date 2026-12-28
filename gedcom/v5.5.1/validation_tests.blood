@@ -211,7 +211,7 @@ test "5.5.1 pp. 10–14, 23–24 and 77–79 recover header declarations and fol
         ("1 GEDC", "01 GEDC", 4u64), ("2 VERS", "02 VERS", 5u64), ("1 CHAR", "01 CHAR", 7u64),
         ("2 VERS 5.5.1", "2 VERS 5.5.1 ", 5u64), ("1 CHAR ANSEL", "1 CHAR ANSEL ", 7u64)
     ] {
-        let bytes = replace_byte_markers_551(ansel.replace(original, replacement), 0xE2)
+        let bytes = replace_byte_markers_551(mut report, ansel.replace(original, replacement), 0xE2) ?? continue
         let body_line: u64 = if replacement.contains("\n") { 13 } else { 12 }
         let expected: RecoveryDiagnostic551 = if replacement.starts_with("0") { .Syntax(.InvalidLevel) }
             else if line == 5 { .InvalidValue { tag: "VERS", primitive: "VERSION_NUMBER" } }
@@ -230,7 +230,7 @@ test "5.5.1 pp. 10–14, 23–24 and 77–79 recover header declarations and fol
                 let example = "$charset ${std.json.encode(text.lines()[line - 1])}"
                 let bytes = match charset {
                     "UNICODE" => unicode_551_fixture(text, true, true),
-                    "ANSEL" => replace_byte_markers_551(text.replace("Text", "?e"), 0xE2),
+                    "ANSEL" => replace_byte_markers_551(mut report, text.replace("Text", "?e"), 0xE2) ?? continue,
                     _ => std.text.into_bytes(move text)
                 }
                 let expected: RecoveryDiagnostic551 = if left == "1" || left == "2" {
@@ -437,7 +437,7 @@ test "5.5.1 pp. 78 and 97–100 file validation rejects unknown ANSEL codes and 
     let report = Report {}
     for (code, base) in [(0xE2u8, "e"), (0xE2u8, ""), (0xFFu8, "")] {
         let text = legacy_document("0 @N@ NOTE caf?$base\n").replace("UTF-8", "ANSEL")
-        let bytes = replace_byte_markers_551(move text, code)
+        let bytes = replace_byte_markers_551(mut report, move text, code) ?? continue
         let example = "ANSEL $code base=${std.json.encode(base)}"
         let expected: Vec<ProblemKind> = if base.is_empty() { [.Legacy { rule: .InvalidEncoding { encoding: "ANSEL" } }] } else { [] }
         check_encoded_file_551(mut report, example, bytes, expected, .None)?
@@ -450,7 +450,7 @@ test "5.5.1 pp. 11–14 and 77 ANSEL marks cannot cross the tag delimiter" {
     for (record, line) in [("0 @I@ INDI\n1 NOTE", 11u64), ("0 @N@ NOTE", 10u64)] {
         for value in ["? x", " ?x"] {
             let text = "$record$value\n"
-            let errors = file_errors_551(ansel_acute_551(text))?
+            let errors = file_errors_551(ansel_acute_551(mut report, text) ?? continue)?
             if value.starts_with("?") {
                 compare_single_problem_551(mut report, "tag delimiter", text, errors, line, .Legacy { rule: .InvalidTag })
             } else { compare_problem_kinds(mut report, "tag delimiter", text, errors, []) }
@@ -483,8 +483,8 @@ test "5.5.1 chapter 3 UNICODE files accept either byte order unless the BOM cont
     assert report.rules.len() == 2
 }
 
-priv fn ansel_acute_551(records: str) -> std.bytes.Bytes {
-    replace_byte_markers_551(legacy_document(records).replace("UTF-8", "ANSEL"), 0xE2)
+priv fn ansel_acute_551(mut report: Report, records: str) -> Option<std.bytes.Bytes> {
+    replace_byte_markers_551(mut report, legacy_document(records).replace("UTF-8", "ANSEL"), 0xE2)
 }
 
 test "5.5.1 pp. 11–14 and 77 ANSEL references must begin with an alphanum before mark reordering" {
@@ -492,19 +492,23 @@ test "5.5.1 pp. 11–14 and 77 ANSEL references must begin with an alphanum befo
     for id in ["@?A@", "@A?B@"] {
         let person = "0 $id INDI\n1 NAME Jo\n"
         let link = "0 @I@ INDI\n1 ALIA $id\n"
-        let identifiers = file_errors_551(ansel_acute_551(person))?
-        let pointers = file_errors_551(ansel_acute_551("$link$person"))?
-        if id == "@?A@" {
-            compare_single_problem_551(mut report, "xref_ID", person, identifiers, 10, .Legacy { rule: .InvalidIdentifier })
-            compare_rule(mut report, "pointer", "2", "${pointers.len()}")
-            compare_problem(mut report, "pointer", link, pointers.get_cloned(0), 11, .InvalidPointer { tag: "ALIA" })
-            compare_problem(mut report, "xref_ID", person, pointers.get_cloned(1), 12, .Legacy { rule: .InvalidIdentifier })
-        } else {
-            compare_problem_kinds(mut report, "xref_ID", person, identifiers, [])
-            compare_problem_kinds(mut report, "pointer", link, pointers, [])
+        if ansel_acute_551(mut report, person) is .Some(bytes) {
+            let identifiers = file_errors_551(bytes)?
+            if id == "@?A@" {
+                compare_single_problem_551(mut report, "xref_ID", person, identifiers, 10, .Legacy { rule: .InvalidIdentifier })
+            } else { compare_problem_kinds(mut report, "xref_ID", person, identifiers, []) }
+        }
+        if ansel_acute_551(mut report, "$link$person") is .Some(bytes) {
+            let pointers = file_errors_551(bytes)?
+            if id == "@?A@" {
+                compare_rule(mut report, "pointer", "2", "${pointers.len()}")
+                compare_problem(mut report, "pointer", link, pointers.get_cloned(0), 11, .InvalidPointer { tag: "ALIA" })
+                compare_problem(mut report, "pointer", person, pointers.get_cloned(1), 12, .Legacy { rule: .InvalidIdentifier })
+            } else { compare_problem_kinds(mut report, "pointer", link, pointers, []) }
         }
     }
     finish_gedcom_report(report, "5.5.1 ANSEL references")
+    assert report.rules.contains("xref_ID") && report.rules.contains("pointer")
 }
 
 test "5.5.1 pp. 12–14 and 77 ANSEL marks preserve literal at signs and escape boundaries" {
@@ -516,9 +520,13 @@ test "5.5.1 pp. 12–14 and 77 ANSEL marks preserve literal at signs and escape 
     ]
     for (rule, invalid, valid, expected) in cases {
         let prefix = "0 @I@ INDI\n1 NOTE "
-        let errors = file_errors_551(ansel_acute_551("$prefix$invalid\n"))?
-        compare_single_problem_551(mut report, rule, invalid, errors, 11, .Legacy { rule: expected.clone() })
-        compare_problem_kinds(mut report, rule, valid, file_errors_551(ansel_acute_551("$prefix$valid\n"))?, [])
+        if ansel_acute_551(mut report, "$prefix$invalid\n") is .Some(bytes) {
+            compare_single_problem_551(mut report, rule, invalid, file_errors_551(bytes)?, 11, .Legacy { rule: expected.clone() })
+        }
+        if ansel_acute_551(mut report, "$prefix$valid\n") is .Some(bytes) {
+            compare_problem_kinds(mut report, rule, valid, file_errors_551(bytes)?, [])
+        }
     }
     finish_gedcom_report(report, "5.5.1 ANSEL escapes")
+    assert report.rules.len() == cases.len()
 }

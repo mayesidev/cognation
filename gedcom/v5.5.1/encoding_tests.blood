@@ -3,7 +3,7 @@ namespace cognation
 priv fn check_ansel_551(mut report: Report, codes: Vec<(u8, str)>, base: str) {
     let example = legacy_document("0 @N@ NOTE ?$base\n").replace("UTF-8", "ANSEL")
     for (byte, character) in codes {
-        let data = replace_byte_markers_551(example.clone(), byte)
+        let data = replace_byte_markers_551(mut report, example.clone(), byte) ?? continue
         check_551_decoding(mut report, "ANSEL decimal $byte", data, example.replace("?$base", "$base$character"))
     }
 }
@@ -149,7 +149,7 @@ test "5.5.1 chapter 3 illegal sequences before and after CHAR retain physical li
     let cases: Vec<(str, u8)> = [("UTF-8", 0xFF), ("ASCII", 0x80), ("ANSEL", 0xFF), ("ANSEL", 0xEA)]
     for (charset, bad) in cases {
         let input = "0 HEAD\r\n1 SOUR ?\n\r1 GEDC\r2 VERS 5.5.1\n1 CHAR $charset\n0 NOTE ?\n0 TRLR\n"
-        let bytes = replace_byte_markers_551(move input, bad)
+        let bytes = replace_byte_markers_551(mut report, move input, bad) ?? continue
         let (text, errors) = decode_551(bytes, header_551(bytes))
         let label = "$charset $bad"
         check_invalid_sequences_551(mut report, label, errors, charset, [2, 6])
@@ -164,7 +164,7 @@ test "5.5.1 p. 78 ASCII excludes bytes above 0x7F" {
     let prefix = "0 HEAD\n1 CHAR ASCII\n0 NOTE "
     check_551_encoding_error(mut report, "UTF-8 text", "${prefix}Éva\n", 3, .InvalidEncoding { encoding: "ASCII" })
     for code in 128..256 {
-        let bytes = replace_byte_markers_551("$prefix?\n", code.to_u8())
+        let bytes = replace_byte_markers_551(mut report, "$prefix?\n", code.to_u8()) ?? continue
         check_551_encoding_error(mut report, "byte $code", bytes, 3, .InvalidEncoding { encoding: "ASCII" })
     }
     finish_gedcom_report(report, "5.5.1 ASCII")
