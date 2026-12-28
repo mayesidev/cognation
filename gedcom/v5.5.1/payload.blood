@@ -1,5 +1,9 @@
 namespace cognation
 
+priv fn has_literal_551(node: Structure) -> bool {
+    !node.pointer && !node.damaged_value && !node.value.is_empty()
+}
+
 priv fn check_legacy_value(node: Structure, rule: LegacyRule, records: Records, nodes: Vec<Structure>,
     details: bool, mut resolved: Resolved, mut notices: Vec<Notice>, mut problems: Vec<Problem>) {
     let primitive = rule.primitive

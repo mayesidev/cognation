@@ -28,9 +28,8 @@ priv fn check_legacy_identifiers(nodes: Vec<Structure>, structures: Vec<Resolved
                 }
             } else { prefixes.insert(move key, i) }
         }
-        if node.tag != "RIN" || node.damaged_value || node.value.is_empty() || !structures[structures[i].parent].kind.starts_with("record-") {
-            continue
-        }
+        if node.tag != "RIN" || !has_literal_551(node) { continue }
+        if !structures[structures[i].parent].kind.starts_with("record-") { continue }
         if identifiers.get_cloned(node.value) is .Some(line) {
             problems.push(problem_551(node.line, .DuplicateRin { line }))
         } else { identifiers.insert(node.value.clone(), node.line) }
