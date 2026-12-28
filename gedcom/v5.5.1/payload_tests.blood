@@ -122,22 +122,13 @@ test "5.5.1 pp. 24–25, 33, 44 and 60 restrict RESN and NCHI on both family and
 
 test "5.5.1 pp. 32–35, 42, 47 and 60 assign DATE, RESN and AGE in event details" {
     let report = Report {}
-    for (record, tags, value) in [("INDI", individual_events_551(), ""), ("FAM", family_events_551(), ""),
-                                  ("INDI", attributes_551(), " 1")] {
-        for tag in tags {
-            let event = "0 @A@ $record\n1 $tag$value\n"
-            let classification = if tag == "FACT" || tag == "IDNO" { "2 TYPE Local\n" } else { "" }
-            let detail = "$event$classification"
-            let line = detail.lines().len() + 1
-            expect_invalid_value_551(mut report, "EVENT_DETAIL.DATE", "${detail}2 DATE 31 APR 1999\n", line, "DATE", "DATE_VALUE")?
-            expect_invalid_value_551(mut report, "EVENT_DETAIL.RESN", "${detail}2 RESN limited\n", line, "RESN", "RESTRICTION_NOTICE")?
-            if record == "INDI" {
-                expect_invalid_value_551(mut report, "INDIVIDUAL_EVENT_DETAIL.AGE", "${detail}2 AGE oops\n", line, "AGE", "AGE_AT_EVENT")?
-            } else {
-                for spouse in ["HUSB", "WIFE"] {
-                    expect_invalid_value_551(mut report, "FAMILY_EVENT_DETAIL.$spouse.AGE", "${detail}2 $spouse\n3 AGE oops\n", 4,
-                        "AGE", "AGE_AT_EVENT")?
-                }
+    for contexts in [individual_event_contexts_551(), family_event_contexts_551()] {
+        for fixture in contexts {
+            let prefix = fixture.document.split("{children}")[0]
+            let classification = if fixture.kind == "classified" { "2 TYPE Local\n" } else { "" }
+            let detail = "$prefix$classification"
+            for (tag, field, primitive, rule) in event_value_cases_551(fixture) {
+                expect_invalid_value_551(mut report, rule, "$detail$field\n", detail.lines().len() + 1, tag, primitive)?
             }
         }
     }
