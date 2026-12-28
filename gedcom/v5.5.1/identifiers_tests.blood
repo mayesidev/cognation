@@ -1,11 +1,18 @@
 namespace cognation
 
-test "5.5.1 p. 43 record identification numbers are unique within a transmission" {
+test "5.5.1 pp. 12, 25, 28 and 43 only literal RIN values identify records within a transmission" {
     let report = Report {}
     let person = "0 @i-1@ INDI\n1 NAME Jo\n"
     expect_valid_records_551(mut report, "RIN", "${person}1 RIN a\n0 @F@ FAM\n1 RIN b\n")?
-    expect_record_error_551(mut report, "p. 43 RIN", "${person}1 RIN a\n0 @F@ FAM\n1 RIN a\n", 5,
-        .Legacy { rule: .DuplicateRin { line: 3 } })?
+    for id in ["a", "@@S@@"] {
+        expect_record_error_551(mut report, "duplicate RIN", "${person}1 RIN $id\n0 @F@ FAM\n1 RIN $id\n", 5,
+            .Legacy { rule: .DuplicateRin { line: 3 } })?
+    }
+    let pointer = "${SUBMITTER_551}1 RIN @S@\n"
+    let literal = "0 @I@ INDI\n1 RIN @@S@@\n"
+    for (text, line) in [("$pointer$literal", 3u64), ("$literal$pointer", 5u64)] {
+        expect_record_error_551(mut report, "pointer RIN", text, line, .UnexpectedPointer { tag: "RIN" })?
+    }
     finish_gedcom_report(report, "5.5.1 RIN")
 }
 
