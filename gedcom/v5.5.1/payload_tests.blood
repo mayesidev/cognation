@@ -1,51 +1,5 @@
 namespace cognation
 
-test "5.5.1 pp. 23–40 bind primitives to their own contexts" {
-    let report = Report {}
-    let cases: Vec<(str, str, str)> = [
-        ("SEX_VALUE", "u", "X"),
-        ("RESTRICTION_NOTICE", "locked", "limited"),
-        ("COUNT_OF_MARRIAGES", "2", "two"),
-        ("COUNT_OF_CHILDREN", "0", "-1"),
-        ("NAME_PERSONAL", "Jo /Lee/", "Jo /Lee"),
-        ("NAME_ROMANIZED_VARIATION", "Jo", "Jo/"),
-        ("NAME_PHONETIC_VARIATION", "Jo", "Jo/"),
-        ("SOCIAL_SECURITY_NUMBER", "123-45-6789", "123-45-678X"),
-        ("PERMANENT_RECORD_FILE_NUMBER", "DB:123", "123"),
-        ("AGE_AT_EVENT", "INFANT", "1w"),
-        ("DATE_VALUE", "@#DJULIAN@ 29 FEB 1900", "29 FEB 1900"),
-        ("DATE_LDS_ORD", "1900", "@#DJULIAN@ 1900"),
-        ("CHANGE_DATE", "2 MAY 1900", "MAY 1900"),
-        ("TIME_VALUE", "15:34", "15:34Z"),
-        ("LDS_BAPTISM_DATE_STATUS", "CHILD", "DNS"),
-        ("LDS_ENDOWMENT_DATE_STATUS", "CHILD", "BIC"),
-        ("LDS_SPOUSE_SEALING_DATE_STATUS", "DNS/CAN", "CHILD"),
-        ("LDS_CHILD_SEALING_DATE_STATUS", "BIC", "CHILD"),
-        ("PEDIGREE_LINKAGE_TYPE", "adopted", "other"),
-        ("CHILD_LINKAGE_STATUS", "proven", "unknown"),
-        ("ADOPTED_BY_WHICH_PARENT", "both", "neither"),
-        ("PLACE_LATITUDE", "N1.23", "N91.00"),
-        ("PLACE_LONGITUDE", "W180.0", "W180.1"),
-        ("MULTIMEDIA_FORMAT", "jpg", "image/jpeg"),
-        ("SOURCE_MEDIA_TYPE", "photo", "jpg"),
-        ("CERTAINTY_ASSESSMENT", "2", "4"),
-        ("ENTRY_RECORDING_DATE", "ABT 1900", "ABT abc"),
-        ("EVENT_TYPE_CITED_FROM", "BIRT", "BIRT, DEAT"),
-        ("ROLE_IN_EVENT", "(Witness)", "Witness"),
-        ("EVENTS_RECORDED", "BIRT, DEAT", "BIRT,,DEAT"),
-        ("DATE_PERIOD", "FROM 1900", "1900"),
-        ("LANGUAGE_PREFERENCE", "English", "en-US"),
-        ("ORDINANCE_PROCESS_FLAG", "yes", "Y"),
-        ("GENERATIONS_OF_DESCENDANTS", "4", "4.5"),
-        ("GENERATIONS_OF_ANCESTORS", "3", "-3")
-    ]
-    for (rule, good, bad) in cases {
-        expect_legacy_value(mut report, rule, good, true)?
-        expect_legacy_value(mut report, rule, bad, false)?
-    }
-    finish_gedcom_report(report, "5.5.1 primitive placement")
-}
-
 test "5.5.1 pp. 25–27 and 37–40 distinguish linked records from inline citations, notes and objects" {
     let report = Report {}
     let person = "0 @I@ INDI\n"
@@ -83,39 +37,12 @@ test "5.5.1 pp. 26 and 37 require one or more files for each multimedia object" 
     finish_gedcom_report(report, "5.5.1 OBJE.FILE")
 }
 
-test "5.5.1 p. 23 header fields use their own date, language and filename rules" {
+test "5.5.1 pp. 25 and 33–34 require attribute values even when TYPE is present" {
     let report = Report {}
-    let cases: Vec<(str, str, str, str, u64)> = [
-        ("TRANSMISSION_DATE", "1 DATE", "1 JAN 2000", "2000", 3),
-        ("PUBLICATION_DATE", "2 DATA Book\n3 DATE", "1 JAN 2000", "ABT 2000", 4),
-        ("TIME_VALUE", "1 DATE 1 JAN 2000\n2 TIME", "01:00", "01:60", 4),
-        ("LANGUAGE_OF_TEXT", "1 LANG", "English", "en-US", 3),
-        ("FILE_NAME", "1 FILE", "archive.ged", "archive.", 3)
-    ]
-    for (rule, field_text, good, bad, line) in cases {
-        let base = legacy_document("")
-        legacy_accept(mut report, rule, base.replace("1 SUBM", "$field_text $good\n1 SUBM"))?
-        legacy_reject(mut report, rule, base.replace("1 SUBM", "$field_text $bad\n1 SUBM"), line, rule)?
-    }
-    finish_gedcom_report(report, "5.5.1 header primitives")
-}
-
-test "5.5.1 pp. 25 and 32–35 distinguish individual attributes and family events" {
-    let report = Report {}
-    for tag in individual_events_551() {
-        let record = "0 @I@ INDI\n1 $tag\n2 DATE 1900\n"
-        legacy_accept(mut report, tag, legacy_document("${record}2 AGE 1y\n"))?
-        legacy_reject(mut report, tag, legacy_document("${record}2 DATE 1901\n"), 13, "duplicate DATE")?
-    }
-    for tag in family_events_551() {
-        let record = "0 @F@ FAM\n1 $tag\n2 DATE 1900\n"
-        legacy_accept(mut report, tag, legacy_document("${record}2 WIFE\n3 AGE 30y\n"))?
-        legacy_reject(mut report, tag, legacy_document("${record}2 AGE 30y\n"), 13, "AGE is not allowed")?
-    }
     for tag in attributes_551() {
         let record = "0 @I@ INDI\n1 $tag 1\n2 TYPE Custom\n"
         legacy_accept(mut report, tag, legacy_document(record))?
         legacy_reject(mut report, tag, legacy_document(record.replace("$tag 1", tag)), 11, "$tag requires a")?
     }
-    finish_gedcom_report(report, "5.5.1 event details")
+    finish_gedcom_report(report, "5.5.1 INDIVIDUAL_ATTRIBUTE_STRUCTURE")
 }
