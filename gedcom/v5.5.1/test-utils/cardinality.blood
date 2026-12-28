@@ -95,8 +95,13 @@ priv fn declaration_551(fixture: Context551) -> str {
     fixture.name.clone()
 }
 
+priv fn name_piece_551(tag: str) -> bool {
+    contains_token("NPFX GIVN NICK SPFX SURN NSFX", tag)
+}
+
 priv fn occurrence_rule_551(fixture: Context551, tag: str, count: str) -> str {
-    "${declaration_551(fixture)}.$tag {$count}"
+    let declaration = if name_piece_551(tag) { "PERSONAL_NAME_PIECES" } else { declaration_551(fixture) }
+    "$declaration.$tag {$count}"
 }
 
 priv fn check_contexts_551(mut report: Report, contexts: Vec<Context551>)
@@ -174,8 +179,12 @@ priv fn check_children_551(mut report: Report, fixture: Context551)
             let second = if tag == "RIN" { "$level RIN second" } else { entry.clone() }
             let twice = "$prefix$second\n"
             if count == "0:1" || count == "1:1" {
-                expect_record_error_551(mut report, rule, "$twice$suffix", prefix.lines().len() + 1,
-                    .DuplicateChild { parent: parent.clone(), child: tag.clone() })?
+                let duplicate = ProblemKind.DuplicateChild { parent: parent.clone(), child: tag.clone() }
+                let line = prefix.lines().len() + 1
+                expect_record_error_551(mut report, rule, "$twice$suffix", line, duplicate)?
+                if name_piece_551(tag) {
+                    expect_record_error_551(mut report, rule, "$prefix$level $tag la\n$suffix", line, duplicate)?
+                }
             } else {
                 expect_valid_records_551(mut report, rule, "$twice$suffix")?
                 if count == "0:M" || count == "1:M" {

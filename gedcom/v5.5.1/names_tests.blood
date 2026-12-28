@@ -48,7 +48,7 @@ test "5.5.1 pp. 37–38 and 55–56 require nonempty comma-separated pieces in e
         let name = "0 @I@ INDI\n1 NAME Jo\n$variation"
         let level: u64 = if form == "NAME" { 2 } else { 3 }
         for (tag, piece) in pieces {
-            let rule = "$form.$tag"
+            let rule = "NAME_PIECE_$piece"
             let prefix = "$name$level $tag"
             for value in ["de", "de, la", "de,la"] {
                 expect_valid_records_551(mut report, rule, "$prefix $value\n")?
@@ -57,8 +57,6 @@ test "5.5.1 pp. 37–38 and 55–56 require nonempty comma-separated pieces in e
                 expect_invalid_value_551(mut report, rule, "$prefix $value\n",
                     1 + name.lines().len(), tag, "NAME_PIECE_$piece")?
             }
-            expect_record_error_551(mut report, rule, "$prefix de\n$level $tag la\n",
-                2 + name.lines().len(), .DuplicateChild { parent: form.clone(), child: tag.clone() })?
         }
     }
     finish_gedcom_report(report, "5.5.1 PERSONAL_NAME_PIECES")
