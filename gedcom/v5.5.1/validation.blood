@@ -2,8 +2,9 @@ namespace cognation
 
 priv const VERSION_551: str = "5.5.1"
 
-priv fn assess_551(text: str, details: bool, move encoding: Vec<Problem>) -> Assessment
+priv fn assess_551(bytes: [u8], header: Header551, details: bool) -> Assessment
     needs { std.sys.Random } fails { Violations, std.sys.IoError } {
+    let (text, encoding) = decode_551(bytes, header)
     let parsed = parse_551(text, details)
     check_document(mut parsed)
     for error in encoding { parsed.problems.push(error.clone()) }

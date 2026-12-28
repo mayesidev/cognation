@@ -87,7 +87,7 @@ priv fn header_551(bytes: [u8]) -> Header551 {
         if !head {
             if raw != "0 HEAD" && !raw.starts_with("0 HEAD ") { break }
             head = true
-        } else if raw.starts_with("0") {
+        } else if raw == "0" || raw.starts_with("0 ") || raw.starts_with("0\t") {
             break
         } else if raw.starts_with("1 ") || raw.starts_with("1\t") {
             gedc = raw == "1 GEDC" || raw.starts_with("1 GEDC ")
