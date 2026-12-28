@@ -23,6 +23,8 @@ one level below `CHAN`. The resulting `SNOTE` links to a new source record.
 
 ## Before sharing the copy
 
+- Review the title and text of each flagged source. GEDCOM 7 source records
+  cannot carry access restrictions, even if you hide the original event.
 - Compare [dual dates](dates.blood) with the original in `PHRASE` or, for
   exact dates, `_ORIGINAL_DATE`. A leap day may require the earlier year.
 - Check Hebrew or French Republican dates marked `B.C.` in `PHRASE`.

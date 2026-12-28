@@ -2,7 +2,7 @@ namespace cognation
 
 // FamilySearch's migration guide distinguishes records, pointers and inline
 // descriptions even when the original tag is the same (gedcom.io/migrate).
-priv fn migrate_structure(doc: LegacyDocument, i: u64, level: u64, mut out: Conversion) {
+priv fn migrate_structure(doc: LegacyDocument, i: u64, level: u64, mut out: Conversion) needs { std.sys.Fs } {
     let node = doc.nodes[i]
     let entry = doc.structures[i]
     let parent = doc.structures[entry.parent].kind
@@ -61,7 +61,7 @@ priv fn migrate_structure(doc: LegacyDocument, i: u64, level: u64, mut out: Conv
     }
 }
 
-priv fn promote_inline(doc: LegacyDocument, i: u64, level: u64, tag: str, mut out: Conversion) {
+priv fn promote_inline(doc: LegacyDocument, i: u64, level: u64, tag: str, mut out: Conversion) needs { std.sys.Fs } {
     let id = fresh_id(mut out)
     emit_line(mut out, i, level, tag, id, true)
     out.promoted.push((i, move id))
@@ -81,15 +81,32 @@ priv fn promote_inline(doc: LegacyDocument, i: u64, level: u64, tag: str, mut ou
     }
 }
 
-priv fn write_promoted(doc: LegacyDocument, i: u64, id: str, mut out: Conversion) {
+// GEDCOM 7 RESN applies to the enclosing structure. Follow ancestry only,
+// since a pointer to an existing record does not change its restrictions.
+priv fn collect_restrictions(doc: LegacyDocument, i: u64, out: Conversion, mut codes: Vec<str>) {
+    let current = i
+    loop {
+        if out.restrictions.lookup(current) is .Some(code) && !codes.contains(code) { codes.push(code.clone()) }
+        if doc.nodes[current].level == 0 { break }
+        current = doc.structures[current].parent
+    }
+}
+
+priv fn write_promoted(doc: LegacyDocument, i: u64, id: str, mut out: Conversion) needs { std.sys.Fs } {
     let node = doc.nodes[i]
     emit_line(mut out, i, 0, node.tag, "", false, id)
+    let codes: Vec<str> = []
+    collect_restrictions(doc, i, out, mut codes)
     if node.tag == "SOUR" {
+        if !codes.is_empty() {
+            report_conversion(mut out, node.line, "New SOUR $id cannot carry RESN ${std.text.join(codes, ", ")}. Review its title and text and remove restricted content before sharing.")
+        }
         emit_text(mut out, i, 1, "TITL", joined_text(doc, i))
         let text = doc.structures[i].children.filter { child => doc.nodes[child].tag == "TEXT" }
         if text.len() == 1 { migrate_structure(doc, text[0], 1, mut out) }
         return
     }
+    if !codes.is_empty() { emit_line(mut out, i, 1, "RESN", std.text.join(codes, ", ")) }
     let title = first_child(doc, i, "TITL")
     for child in doc.structures[i].children {
         if doc.nodes[child].tag != "FILE" { continue }

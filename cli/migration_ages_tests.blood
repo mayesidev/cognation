@@ -51,6 +51,29 @@ test "stillbirth details stay with the dated account that supplied the age" {
     finish_report(report, "GEDCOM 5.5.1 pp. 20–21, GEDCOM 7 AGE and https://gedcom.io/migrate/#age-words")
 }
 
+test "GEDCOM 7 EVENT_DETAIL attaches a derived stillbirth detail only to a unique matching account" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n"
+    let sources = "0 @A@ SOUR\n1 TITL Register 1880\n0 @B@ SOUR\n1 TITL Register 1980\n"
+    for (origin, own, target, detail) in [("BIRT", "TYPE Stillborn", "DEAT", "AGE 0y"),
+        ("DEAT", "AGE 0y", "BIRT", "TYPE Stillborn")] {
+        let input = "${person}1 $origin\n2 DATE 1 JAN 1880\n2 AGE STILLBORN\n"
+        let output = "${person}1 $origin\n2 $own\n2 DATE 1 JAN 1880\n2 NOTE Stillborn\n"
+        let match_date = "1 $target\n2 DATE 1 JAN 1880\n2 SOUR @A@\n"
+        let inferred = "1 $target\n2 $detail\n2 DATE 1 JAN 1880\n2 SOUR @A@\n"
+        let conflict = "1 $target\n2 DATE 1 JAN 1980\n2 SOUR @B@\n"
+        guide_example(mut report, "$target last", "$input$conflict$match_date$sources",
+            "$output$conflict$inferred$sources", "stillbirth")?
+        guide_example(mut report, "$target first", "$input$match_date$conflict$sources",
+            "$output$inferred$conflict$sources", "stillbirth")?
+        for uncertain in [conflict, "$match_date$match_date", "1 $target\n2 DATE 1880\n"] {
+            guide_example(mut report, "$target $uncertain", "$input$uncertain$sources",
+                "$output$uncertain$sources", "matching $target")?
+        }
+    }
+    finish_report(report, "GEDCOM 7 EVENT_DETAIL and https://gedcom.io/migrate/#age-words")
+}
+
 test "migration guide family-event stillbirth applies only to the identified spouse" {
     let report = Report {}
     let facts = "1 BIRT\n2 TYPE Stillborn\n1 DEAT\n2 AGE 0y\n"

@@ -1,6 +1,6 @@
 namespace cognation
 
-priv fn migrate_value(doc: LegacyDocument, i: u64, level: u64, mut out: Conversion) {
+priv fn migrate_value(doc: LegacyDocument, i: u64, level: u64, mut out: Conversion) needs { std.sys.Fs } {
     let node = doc.nodes[i]
     let parent = doc.structures[i].parent
     let context = doc.structures[parent].kind
@@ -64,7 +64,9 @@ priv fn migrate_value(doc: LegacyDocument, i: u64, level: u64, mut out: Conversi
             let events: Vec<str> = []
             for event in value.split(",") {
                 let code = std.text.ascii_upper_str(event.trim())
-                if !contains_token(choices("SOUR-EVEN"), code) {
+                if is_extension(code) {
+                    report_conversion(mut out, node.line, "Kept event extension $code. Verify its meaning with the exporting application.")
+                } else if !contains_token(choices("SOUR-EVEN"), code) {
                     report_conversion(mut out, node.line, "Unrecognized source event. Use a GEDCOM 7 event code and keep the original description in a note.", true)
                 }
                 events.push(move code)
@@ -90,12 +92,13 @@ priv fn role_code(value: str) -> str {
     let name = std.text.ascii_upper_str(value)
     match name {
         "WITNESS" => "WITN",
-        "CHILD" => "CHIL",
+        "CHILD" | "SON" | "DAUGHTER" => "CHIL",
         "FATHER" => "FATH",
         "MOTHER" => "MOTH",
         "HUSBAND" => "HUSB",
         "SPOUSE" => "SPOU",
-        "TWIN" | "TRIPLET" | "QUADRUPLET" => "MULTIPLE",
+        "TWIN" | "TRIPLET" | "QUADRUPLET" | "QUINTUPLET" | "SEXTUPLET" => "MULTIPLE",
+        "OFFICIANT" => "OFFICIATOR",
         "GODPARENT" | "GODMOTHER" | "GODFATHER" => "GODP",
         "NEIGHBOR" | "NEIGHBOUR" => "NGHBR",
         _ if contains_token(choices("ROLE"), name) => move name,

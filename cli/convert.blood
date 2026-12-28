@@ -25,7 +25,7 @@ priv fn convert_file(input: str, output: str) -> u8 needs { std.sys.Fs, std.sys.
     }
     let source = std.path.normalize(std.path.parent(input) ?? ".")
     let destination = std.path.normalize(std.path.parent(output) ?? ".")
-    let result = convert_551(bytes, header, source != destination) catch {
+    let result = convert_551(bytes, header, source != destination, source) catch {
         Violations { problems } => {
             write_problems(input, problems)
             std.sys.Stdio.eprintln("Correct the GEDCOM 5.5.1 errors and try again. No output written.")

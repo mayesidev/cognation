@@ -18,7 +18,9 @@ priv struct Conversion {
     promoted: Vec<(u64, str)> = [],
     system: str = "",
     moved: bool,
-    stillbirths: Map<u64, u64> = Map.new(),
+    input_directory: str = ".",
+    restrictions: Map<u64, str> = Map.new(),
+    stillbirths: Map<u64, Vec<u64>> = Map.new(),
     stillbirth_events: Set<u64> = Set.new(),
 }
 
@@ -39,7 +41,11 @@ priv fn prepare_conversion(doc: LegacyDocument, moved: bool) -> Conversion needs
     let out = Conversion { ids: std.SecureMap.new<str, str>()?, calendar_terms: std.SecureMap.new<str, str>()?, moved }
     check_conversion_input(doc, mut out)?
     index_stillbirths(doc, mut out)
-    for node in doc.nodes {
+    for i in 0..doc.nodes.len() {
+        let node = doc.nodes[i]
+        if node.tag == "RESN" {
+            out.restrictions.insert(doc.structures[i].parent, std.text.ascii_upper_str(node.value))
+        }
         if node.xref.is_empty() { continue }
         if node.level != 0 {
             report_conversion(mut out, node.line, "GEDCOM 7 cannot address a substructure. Move the extension to a record and update its pointers.", true)
@@ -111,10 +117,11 @@ priv fn emit_text(mut out: Conversion, i: u64, level: u64, tag: str, text: str, 
     for j in 1..parts.len() { emit_line(mut out, i, level + 1, "CONT", parts[j]) }
 }
 
-priv fn convert_551(bytes: [u8], header: Header551, moved: bool) -> Conversion
-    needs { std.sys.Random } fails { Violations, std.sys.IoError } {
+priv fn convert_551(bytes: [u8], header: Header551, moved: bool, input_directory: str = ".") -> Conversion
+    needs { std.sys.Random, std.sys.Fs } fails { Violations, std.sys.IoError } {
     let doc = conversion_input(bytes, header)?
     let out = prepare_conversion(doc, moved)?
+    out.input_directory = input_directory.clone()
     if !out.blocked {
         for i in 0..doc.nodes.len() - 1 {
             if doc.nodes[i].level == 0 { migrate_structure(doc, i, 0, mut out) }

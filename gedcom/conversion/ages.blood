@@ -41,27 +41,52 @@ priv fn index_stillbirths(doc: LegacyDocument, mut out: Conversion) {
             let family = doc.structures[owner].parent
             let role = doc.nodes[parent].tag
             if first_child(doc, family, role) is .Some(link) && doc.structures[link].target is .Some(person) {
-                out.stillbirths.insert(person, i)
+                out.stillbirths.push_entry(person, i)
                 report_conversion(mut out, node.line, "Check the stillbirth recorded for $role against the individual on line ${doc.nodes[person].line}. Verify the spouse link and event age.")
             } else {
                 report_conversion(mut out, node.line, "No $role link identifies this spouse. Check the age and link the individual before inferring stillbirth details.")
             }
         } else {
-            out.stillbirths.insert(owner, i)
+            out.stillbirths.push_entry(owner, i)
             report_conversion(mut out, node.line, "Check the stillbirth against the birth type and death age. Correct any conflicting event details.")
         }
     }
 }
 
+priv fn stillbirth_date(doc: LegacyDocument, event: u64) -> Option<CalendarDate> {
+    if !contains_token("BIRT DEAT", doc.nodes[event].tag) { return .None }
+    let index = first_child(doc, event, "DATE") ?? return .None
+    let date = comparable_date_551(doc.nodes[index].value) ?? return .None
+    if date.day == 0 || !date.alternate_year.is_empty() { return .None }
+    .Some(move date)
+}
+
+priv fn matching_stillbirth(doc: LegacyDocument, ages: Vec<u64>, events: Vec<u64>) -> Option<u64> {
+    let date = stillbirth_date(doc, doc.structures[ages[0]].parent) ?? return .None
+    for i in 1..ages.len() {
+        let other = stillbirth_date(doc, doc.structures[ages[i]].parent) ?? return .None
+        if date != other { return .None }
+    }
+    let target: Option<u64> = .None
+    for event in events {
+        if stillbirth_date(doc, event) is .Some(candidate) && candidate == date {
+            if target.is_some() { return .None }
+            target = .Some(event)
+        }
+    }
+    move target
+}
+
 // Separate accounts can disagree (5.5.1 pp. 20–21). Keep each detail with
 // the event that supplied it, after checking all accounts for conflicts.
-priv fn plan_stillbirth(doc: LegacyDocument, person: u64, age: u64, tag: str, mut out: Conversion) {
-    let first: Option<u64> = .None
+priv fn plan_stillbirth(doc: LegacyDocument, person: u64, ages: Vec<u64>, tag: str, mut out: Conversion) {
+    let age = ages[0]
+    let events: Vec<u64> = []
     let marked: Vec<u64> = []
     let existing = false
     for event in doc.structures[person].children {
         if doc.nodes[event].tag != tag { continue }
-        if first.is_none() { first = .Some(event) }
+        events.push(event)
         if first_child(doc, event, "AGE") is .Some(index) {
             let value = std.text.ascii_lower_str(doc.nodes[index].value)
             if value == "stillborn" {
@@ -81,13 +106,32 @@ priv fn plan_stillbirth(doc: LegacyDocument, person: u64, age: u64, tag: str, mu
         }
     }
     if existing { return }
-    if first is .Some(event) {
-        if marked.is_empty() { marked.push(event) }
+    if !marked.is_empty() {
         for target in marked { let _ = out.stillbirth_events.insert(target) }
-    } else {
-        emit_line(mut out, age, 1, tag)
-        emit_stillbirth_detail(mut out, age, tag)
+        return
     }
+    let codes: Vec<str> = []
+    for source in ages { collect_restrictions(doc, source, out, mut codes) }
+    if events.is_empty() {
+        emit_line(mut out, age, 1, tag)
+        let missing = codes.filter { code => out.restrictions.lookup(person) != .Some(code.clone()) }
+        if !missing.is_empty() { emit_line(mut out, age, 2, "RESN", std.text.join(missing, ", ")) }
+        emit_stillbirth_detail(mut out, age, tag)
+        return
+    }
+    let .Some(target) = matching_stillbirth(doc, ages, events) else {
+        report_conversion(mut out, doc.nodes[age].line, "No unique matching $tag date. Check the accounts and their restrictions before adding stillbirth details.")
+        return
+    }
+    let covered: Vec<str> = []
+    collect_restrictions(doc, target, out, mut covered)
+    for code in codes {
+        if !covered.contains(code) {
+            report_conversion(mut out, doc.nodes[age].line, "Kept stillbirth evidence separate. Check the $code restriction before adding it to $tag on line ${doc.nodes[target].line}.")
+            return
+        }
+    }
+    let _ = out.stillbirth_events.insert(target)
 }
 
 priv fn emit_stillbirth_detail(mut out: Conversion, i: u64, tag: str) {
@@ -97,9 +141,9 @@ priv fn emit_stillbirth_detail(mut out: Conversion, i: u64, tag: str) {
 
 priv fn stillbirth_details(doc: LegacyDocument, i: u64, level: u64, mut out: Conversion) {
     if level == 0 {
-        if out.stillbirths.lookup(i) is .Some(age) {
-            plan_stillbirth(doc, i, age, "BIRT", mut out)
-            plan_stillbirth(doc, i, age, "DEAT", mut out)
+        if out.stillbirths.lookup(i) is .Some(ages) {
+            plan_stillbirth(doc, i, ages, "BIRT", mut out)
+            plan_stillbirth(doc, i, ages, "DEAT", mut out)
         }
     } else if out.stillbirth_events.contains(i) {
         emit_stillbirth_detail(mut out, i, doc.nodes[i].tag)
