@@ -44,11 +44,19 @@ priv fn legacy_accept(mut report: Report, rule: str, text: str) fails { std.sys.
     compare_rule(mut report, rule, "accept", actual)
 }
 
+priv fn compare_single_problem_551(mut report: Report, rule: str, text: str, errors: Vec<Problem>,
+    line: u64, expected: ProblemKind) {
+    if errors.len() == 1 {
+        compare_problem(mut report, rule, text, errors.get_cloned(0), line, expected)
+    } else {
+        compare_problem_kinds(mut report, rule, std.json.encode(text), errors, [expected.clone()])
+    }
+}
+
 priv fn legacy_reject(mut report: Report, rule: str, text: str, line: u64, expected: ProblemKind)
     fails { std.sys.IoError } {
     let errors = case_errors_551(text)?
-    compare_problem_kinds(mut report, rule, std.json.encode(text), errors, [expected.clone()])
-    if errors.len() == 1 { compare_problem(mut report, rule, text, errors.get_cloned(0), line, expected) }
+    compare_single_problem_551(mut report, rule, text, errors, line, expected)
 }
 
 priv fn expect_invalid_value_551(mut report: Report, rule: str, text: str, line: u64, tag: str, primitive: str)
@@ -106,8 +114,7 @@ priv fn record_result_551(text: str, move parsed: Parsed, details: bool) -> (Vec
 priv fn expect_record_error_551(mut report: Report, rule: str, text: str, line: u64, expected: ProblemKind)
     fails { std.sys.IoError } {
     let errors = record_errors_551(text)?
-    compare_problem_kinds(mut report, rule, std.json.encode(text), errors, [expected.clone()])
-    if errors.len() == 1 { compare_problem(mut report, rule, text, errors.get_cloned(0), line, expected) }
+    compare_single_problem_551(mut report, rule, text, errors, line, expected)
 }
 
 priv fn expect_valid_records_551(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {
