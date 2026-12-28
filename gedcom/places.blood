@@ -14,25 +14,38 @@ priv fn place_format(node: Structure) -> PlaceFormat {
     PlaceFormat { line: node.line, count }
 }
 
-priv fn check_places(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>) {
-    let default_format: Option<PlaceFormat> = .None
+priv fn header_place_format(nodes: Vec<Structure>, structures: Vec<Resolved>) -> Option<PlaceFormat> {
+    let format: Option<PlaceFormat> = .None
     for i in 0..structures.len() {
         if !structures[i].invalid && structures[i].kind == "HEAD-PLAC-FORM" {
-            default_format = .Some(place_format(nodes[i]))
+            format = .Some(place_format(nodes[i]))
         }
     }
-    for i in 0..structures.len() {
-        if structures[i].invalid || structures[i].kind != "PLAC" { continue }
-        let format = default_format
-        for child in structures[i].children {
-            if structures[child].kind == "PLAC-FORM" {
-                format = if structures[child].invalid { .None } else { .Some(place_format(nodes[child])) }
-            }
+    format
+}
+
+priv fn check_place_format(nodes: Vec<Structure>, structures: Vec<Resolved>, index: u64,
+    default_format: Option<PlaceFormat>, mut problems: Vec<Problem>) -> Option<PlaceFormat> {
+    let format = default_format
+    for child in structures[index].children {
+        if structures[child].kind == "PLAC-FORM" {
+            format = if structures[child].invalid { .None } else { .Some(place_format(nodes[child])) }
         }
-        let .Some(form) = format else { continue }
-        let actual = place_format(nodes[i]).count
-        if actual != form.count {
-            problems.push(problem(nodes[i].line, .PlaceFormat { form_line: form.line, expected: form.count, actual }))
+    }
+    if structures[index].invalid { return format }
+    let place = place_format(nodes[index])
+    if format is .Some(form) && place.count != form.count {
+        problems.push(problem(place.line, .PlaceFormat { form_line: form.line, expected: form.count, actual: place.count }))
+        return format
+    }
+    .Some(place)
+}
+
+priv fn check_places(nodes: Vec<Structure>, structures: Vec<Resolved>, mut problems: Vec<Problem>) {
+    let format = header_place_format(nodes, structures)
+    for i in 0..structures.len() {
+        if structures[i].kind == "PLAC" && !structures[i].invalid {
+            let _ = check_place_format(nodes, structures, i, format, mut problems)
         }
     }
 }

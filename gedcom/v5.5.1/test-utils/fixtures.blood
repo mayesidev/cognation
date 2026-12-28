@@ -121,3 +121,14 @@ priv fn family_events_551() -> Vec<str> {
 priv fn attributes_551() -> Vec<str> {
     "CAST DSCR EDUC IDNO NATI NCHI NMR OCCU PROP RELI SSN TITL FACT".split(" ")
 }
+
+priv fn damaged_utf8_551(text: str) -> std.bytes.Bytes {
+    let bytes = std.bytes.Bytes.new()
+    let parts = text.split("?")
+    bytes.push_str(parts[0])
+    for i in 1..parts.len() {
+        bytes.push_byte(if i == 1 { 0xFF } else { 0xFE })
+        bytes.push_str(parts[i])
+    }
+    move bytes
+}
