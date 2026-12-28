@@ -94,30 +94,10 @@ test "5.5.1 p. 26 event links cannot supply the pedigree link" {
     finish_gedcom_report(report, "5.5.1 CHILD_TO_FAMILY_LINK")
 }
 
-priv fn isolated_address_errors_551(text: str, submitter: u64) -> Vec<Problem> fails { std.sys.IoError } {
-    let nodes = parse_551(text, false).nodes
-    let blocked: Vec<Problem> = []
-    let notices: Vec<Notice> = []
-    provide { std.sys.Random.Fixed } {
-        let records = index_records(nodes, false, mut blocked)?
-        let structures = legacy_structures(nodes, records, false, LegacySchema {}, mut notices, mut blocked)
-        for child in structures[0].children {
-            if nodes[child].tag == "SUBM" { structures[child].target = .Some(submitter - 1) }
-        }
-        let errors: Vec<Problem> = []
-        check_submission_551(nodes, structures, mut errors)
-        move errors
-    }
-}
-
 test "5.5.1 pp. 23–24 and 29 Ancestral File requires the designated submitter's address" {
     let report = Report {}
     let base = legacy_document("0 @B@ SUBM\n1 NAME Other\n1 ADDR City\n")
     let file = base.replace("1 CHAR", "1 DEST ANSTFILE\n1 CHAR")
-    let fixture = legacy_document("")
-    let blocked = for issue in violations(fixture)? {
-        if fixture_path_551(fixture, issue.line) == "HEAD.SUBM" { break true }
-    } else { false }
     let cases: Vec<(str, u64, Vec<ProblemKind>)> = [
         (base, 8, []),
         (file.clone(), 9, [.Legacy { rule: .MissingSubmitterAddress }]),
@@ -125,7 +105,7 @@ test "5.5.1 pp. 23–24 and 29 Ancestral File requires the designated submitter'
         (file.replace("NAME Jo", "NAME Jo\n1 ADDR City"), 9, [])
     ]
     for (text, line, expected) in cases {
-        let errors = if blocked { isolated_address_errors_551(text, line)? } else { case_errors_551(text)? }
+        let errors = case_errors_551(text)?
         compare_problem_kinds(mut report, "ANSTFILE", std.json.encode(text), errors, expected)
         if errors.len() == 1 { compare_rule(mut report, "ANSTFILE", "line $line", "line ${errors[0].line}") }
     }
@@ -198,7 +178,6 @@ test "5.5.1 pp. 16, 23–40 and 64–65 each XREF type requires a matching recor
         let prefix = "$parent$level $tag @T@\n"
         let line = prefix.lines().len()
         let rule = fixture_path_551(prefix, line)
-        if rule == "HEAD.SUBM" && fixture_forbids_551(rule)? { continue }
         let support = if parent.starts_with("0 HEAD") || parent.starts_with("0 @A@ SUBN") {
             SUBMITTER_551
         } else { "" }

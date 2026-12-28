@@ -19,11 +19,7 @@ test "5.5.1 p. 23 misplaced identifiers do not hide the header version" {
     let fields: Vec<(str, u64)> = [("HEAD", 1), ("GEDC", 4), ("VERS", 5), ("CHAR", 7)]
     for (tag, line) in fields {
         let text = legacy_document("").replace(" $tag", " @A B@ $tag")
-        if tag == "VERS" && fixture_forbids_551("HEAD.GEDC")? {
-            compare_rule(mut report, tag, "true", "${header_551(text).declared}")
-        } else {
-            legacy_reject(mut report, tag, text, line, .UnexpectedIdentifier { tag: tag.clone() })?
-        }
+        legacy_reject(mut report, tag, text, line, .UnexpectedIdentifier { tag: tag.clone() })?
     }
     finish_gedcom_report(report, "5.5.1 HEAD")
     assert report.rules.len() == fields.len()
