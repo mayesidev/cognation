@@ -124,7 +124,7 @@ test "5.5.1 pp. 24–28 and 31 address, reference and change date substructures"
     for (context, document, level) in addresses {
         check_children_551(mut report, "$context.ADDR", document, Examples551 {
             up_to_three: ["$level CONT Text"],
-            optional: ["$level ADR1 One", "$level ADR2 Two", "$level ADR3 Three", "$level CITY Paris",
+            optional: ["$level ADR1 Street", "$level ADR2 Two", "$level ADR3 Three", "$level CITY Paris",
                 "$level STAE Region", "$level POST 12345", "$level CTRY France"]
         })?
     }

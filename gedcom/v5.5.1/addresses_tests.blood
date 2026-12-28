@@ -1,0 +1,26 @@
+namespace cognation
+
+test "5.5.1 pp. 31 and 41 indexed address lines cannot replace formatted address lines" {
+    let report = Report {}
+    let address = "0 @R@ REPO\n1 NAME Archive\n1 ADDR One\n"
+    let second = "2 CONT Two\n"
+    let third = "2 CONT Three\n"
+    for (index, lines) in [("2 ADR2 Two\n", second.clone()), ("2 ADR3 Three\n", "$second$third")] {
+        expect_valid_records_551(mut report, index, "$address$lines$index")?
+        expect_valid_records_551(mut report, index, "$address$index$lines")?
+        expect_record_message_551(mut report, index, "$address$index", 4, "CONT")?
+    }
+    expect_record_message_551(mut report, "ADR3", "$address${second}2 ADR3 Three\n", 5, "CONT")?
+    expect_valid_records_551(mut report, "single line", "${address}2 ADR1 One\n")?
+    finish_gedcom_report(report, "5.5.1 ADDRESS_STRUCTURE")
+}
+
+test "5.5.1 p. 41 compare indexed lines with the corresponding formatted address" {
+    let report = Report {}
+    let address = "0 @R@ REPO\n1 NAME Archive\n1 ADDR One\n2 CONT Two\n2 CONT Three\n"
+    for (tag, value) in [("ADR1", "One"), ("ADR2", "Two"), ("ADR3", "Three")] {
+        expect_advice_551(mut report, tag, "${address}2 $tag $value\n", .AddressConflict, [])?
+        expect_advice_551(mut report, tag, "${address}2 $tag Different\n", .AddressConflict, [6])?
+    }
+    finish_gedcom_report(report, "5.5.1 indexed address lines")
+}
