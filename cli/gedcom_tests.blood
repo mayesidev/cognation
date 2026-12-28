@@ -15,16 +15,11 @@ test "validate accepts GEDCOM 5.5.1 files in each chapter 3 encoding" {
     for charset in ["UTF-8", "ASCII", "ANSEL", "UNICODE"] {
         provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
             let text = legacy_document("0 @A@ NOTE Text\n1 CONC more\n").replace("UTF-8", charset)
-            let data = std.bytes.Bytes.new()
-            if charset == "UNICODE" {
-                data = unicode_551_fixture(text.replace("Text", "山田"), false, true)
-            } else if charset == "ANSEL" {
-                let parts = text.split("Text")
-                data.push_str(parts[0])
-                data.push_byte(0xE2)
-                data.push_str("e")
-                data.push_str(parts[1])
-            } else { data.push_str(text) }
+            let data = match charset {
+                "UNICODE" => unicode_551_fixture(text.replace("Text", "山田"), false, true),
+                "ANSEL" => replace_byte_markers_551(text.replace("Text", "?e"), 0xE2),
+                _ => std.text.into_bytes(move text)
+            }
             std.sys.Fs.write("tree.ged", std.bytes.Bytes.into_vec(move data))?
             let status = run(["validate", "tree.ged"])?
             let diagnostics = std.sys.Stdio.Capture.stderr_text()?
