@@ -72,20 +72,44 @@ test "5.5.1 pp. 23–24 a submission does not satisfy the minimum RECORD count" 
     finish_gedcom_report(report, "5.5.1 LINEAGE_LINKED_GEDCOM")
 }
 
-test "5.5.1 pp. 11 and 78 file validation reports parser and decoder violations" {
+test "5.5.1 p. 11 file validation enforces the 255-character physical line limit" {
     let report = Report {}
     let file = legacy_document("0 @N@ NOTE ${std.text.repeat("a", 243)}\n")
-    let cases: Vec<(str, str, u64, Problem551)> = [
-        ("line length", file.replace("NOTE ", "NOTE x"), 10, .LineTooLong),
-        ("encoding", file.replace("UTF-8", "UNICODE"), 7, .ConflictingCharset { declared: "UNICODE", actual: "UTF-8" })
-    ]
-    compare_problem_kinds(mut report, "255 characters", file, file_errors_551(file)?, [])
-    for (rule, text, line, expected) in cases {
-        let errors = file_errors_551(text)?
-        compare_problem_kinds(mut report, rule, text, errors, [.Legacy { rule: expected.clone() }])
-        if errors.len() == 1 { compare_rule(mut report, rule, "line $line", "line ${errors[0].line}") }
+    compare_problem_kinds(mut report, "line length", "255 characters", file_errors_551(file)?, [])
+    let errors = file_errors_551(file.replace("NOTE ", "NOTE x"))?
+    compare_single_problem_551(mut report, "line length", "256 characters", errors, 10, .Legacy { rule: .LineTooLong })
+    finish_gedcom_report(report, "5.5.1 physical line length")
+}
+
+priv fn check_file_charset_551(mut report: Report, format: str, bytes: [u8], declared: str, actual: str)
+    fails { std.sys.IoError } {
+    let example = "$format CHAR $declared"
+    let errors = file_errors_551(bytes) catch {
+        std.Malformed { at } => {
+            compare_rule(mut report, "declared character set", example, "read as UTF-8 at byte $at")
+            return
+        },
+        _ => ?
     }
-    finish_gedcom_report(report, "5.5.1 file violations")
+    let expected: Vec<ProblemKind> = []
+    if declared != actual {
+        expected.push(.Legacy { rule: .ConflictingCharset { declared: declared.clone(), actual: actual.clone() } })
+    }
+    compare_problem_kinds(mut report, "declared character set", example, errors, expected)
+    if errors.len() == 1 && !expected.is_empty() { compare_line_551(mut report, example, 7, errors[0].line) }
+}
+
+test "5.5.1 pp. 44 and 77–79 file validation reports a conflicting character set at CHAR" {
+    let report = Report {}
+    for declared in ["UTF-8", "ASCII", "ANSEL", "UNICODE"] {
+        let text = legacy_document("").replace("UTF-8", declared)
+        let narrow = if declared == "UNICODE" { "UTF-8" } else { declared.clone() }
+        check_file_charset_551(mut report, "narrow", text, declared, narrow)?
+        check_file_charset_551(mut report, "UTF-8 BOM", "\u{FEFF}$text", declared, "UTF-8")?
+        check_file_charset_551(mut report, "UTF-16LE", unicode_551_fixture(text, true, true), declared, "UNICODE")?
+        check_file_charset_551(mut report, "UTF-16BE", unicode_551_fixture(text, false, true), declared, "UNICODE")?
+    }
+    finish_gedcom_report(report, "5.5.1 character set conflicts")
 }
 
 test "5.5.1 pp. 44 and 77–79 validate and inspect enforce ASCII across the transmission" {
