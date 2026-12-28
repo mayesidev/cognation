@@ -106,6 +106,7 @@ priv fn parse_551(text: str) -> Parsed {
                     if node.level > 0 && (count == 0 || node.level > parsed.nodes[count - 1].level + 1) {
                         fail problem(line, .SkippedParent)
                     }
+                    node.after_recovery = resume.is_some()
                     parsed.nodes.push(move node)
                     resume = .None
                 }
