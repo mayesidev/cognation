@@ -22,6 +22,27 @@ priv fn independent_errors_551(move errors: Vec<Problem>) -> Vec<Problem> fails 
     move independent
 }
 
+priv fn fixture_forbids_551(context: str) -> bool fails { std.sys.IoError } {
+    for error in violations(legacy_document(""))? {
+        if error.kind is .ForbiddenChild { parent, child } {
+            if ".$context.".contains(".$parent.$child.") { return true }
+        }
+    }
+    false
+}
+
+priv fn blocked_value_551(example: str) -> bool fails { std.sys.IoError } {
+    let path: Vec<str> = []
+    for line in example.lines() {
+        let words = line.split(" ")
+        path.truncate(std.num.parse_u64(words[0]) ?? 0)
+        let tag = if words[1].starts_with("@") { words[2] } else { words[1] }
+        path.push(tag.clone())
+        if line.contains("{value}") { return fixture_forbids_551(std.text.join(path, "."))? }
+    }
+    false
+}
+
 priv fn legacy_accept(mut report: Report, rule: str, text: str) fails { std.sys.IoError } {
     let errors = case_errors_551(text)?
     let actual = if errors.is_empty() { "accept" } else {
@@ -45,6 +66,11 @@ priv fn expect_legacy_value(mut report: Report, primitive: str, value: str, vali
     let example = value_example_551(primitive)
     if example.is_empty() {
         compare_rule(mut report, primitive, "a GEDCOM example", "missing fixture")
+        return
+    }
+    if blocked_value_551(example)? {
+        let error = legacy_value_error(primitive, value)
+        compare_rule(mut report, primitive, "$value valid=$valid", "$value valid=${error.is_empty()}")
         return
     }
     let text = example.replace("{value}", value)

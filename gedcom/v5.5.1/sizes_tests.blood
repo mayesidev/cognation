@@ -130,7 +130,7 @@ priv fn size_example_551(primitive: str) -> str {
 
 priv fn check_size_boundary_551(mut report: Report, primitive: str, example: str, length: u64, expected: bool)
     fails { std.sys.IoError } {
-    if example.is_empty() {
+    if example.is_empty() || blocked_value_551(example)? {
         check_legacy_size(mut report, primitive, length, expected)
         return
     }
@@ -150,13 +150,6 @@ priv fn check_size_boundary_551(mut report: Report, primitive: str, example: str
     }
     let text = example.replace("{value}", value)
     let line = example.split("{value}")[0].lines().len()
-    for issue in violations(legacy_document(""))? {
-        if issue.line == line && issue.kind is .ForbiddenChild { child, .. } &&
-            text.lines()[line - 1].split(" ")[1] == child {
-            check_legacy_size(mut report, primitive, length, expected)
-            return
-        }
-    }
     let lines: Vec<u64> = if expected { [line] } else { [] }
     check_notice_551(mut report, rule, text, .LegacyFieldSize, false, lines)?
 }

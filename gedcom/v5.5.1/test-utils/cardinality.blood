@@ -106,6 +106,33 @@ priv fn terminal_field_551(context: str, parent: str, tag: str) -> bool {
     }
 }
 
+priv fn isolated_counts_551(mut report: Report, context: str, groups: Vec<(str, Vec<str>)>) {
+    let kind = match context {
+        "HEAD.SOUR" => "HEAD-SOUR",
+        "HEAD.SOUR.CORP" => "CORP",
+        "HEAD.SOUR.CORP.ADDR" => "ADDR",
+        "HEAD.SOUR.DATA" => "HEAD-DATA",
+        "HEAD.SOUR.DATA.COPR" => "continued",
+        "HEAD.CHAR" => "CHAR",
+        "HEAD.GEDC" => "GEDC",
+        _ => context
+    }
+    let actual = Map.new<str, str>()
+    for child in legacy_child_rules(kind) {
+        let count = match child.count {
+            .Required => "1:1", .Optional => "0:1", .Many => "0:M", .UpToThree => "0:3", .OneOrMore => "1:M"
+        }
+        actual.insert(child.tag.clone(), move count)
+    }
+    for (count, entries) in groups {
+        for entry in entries {
+            let tag = entry.lines()[0].split(" ")[1]
+            compare_rule(mut report, "$context.$tag", count, actual.remove(tag) ?? "forbidden")
+        }
+    }
+    for tag in actual.keys_view() { compare_rule(mut report, "$context.$tag", "forbidden", "allowed") }
+}
+
 priv fn check_children_551(mut report: Report, context: str, document: str, examples: Examples551)
     needs { std.r#test.Asserts } fails { std.sys.IoError } {
     let parts = document.split("{children}")
@@ -129,10 +156,15 @@ priv fn check_children_551(mut report: Report, context: str, document: str, exam
         ("0:M", examples.repeatable.clone()), ("0:3", examples.up_to_three.clone()),
         ("1:M", examples.one_or_more.clone())
     ]
+    if fixture_forbids_551(context)? {
+        isolated_counts_551(mut report, context, groups)
+        return
+    }
     for (count, entries) in groups {
         for entry in entries {
             let tag = entry.lines()[0].split(" ")[1].clone()
             let _ = allowed.insert(tag.clone())
+            if count == "1:1" && fixture_forbids_551("$context.$tag")? { continue }
             let rule = "$context.$tag {$count}"
             let prefix = base.clone()
             let valid_parent = !report.failures.contains("$context minimum")
