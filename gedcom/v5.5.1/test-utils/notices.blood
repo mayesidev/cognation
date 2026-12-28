@@ -8,7 +8,7 @@ priv fn observed_notices_551(mut report: Report, rule: str, text: str, details: 
             move assessment.notices
         } catch {
             Violations { problems } => {
-                let errors = file_problems_551(text, move problems)?
+                let errors = file_problems_551(text, move problems, [])?
                 if !errors.is_empty() {
                     compare_rule(mut report, rule, "valid", "line ${errors[0].line}: ${errors[0].message}")
                     return []

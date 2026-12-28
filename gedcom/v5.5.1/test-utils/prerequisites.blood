@@ -2,8 +2,8 @@ namespace cognation
 
 priv struct Isolation551 {
     tested_requirement: str = "",
-    tested_line: u64 = 0,
-    restore_values: bool = false,
+    tested_lines: Vec<u64> = [],
+    restore_values: bool = true,
     restored: Vec<(str, Option<str>, str)> = [],
 }
 
@@ -52,16 +52,17 @@ priv fn blocked_paths_551(nodes: Vec<Structure>, errors: Vec<Problem>, mut schem
     let notices: Vec<Notice> = []
     let records = index_records(nodes, false, mut problems)?
     let structures = legacy_structures(nodes, records, false, schema.clone(), mut notices, mut problems)
-    let tested = for i in 0..nodes.len() {
-        if nodes[i].line == isolation.tested_line && nodes[i].level > 0 {
-            break "${structures[structures[i].parent].kind}.${nodes[i].tag}"
+    let tested = Set.new<str>()
+    for i in 0..nodes.len() {
+        if isolation.tested_lines.contains(nodes[i].line) && nodes[i].level > 0 {
+            let _ = tested.insert("${structures[structures[i].parent].kind}.${nodes[i].tag}")
         }
-    } else { "" }
+    }
     for i in 0..nodes.len() {
         let node = nodes[i]
         if node.level > 0 && bindings.lookup(node.line) is .Some(primitive) {
             let context = structures[structures[i].parent].kind
-            if tested != "$context.${node.tag}" && restore_binding_551(mut schema, context, node.tag) {
+            if !tested.contains("$context.${node.tag}") && restore_binding_551(mut schema, context, node.tag) {
                 changed = true
                 if !node.pointer {
                     let message = "line ${node.line} rejected ${node.tag} ${node.value} as $primitive"
@@ -252,7 +253,7 @@ priv fn directly_tested_value_551(fixture: Context551, tag: str) -> bool {
 
 priv fn check_placement_example_551(mut report: Report, fixture: Context551, rule: str, text: str) -> bool
     fails { std.sys.IoError } {
-    let isolation = Isolation551 { restore_values: true }
+    let isolation = Isolation551 {}
     let (_, errors) = checked_fixture_551(text, parse_551(text, false), false, mut isolation)?
     let context = fixture.kind
     let name = fixture.name
