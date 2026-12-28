@@ -18,6 +18,7 @@ test "GEDCOM 5.5.1 pp. 54–56 and 69 allow diacritics and ellipses but remove q
     let report = Report {}
     for primitive in ["NAME_PERSONAL", "NAME_PHONETIC_VARIATION", "NAME_ROMANIZED_VARIATION"] {
         for value in ["Élodie", "E\u{301}lodie", "A\u{301}nn", "A\u{323}\u{301}nn", "किरण", "か゛", "が", "が", "A˚ke",
+                      "A\u{1ABE}nn", "A\u{1CD3}nn", "A\u{A92E}nn",
                       "Anne-Marie", "O’Neil", "O'Neil", "山田", "Pa..."] {
             expect_legacy_value(mut report, primitive, value, true)?
         }
@@ -83,20 +84,19 @@ priv fn unicode_property_551(path: str, digest: str, properties: str) -> Vec<boo
 
 test "5.5.1 pp. 54–56 and 99 NAME_TEXT at Unicode 18.0.0 diacritic, number and symbol boundaries" {
     let report = Report {}
-    let (alphabetic, diacritic, marks, excluded) = provide { std.sys.SystemFs, std.sys.SystemProcess } {
+    let (alphabetic, diacritic, excluded) = provide { std.sys.SystemFs, std.sys.SystemProcess } {
         let alphabetic = unicode_property_551("DerivedCoreProperties",
             "09c928886a178fcafd93c29e4bd59073a058e5a100b716d425cb563ab50f68c9", "Alphabetic")?
         let diacritic = unicode_property_551("PropList",
             "f438f532e8737bb8a2702126cdf9c4af5e357c58c7acf9d9eb2fc7c1a1d955d6", "Diacritic")?
         let categories = "d6b151d2d40ee9b1876d26f417980f45ffae47b6055ccf7203cb31f07a030f94"
-        let marks = unicode_property_551("extracted/DerivedGeneralCategory", categories, "Mn Mc Sk")?
         let excluded = unicode_property_551("extracted/DerivedGeneralCategory", categories, "Nl So")?
-        (move alphabetic, move diacritic, move marks, move excluded)
+        (move alphabetic, move diacritic, move excluded)
     }
     let boundary = Set.new<u64>()
     let before = false
     for i in 1..alphabetic.len() {
-        let inside = (alphabetic[i] && excluded[i]) || (!alphabetic[i] && diacritic[i] && marks[i])
+        let inside = (alphabetic[i] && excluded[i]) || (!alphabetic[i] && diacritic[i])
         if inside != before {
             let _ = boundary.insert(i - 1)
             let _ = boundary.insert(i)
@@ -108,7 +108,7 @@ test "5.5.1 pp. 54–56 and 99 NAME_TEXT at Unicode 18.0.0 diacritic, number and
         let value = "A"
         std.text.push_scalar(mut value, scalar.to_u32())
         value.push("nn")
-        let valid = scalar == 0xB7 || (alphabetic[scalar] && !excluded[scalar]) || (diacritic[scalar] && marks[scalar])
+        let valid = scalar == 0xB7 || (alphabetic[scalar] && !excluded[scalar]) || diacritic[scalar]
         for primitive in ["NAME_PERSONAL", "NAME_PHONETIC_VARIATION", "NAME_ROMANIZED_VARIATION"] {
             expect_legacy_value(mut report, primitive, value, valid)?
         }
