@@ -15,6 +15,20 @@ test "section 1.4 header and trailer ordering" {
     finish_gedcom_report(report, "§1.4 header and trailer order")
 }
 
+test "sections 1.3 and 1.4 a discarded record does not hide independent header and trailer errors" {
+    let report = Report {}
+    let cases: Vec<(str, Vec<ProblemKind>)> = [
+        (document("0\n"), [.MissingTag]),
+        (document("0\n0 HEAD\n1 GEDC\n2 VERS 7.0\n"), [.MissingTag, .RepeatedHeader]),
+        (document("0 TRLR\n0\n"), [.MisplacedTrailer, .MissingTag]),
+        (document("").replace("0 TRLR\n", "0\n"), [.MissingTag])
+    ]
+    for (text, expected) in cases {
+        compare_problem_kinds(mut report, "record recovery", std.json.encode(text), violations(text)?, expected)
+    }
+    finish_gedcom_report(report, "§1.4 header and trailer order")
+}
+
 test "sections 1.3 and 1.4 forbid header and trailer identifiers and values" {
     let report = Report {}
     for tag in ["HEAD", "TRLR"] {

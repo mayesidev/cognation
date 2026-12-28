@@ -24,27 +24,26 @@ priv fn assess(text: str, details: bool, files: Option<view PackagedFiles>) -> A
     assess_7(text, details, files)?
 }
 
-priv fn check_document(nodes: Vec<Structure>, mut problems: Vec<Problem>) {
-    if nodes.is_empty() || nodes[0].tag != "HEAD" {
-        problems.push(problem(1, .MissingHeader))
-        if nodes.is_empty() { return }
+priv fn check_document(mut parsed: Parsed) {
+    let nodes = parsed.nodes
+    if !parsed.lost_record && (nodes.is_empty() || nodes[0].tag != "HEAD") {
+        parsed.problems.push(problem(1, .MissingHeader))
     }
     let trailer = false
     for i in 0..nodes.len() {
         let node = nodes[i]
         if node.level != 0 { continue }
         if node.tag == "HEAD" && i != 0 {
-            problems.push(problem(node.line, .RepeatedHeader))
+            parsed.problems.push(problem(node.line, .RepeatedHeader))
         }
         if node.tag != "TRLR" { continue }
         trailer = true
         if i + 1 != nodes.len() {
-            problems.push(problem(node.line, .MisplacedTrailer))
+            parsed.problems.push(problem(node.line, .MisplacedTrailer))
         }
     }
-    let last = nodes[nodes.len() - 1]
-    if !trailer {
-        problems.push(problem(last.line, .MissingTrailer))
+    if !trailer && !parsed.lost_record && !nodes.is_empty() {
+        parsed.problems.push(problem(nodes[nodes.len() - 1].line, .MissingTrailer))
     }
 }
 
