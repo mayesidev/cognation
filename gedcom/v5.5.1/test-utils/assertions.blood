@@ -13,7 +13,9 @@ priv fn file_problems_551(bytes: [u8], move errors: Vec<Problem>) -> Vec<Problem
         isolated.sort_by_key() { error => error.line }
         errors = move isolated
     }
-    independent_errors_551(std.text.from_utf8_lossy(bytes), move errors)?
+    if errors.is_empty() { return [] }
+    let (text, _) = decode_551(bytes, header_551(bytes))
+    independent_errors_551(text, move errors)?
 }
 
 priv fn independent_errors_551(text: str, move errors: Vec<Problem>) -> Vec<Problem> fails { std.sys.IoError } {

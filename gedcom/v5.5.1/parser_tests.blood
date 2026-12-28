@@ -143,9 +143,9 @@ test "5.5.1 pp. 11 and 15 readers tolerate blank lines and indentation but write
     let report = Report {}
     for gap in [" ", "\t", "\n", " \t\n"] {
         let text = "0 @I@ INDI\n${gap}1 NAME Jo\n"
-        expect_advice_551(mut report, "whitespace", text, .TransmissionWhitespace, [2])?
+        check_notice_551(mut report, "whitespace", legacy_document(text), .TransmissionWhitespace, false, [11])?
     }
-    expect_advice_551(mut report, "value space", "0 @N@ NOTE  Jo\n", .TransmissionWhitespace, [])?
+    check_notice_551(mut report, "value space", legacy_document("0 @N@ NOTE  Jo\n"), .TransmissionWhitespace, false, [])?
     finish_gedcom_report(report, "5.5.1 level alignment")
 }
 
@@ -153,11 +153,11 @@ test "5.5.1 pp. 12–14 recommend a space after an escape sequence" {
     let report = Report {}
     for value in ["@#DJULIAN@1900", "BET @#DJULIAN@ 1890 AND @#DJULIAN@1900"] {
         let text = "0 @I@ INDI\n1 BIRT\n2 DATE $value\n"
-        expect_advice_551(mut report, "escape", text, .EscapeSpace, [3])?
+        check_notice_551(mut report, "escape", legacy_document(text), .EscapeSpace, false, [12])?
     }
     for value in ["@#DJULIAN@ 1900", "(@@#DJULIAN@@1900)"] {
         let text = "0 @I@ INDI\n1 BIRT\n2 DATE $value\n"
-        expect_advice_551(mut report, "escape", text, .EscapeSpace, [])?
+        check_notice_551(mut report, "escape", legacy_document(text), .EscapeSpace, false, [])?
     }
     finish_gedcom_report(report, "5.5.1 escape spacing")
 }
@@ -168,9 +168,9 @@ test "5.5.1 pp. 10–11 recommend logical records shorter than 32K characters" {
     let continuation = "1 CONT ${std.text.repeat("界", 247)}\n"
     let prefix = "$full${std.text.repeat(continuation, 127)}"
     for length in [119u64, 120, 121] {
-        let text = "${prefix}1 CONT ${std.text.repeat("a", length)}\n${SUBMITTER_551}"
-        let lines: Vec<u64> = if length < 120 { [] } else { [1] }
-        expect_advice_551(mut report, "logical record $length", text, .RecordSize, lines)?
+        let text = legacy_document("${prefix}1 CONT ${std.text.repeat("a", length)}\n")
+        let lines: Vec<u64> = if length < 120 { [] } else { [10] }
+        check_notice_551(mut report, "logical record $length", text, .RecordSize, false, lines)?
     }
     finish_gedcom_report(report, "5.5.1 logical record size")
 }
