@@ -51,8 +51,7 @@ priv fn check_legacy_value(node: Structure, rule: LegacyRule, records: Records, 
     }
     if details {
         if node.tag == "DATE" {
-            if !review.size.is_empty() { notices.push(notice_with_detail(node.line, .LegacyFieldSize, "DATE ${review.size}")) }
-            if review.unverified { notices.push(notice(node.line, .LegacyCalendar)) }
+            review_date_551(node, review, mut notices)
         } else {
             review_legacy_value(node, primitive, mut notices)
         }

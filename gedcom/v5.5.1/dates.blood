@@ -3,6 +3,7 @@ namespace cognation
 priv struct DateReview551 {
     details: bool = false,
     unverified: bool = false,
+    has_day: bool = false,
     size: str = "",
 }
 
@@ -161,6 +162,8 @@ priv fn legacy_calendar_error(text: str, calendar: str, exact: bool, mut review:
     if month == "ADS" && !hebrew_leap_year(year_remainder(year, 19)) { return "Adar Sheni requires a Hebrew leap year" }
     if parts.len() == 2 { return "" }
     let day = std.num.parse_u64(parts[0]) ?? 0
+    review.has_day = true
+    if calendar == "FRENCH_R" && month == "COMP" && day == 6 && first > 13 { review.unverified = true }
     let limit = day_limit(calendar, month, year, false)
     if double && month == "FEB" {
         limit = std.num.max(limit, day_limit(calendar, month, "${first + 1}", false))

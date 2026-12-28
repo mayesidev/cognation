@@ -17,7 +17,7 @@ pub enum NoticeKind {
     MultipleFiles, ExtendedText, OrdinanceStatus, LocalPath,
     Delimiter, SortDate, CalendarSpelling, OrdinanceDate, MissingSealing, NameTranslation,
     RecordSize, TransmissionWhitespace, EscapeSpace,
-    EventPeriod, MissingTemple, RepositoryNote, LocalPlaceFormat, CitationLocator, LegacyMedia,
+    EventPeriod, ApproximateDay, MissingTemple, RepositoryNote, LocalPlaceFormat, CitationLocator, LegacyMedia,
     EventClassification, LegacyFieldSize, LegacyRegistration, LegacySource, LegacyCalendar,
     NewerVersion, ExtensionMeaning, CropDimensions, FileHost,
 }
@@ -67,6 +67,7 @@ priv fn notice_with_detail(line: u64, move kind: NoticeKind, detail: str) -> Not
         .TransmissionWhitespace => "omit blank lines and indentation when exporting GEDCOM",
         .EscapeSpace => "write a space after the closing @ of an escape sequence",
         .EventPeriod => "prefer BET … AND … for an event that occurred sometime during a period",
+        .ApproximateDay => "consider giving the month and year if the exact day is uncertain",
         .MissingTemple => "include TEMP with a temple ordinance date",
         .RepositoryNote => "use NOTE to describe the repository when no REPO record is linked",
         .LocalPlaceFormat => "prefer a common PLAC.FORM in the header when possible",
