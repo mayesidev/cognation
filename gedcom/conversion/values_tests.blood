@@ -1,11 +1,22 @@
 namespace cognation
 
+test "GEDCOM 7 HEADER retains the removed header filename in an extension" {
+    let report = Report {}
+    let input = legacy_header_551().replace("1 GEDC", "1 FILE Family Tree.ged\n1 GEDC")
+    guide_example(mut report, "HEAD.FILE", "", "", ["_FILE"], .Valid, input, "${GUIDE_HEADER}1 _FILE Family Tree.ged\n")?
+    finish_report(report, "GEDCOM 5.5.1 p. 23 and GEDCOM 7 §1.5 and HEADER")
+}
+
 test "migration guide SEX maps initial letters and defaults to U" {
     let report = Report {}
-    let cases = [("M", "M"), ("f", "F"), ("U", "U"), ("Male", "M"), ("Female", "F"),
-        ("Unknown", "U"), ("X", "X"), ("x-other", "X"), ("other", "U")]
+    let (sets, _) = provide { std.sys.SystemFs, std.sys.SystemProcess } { enumeration_sets(declarations("enumerationsets")?) }
+    let cases: Vec<(str, str)> = [("Male", "M"), ("Female", "F"), ("Unknown", "U"), ("x-other", "X"), ("other", "U")]
+    for code in sets.get("enumset-SEX")? {
+        cases.push((code.clone(), code.clone()))
+        cases.push((std.text.ascii_lower_str(code), code.clone()))
+    }
     for (value, code) in cases {
-        let strict = value == "M" || value == "f" || value == "U"
+        let strict = contains_token("M F U", std.text.ascii_upper_str(value))
         let input: GuideInput = if strict { .Valid } else { .InvalidValue { line: 11, tag: "SEX", primitive: "SEX_VALUE" } }
         guide_example(mut report, "SEX $value", "0 @I@ INDI\n1 SEX $value\n", "0 @I@ INDI\n1 SEX $code\n",
             if strict { [] } else { ["SEX"] }, input)?

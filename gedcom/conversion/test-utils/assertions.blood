@@ -103,14 +103,17 @@ priv fn guide_example(mut report: Report, rule: str, records: str, expected: str
             compare_rule(mut report, rule, "$line ${wanted.get_cloned(i) ?? "<end>"}", "$line ${actual.get_cloned(i) ?? "<end>"}")
         }
     }
-    if reviews.is_empty() {
-        for issue in result.issues { compare_rule(mut report, rule, "no review needed", issue.message) }
-    }
-    for review in reviews {
-        if !result.issues.any({ issue => issue.message.contains(review) }) {
-            compare_rule(mut report, rule, "review mentioning $review", "missing")
+    let remaining = reviews.clone()
+    for issue in result.issues {
+        let match_index = for i in 0..remaining.len() {
+            if issue.message.contains(remaining[i]) { break i }
+        } else {
+            compare_rule(mut report, rule, "only the expected reviews", "line ${issue.line} ${issue.message}")
+            continue
         }
+        let _ = remaining.remove(match_index) ?? continue
     }
+    for review in remaining { compare_rule(mut report, rule, "review mentioning $review", "missing") }
 }
 
 priv fn converted_example(mut report: Report, rule: str, source: str, target: str = "") -> Option<Conversion>

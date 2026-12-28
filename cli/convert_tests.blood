@@ -140,6 +140,19 @@ test "reversed periods report one chronology error and preserve independent GEDC
     finish_report(report, "GEDCOM 7 date periods and source cycles")
 }
 
+test "GEDCOM 7 section 3.3.4 duplicate translation formats identify both original lines" {
+    let report = Report {}
+    let name = "0 @I@ INDI\n1 NAME Jane\n2 ROMN Jane\n3 TYPE romaji\n2 ROMN JANE\n3 TYPE ROMAJI\n"
+    let place = "0 @I@ INDI\n1 BIRT\n2 PLAC Kyoto\n3 FONE Kioto\n4 TYPE kana\n3 FONE Kyouto\n4 TYPE KANA\n"
+    let cases: Vec<(str, u64, u64)> = [(name, 12, 14), (place, 13, 15)]
+    for (records, first, duplicate) in cases {
+        let input = legacy_document(records)
+        compare_problem_kinds(mut report, records, input, violations(input)?, [])
+        expect_conversion_error(mut report, input, duplicate, "duplicates the format on line $first")?
+    }
+    finish_report(report, "GEDCOM 5.5.1 p. 38 and GEDCOM 7 §3.3.4 TRAN")
+}
+
 test "GEDCOM 7 SOURCE_RECORD cycles prevent conversion and identify both source lines" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
         let records = "0 @N@ NOTE Research\n1 SOUR @B@\n0 @B@ SOUR\n1 TITL Book\n1 NOTE @N@\n"
@@ -179,7 +192,8 @@ test "convert reports each restricted source at its original citation line" {
         for (line, id) in [("12", "@C1@"), ("15", "@C2@")] {
             let prefix = "in.ged:$line: review:"
             let warnings = messages.lines().filter { message => message.contains("SOUR $id") }
-            if warnings.len() != 1 || !warnings[0].starts_with(prefix) || !warnings[0].contains("CONFIDENTIAL") {
+            if warnings.len() != 1 || !warnings[0].starts_with(prefix) ||
+                !warnings[0].contains("CONFIDENTIAL") || !warnings[0].contains("before sharing") {
                 compare_rule(mut report, id, "$prefix one confidentiality warning for $id", messages)
             }
         }

@@ -56,7 +56,7 @@ test "GEDCOM 7 sections 2.4 and 6.1 preserve dates with unsupported eras in PHRA
     guide_example(mut report, "Gregorian", "$event 100 B.C.\n", "$event 100 BCE\n")?
     guide_example(mut report, "Julian", "$event @#DJULIAN@ 100 B.C.\n", "$event JULIAN 100 BCE\n")?
     let range = "BET @#DHEBREW@ 100 B.C. AND 1900"
-    guide_example(mut report, "whole range", "$event $range\n", "$event\n3 PHRASE $range\n", ["PHRASE"])?
+    guide_example(mut report, "whole range", "$event $range\n", "$event\n3 PHRASE $range\n", ["cannot be compared", "PHRASE"])?
     finish_report(report, "5.5.1 p. 46 and GEDCOM 7 §6.1")
 }
 
@@ -66,13 +66,14 @@ test "migration guide dual dates choose a valid year and keep the original phras
     for (value, expected, strict) in [("30 JAN 1648/9", "30 JAN 1649", false), ("30 JAN 1648/49", "30 JAN 1649", true),
         ("29 FEB 1648/49", "29 FEB 1648", true), ("29 FEB 1647/48", "29 FEB 1648", true)] {
         let input: GuideInput = if strict { .Valid } else { .InvalidValue { line: 12, tag: "DATE", primitive: "DATE_VALUE" } }
-        guide_example(mut report, value, "$event $value\n", "$event $expected\n3 PHRASE $value\n", ["Dual year"], input)?
+        guide_example(mut report, value, "$event $value\n", "$event $expected\n3 PHRASE $value\n",
+            if strict { ["Dual year"] } else { ["Interpreted DATE", "Dual year"] }, input)?
     }
     for space in [" ", ""] {
         let marker = "@#DGREGORIAN@$space"
         let alias: GuideInput = .InvalidValue { line: 12, tag: "DATE", primitive: "DATE_VALUE" }
         guide_example(mut report, "${marker}1648/9", "$event ${marker}1648/9\n",
-            "$event GREGORIAN 1649\n3 PHRASE @${marker}1648/9\n", ["Dual year"], alias)?
+            "$event GREGORIAN 1649\n3 PHRASE @${marker}1648/9\n", ["Interpreted DATE", "Dual year"], alias)?
         guide_example(mut report, "${marker}1648/49", "$event ${marker}1648/49\n",
             "$event GREGORIAN 1649\n3 PHRASE @${marker}1648/49\n", ["Dual year"])?
     }
@@ -101,9 +102,11 @@ test "migration guide ROMAN and UNKNOWN dates use extensions or retain the sourc
             let marker = "@#$prefix$calendar@"
             for space in [" ", ""] {
                 let value = "$marker${space}71"
-                guide_example(mut report, value, "$event $value\n", "$event _$calendar 71\n", ["extension"], input)?
+                guide_example(mut report, value, "$event $value\n", "$event _$calendar 71\n",
+                    if prefix == "D" { ["extension"] } else { ["Interpreted DATE", "extension"] }, input)?
             }
-            guide_example(mut report, "$marker IV", "$event $marker IV\n", "$event\n3 PHRASE @$marker IV\n", ["PHRASE"], input)?
+            guide_example(mut report, "$marker IV", "$event $marker IV\n", "$event\n3 PHRASE @$marker IV\n",
+                if prefix == "D" { ["PHRASE"] } else { ["Interpreted DATE", "PHRASE"] }, input)?
         }
     }
     finish_report(report, "https://gedcom.io/migrate/#roman-and-unknown-calendars")
