@@ -28,6 +28,17 @@ test "invalid integers, lists, surname delimiters and coordinates" {
     finish_gedcom_report(report, "§§2.2–3, 2.7–8, 2.15–16 invalid payloads")
 }
 
+test "sections 2.15–16 limit latitude to two integer digits and longitude to three" {
+    let report = Report {}
+    let map = "0 INDI\n1 BIRT\n2 PLAC Town\n3 MAP\n4 LATI N51.5000\n4 LONG W180.0000\n"
+    expect_valid_records(mut report, "coordinate widths", map)?
+    expect_record_error(mut report, "Latitude", map.replace("N51", "N051"), 5,
+        .InvalidPayload { structure: "LATI", tag: "LATI" })?
+    expect_record_error(mut report, "Longitude", map.replace("W180", "W0180"), 6,
+        .InvalidPayload { structure: "LONG", tag: "LONG" })?
+    finish_gedcom_report(report, "§§2.15–16 coordinate widths")
+}
+
 test "section 2.7 spaces belong to list delimiters and empty text items are permitted" {
     let report = Report {}
     let prefix = "0 INDI\n1 BIRT\n2 PLAC"
