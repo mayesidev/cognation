@@ -136,7 +136,7 @@ test "5.5.1 p. 15 recovery keeps siblings and the unterminated record, excluding
     assert parsed.nodes.len() == 4
     assert parsed.nodes[0].incomplete && !parsed.nodes[1].incomplete
     assert parsed.nodes[2].line == 5 && parsed.nodes[3].tag == "TRLR"
-    assert !parsed.lost_record
+    assert parsed.last_lost_record == 0
 }
 
 test "5.5.1 pp. 11 and 15 readers tolerate blank lines and indentation but writers should omit them" {

@@ -87,7 +87,7 @@ pub fn parse(text: str) -> Parsed {
         if result is .Err(error) {
             parsed.problems.push(error.clone())
             if !(error.kind is .BlankLine) {
-                resume = .Some(recovery_level(mut parsed, raw, resume))
+                resume = .Some(recovery_level(mut parsed, raw, line, resume))
             }
         }
         if end == text.len() { break }

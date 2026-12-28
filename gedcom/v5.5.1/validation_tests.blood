@@ -41,6 +41,7 @@ test "5.5.1 pp. 11 and 23 a discarded record does not hide independent header an
     let cases: Vec<(str, Vec<ProblemKind>)> = [
         (legacy_document(broken), [.MissingTag]),
         (legacy_document("$broken${legacy_header_551()}"), [.MissingTag, .RepeatedHeader]),
+        (legacy_document("0\n0 @I@ INDI\n1 SEX F\n").replace("0 TRLR\n", ""), [.MissingTag, .MissingTrailer]),
         (legacy_document("0 TRLR\n$broken"), [.MisplacedTrailer, .MissingTag]),
         (legacy_document("").replace("0 TRLR\n", broken), [.MissingTag])
     ]

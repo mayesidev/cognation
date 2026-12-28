@@ -140,7 +140,7 @@ priv fn parse_551(text: str, details: bool) -> Parsed {
             }
             if result is .Err(error) {
                 parsed.problems.push(error.clone())
-                resume = .Some(recovery_level(mut parsed, raw, resume))
+                resume = .Some(recovery_level(mut parsed, raw, line, resume))
             }
         }
         start = next

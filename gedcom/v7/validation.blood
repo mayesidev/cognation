@@ -25,7 +25,7 @@ priv fn check_records(move parsed: Parsed, details: bool, files: Option<view Pac
         },
         _ => ?
     }
-    let records = index_records(nodes, parsed.lost_record, mut problems)?
+    let records = index_records(nodes, parsed.last_lost_record != 0, mut problems)?
     let structures = check_structures(nodes, records, extensions, version, mut problems)
     check_places(nodes, structures, mut problems)
     check_uids(nodes, structures, mut problems)?
