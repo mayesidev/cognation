@@ -1,0 +1,30 @@
+namespace cognation
+
+test "5.5.1 pp. 38–39 and 58 PLAC.FORM overrides the header only for this place" {
+    let report = Report {}
+    let base = legacy_document("0 @I@ INDI\n1 RESI\n2 PLAC A\n")
+    let file = base.replace("1 CHAR", "1 PLAC\n2 FORM City, Country\n1 CHAR")
+    legacy_reject(mut report, "header", file, 14, "expected 2 from FORM on line 8")?
+    legacy_accept(mut report, "empty jurisdiction", file.replace("PLAC A", "PLAC A,"))?
+    let local = file.replace("0 TRLR", "3 FORM City\n0 TRLR")
+    legacy_accept(mut report, "local", local)?
+    legacy_reject(mut report, "scope", local.replace("0 TRLR", "1 BIRT\n2 PLAC B\n0 TRLR"), 17, "FORM on line 8")?
+    finish_gedcom_report(report, "5.5.1 PLACE_HIERARCHY")
+}
+
+test "GEDCOM 5.5.1 p. 58 coordinates use directional prefixes and decimal degrees" {
+    let report = Report {}
+    for value in ["N18.150944", "S90.0", "n00.00", "S89.999999"] {
+        expect_legacy_value(mut report, "PLACE_LATITUDE", value, true)?
+    }
+    for value in ["E18.150944", "18.150944", "N+18.1", "N18,1", "S90.000001", "N91.00", "N1.2.3"] {
+        expect_legacy_value(mut report, "PLACE_LATITUDE", value, false)?
+    }
+    for value in ["E168.150944", "W180.0", "e00.00", "W179.999999"] {
+        expect_legacy_value(mut report, "PLACE_LONGITUDE", value, true)?
+    }
+    for value in ["N168.150944", "168.150944", "E-18.1", "W18.", "W180.1", "W180.000001", "E181.0", "W.12"] {
+        expect_legacy_value(mut report, "PLACE_LONGITUDE", value, false)?
+    }
+    finish_report(report, "GEDCOM 5.5.1 latitude and longitude")
+}

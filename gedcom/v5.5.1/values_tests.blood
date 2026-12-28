@@ -157,23 +157,6 @@ test "GEDCOM 5.5.1 p. 57 a permanent record file number has a resource and recor
     finish_report(report, "GEDCOM 5.5.1 permanent record file numbers")
 }
 
-test "GEDCOM 5.5.1 p. 58 coordinates use directional prefixes and decimal degrees" {
-    let report = Report {}
-    for value in ["N18.150944", "S90.0", "n00.00", "S89.999999"] {
-        expect_legacy_value(mut report, "PLACE_LATITUDE", value, true)?
-    }
-    for value in ["E18.150944", "18.150944", "N+18.1", "N18,1", "S90.000001", "N91.00", "N1.2.3"] {
-        expect_legacy_value(mut report, "PLACE_LATITUDE", value, false)?
-    }
-    for value in ["E168.150944", "W180.0", "e00.00", "W179.999999"] {
-        expect_legacy_value(mut report, "PLACE_LONGITUDE", value, true)?
-    }
-    for value in ["N168.150944", "168.150944", "E-18.1", "W18.", "W180.1", "W180.000001", "E181.0", "W.12"] {
-        expect_legacy_value(mut report, "PLACE_LONGITUDE", value, false)?
-    }
-    finish_report(report, "GEDCOM 5.5.1 latitude and longitude")
-}
-
 test "GEDCOM 5.5.1 p. 61 Social Security numbers are numeric" {
     let report = Report {}
     for value in ["123456789", "123-45-6789", "123 45 6789"] {

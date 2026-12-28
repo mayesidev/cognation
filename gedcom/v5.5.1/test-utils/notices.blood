@@ -1,0 +1,34 @@
+namespace cognation
+
+priv fn observed_notices_551(mut report: Report, rule: str, text: str, details: bool) -> Vec<Notice>
+    fails { std.sys.IoError } {
+    provide { std.sys.Random.Fixed, NoImages } {
+        try {
+            let assessment = if details { inspect(text)? } else { validate(text)? }
+            move assessment.notices
+        } catch {
+            Violations { problems } => {
+                let errors = independent_errors_551(text, move problems)?
+                if !errors.is_empty() {
+                    compare_rule(mut report, rule, "valid", "line ${errors[0].line}: ${errors[0].message}")
+                    return []
+                }
+                let (isolated, _) = check_transmission_551(text, details, [])?
+                move isolated
+            },
+            _ => ?
+        }
+    }
+}
+
+priv fn check_notice_551(mut report: Report, rule: str, text: str, kind: NoticeKind, unverified: bool,
+    lines: Vec<u64>) fails { std.sys.IoError } {
+    let notices = observed_notices_551(mut report, rule, text, true)?
+    let actual: Vec<u64> = []
+    for item in notices {
+        if item.kind != kind { continue }
+        actual.push(item.line)
+        compare_rule(mut report, rule, "unverified=$unverified", "unverified=${item.unverified}")
+    }
+    compare_rule(mut report, rule, std.json.encode(lines), std.json.encode(actual))
+}
