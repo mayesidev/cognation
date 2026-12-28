@@ -345,3 +345,14 @@ priv fn continuation_contexts_551() -> Vec<Context551> {
         Examples551 { repeatable: ["3 CONC text", "3 CONT More"] })
     move contexts
 }
+
+priv fn date_value_contexts_551() -> Vec<Context551> {
+    let contexts: Vec<Context551> = []
+    for primitive in ["DATE_VALUE", "DATE_LDS_ORD", "ENTRY_RECORDING_DATE"] {
+        let example = value_records_551(primitive).replace("{value}", "ABT 1900")
+        let level: u64 = if primitive == "ENTRY_RECORDING_DATE" { 4 } else { 3 }
+        add_context_551(mut contexts, primitive, "date-value", example,
+            Examples551 { repeatable: ["$level NOTE Shortly after the harvest"] })
+    }
+    move contexts
+}

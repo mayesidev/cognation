@@ -38,14 +38,14 @@ test "5.5.1 pp. 23–24, 27–28 and 39–40 text continuations in headers, sour
 
 test "5.5.1 pp. 46–48 allow the original date phrase in a NOTE under DATE_VALUE" {
     let report = Report {}
-    for primitive in ["DATE_VALUE", "DATE_LDS_ORD", "ENTRY_RECORDING_DATE"] {
-        let example = value_records_551(primitive).replace("{value}", "ABT 1900")
-        let level: u64 = if primitive == "ENTRY_RECORDING_DATE" { 4 } else { 3 }
-        let text = "${example}$level NOTE Shortly after the harvest\n"
-        check_placement_example_551(mut report, "date-value", primitive, primitive, text)?
+    for fixture in date_value_contexts_551() {
+        let note = fixture.examples.repeatable[0]
+        let text = "${fixture.document}$note\n"
+        check_placement_example_551(mut report, fixture, fixture.name, text)?
         let allowed = Set.new<str>()
         let _ = allowed.insert("NOTE")
-        check_placements_551(mut report, primitive, "DATE", level, example, "", allowed)?
+        let level = std.num.parse_u64(note.split(" ")[0]) ?? 0
+        check_placements_551(mut report, fixture.name, "DATE", level, fixture.document, "", allowed)?
     }
     finish_gedcom_report(report, "5.5.1 DATE_VALUE")
 }
