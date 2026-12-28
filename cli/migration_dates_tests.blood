@@ -34,6 +34,18 @@ test "migration guide date ranges compare the selected years and calendar days" 
     finish_report(report, "https://gedcom.io/migrate/#date-ranges")
 }
 
+test "GEDCOM 7 section 6.1 uses ADS for Adar in common years and distinguishes both leap months" {
+    let report = Report {}
+    let event = "0 @I@ INDI\n1 BIRT\n2 DATE"
+    for (source, expected) in [("14 ADR 5783", "14 ADS 5783"), ("ADR 5783", "ADS 5783"),
+        ("14 ADR 5784", "14 ADR 5784"), ("14 ADS 5784", "14 ADS 5784")] {
+        guide_example(mut report, source, "$event @#DHEBREW@ $source\n", "$event HEBREW $expected\n")?
+    }
+    guide_example(mut report, "reordered Adar", "$event BET 8 MAR 2023 AND @#DHEBREW@ 14 ADR 5783\n",
+        "$event BET HEBREW 14 ADS 5783 AND 8 MAR 2023\n", "Reordered")?
+    finish_report(report, "GEDCOM 5.5.1 p. 53 and GEDCOM 7 §6.1 HEBREW")
+}
+
 test "GEDCOM 7 sections 2.4 and 6.1 preserve dates with unsupported eras in PHRASE" {
     let report = Report {}
     let event = "0 @I@ INDI\n1 BIRT\n2 DATE"

@@ -16,14 +16,16 @@ priv fn media_format(value: str) -> str {
 priv fn media_url(node: Structure, mut out: Conversion) -> str {
     let path = node.value.replace("\\", "/")
     let colon = scheme_colon(path)
-    if colon < path.len() && colon != 1 {
+    let scheme = colon < path.len() && valid_scheme(path[0..colon])
+    if scheme && colon != 1 {
         let url = path.replace(" ", "%20")
         if !valid_file_path(url) {
             report_conversion(mut out, node.line, "Unsupported media URL. Use a relative filename or a file, https, http or ftp URL.", true)
         }
         return move url
     }
-    let absolute = path.starts_with("/") || (colon == 1 && path.len() > 2 && path.byte(2) == '/')
+    let drive = scheme && colon == 1 && path.len() > 2 && path.byte(2) == '/'
+    let absolute = path.starts_with("/") || drive
     if absolute {
         report_conversion(mut out, node.line, "Absolute media path. Verify access and remove private directory names before sharing.")
     } else if out.moved {
@@ -37,7 +39,7 @@ priv fn media_url(node: Structure, mut out: Conversion) -> str {
     let parts = path.split("/")
     for j in 0..parts.len() {
         if j > 0 { url.push("/") }
-        if j == 0 && colon == 1 && absolute { url.push(parts[j]) }
+        if j == 0 && drive { url.push(parts[j]) }
         else { std.url.encode_component(mut url, parts[j]) }
     }
     if !valid_file_path(url) {

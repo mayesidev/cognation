@@ -90,6 +90,43 @@ test "migration guide inline OBJE keeps the Windows drive and moves the title un
     finish_report(report, "https://gedcom.io/migrate/#non-pointer-obje-substructures")
 }
 
+test "GEDCOM 7 section 2.12 preserves existing escapes in media URLs" {
+    let report = Report {}
+    let file = "0 @M@ OBJE\n1 FILE https://example.org/1900%20Smith%231.jpg\n2 FORM"
+    guide_example(mut report, "HTTPS", "$file jpg\n", "$file image/jpeg\n")?
+    finish_report(report, "GEDCOM 7 §2.12")
+}
+
+test "GEDCOM 7 section 2.12 local media filenames with colons survive URL decoding" {
+    let report = Report {}
+    for name in ["1900: Smith %20.jpg", "1900: Smith #1.jpg"] {
+        for prefix in ["", "./"] {
+            let path = "$prefix$name"
+            let inline = "0 @I@ INDI\n1 OBJE\n2 FILE $path\n3 FORM jpg\n"
+            let record = "0 @M@ OBJE\n1 FILE $path\n2 FORM jpg\n"
+            provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+                std.sys.write_text(name, "photo")?
+                std.sys.write_text("in.ged", legacy_document("$inline$record"))?
+                compare_rule(mut report, "$path input", "0", "${run(["validate", "in.ged"])?}")
+                if run(["convert", "in.ged", "out.ged"])? != 0 {
+                    compare_rule(mut report, path, "conversion", std.sys.Stdio.Capture.stderr_text()?)
+                    continue
+                }
+                compare_rule(mut report, "$path output", "0", "${run(["validate", "out.ged"])?}")
+                let doc = parse_file_7(std.sys.Fs.read_text("out.ged")?)
+                let files = doc.nodes.filter { node => node.tag == "FILE" }
+                compare_rule(mut report, "$path links", "2", "${files.len()}")
+                for file in files {
+                    let decoded = local_file_name(file.value) ?? ""
+                    compare_rule(mut report, "$path line ${file.line}", path, decoded)
+                    compare_rule(mut report, file.value, "photo", std.sys.Fs.read_text(std.path.normalize(decoded)) ?? "missing")
+                }
+            }
+        }
+    }
+    finish_report(report, "GEDCOM 7 §2.12 and RFC 3986 §3.1")
+}
+
 test "migration guide name pieces distinguish alternatives from compound names" {
     let report = Report {}
     let name = "0 @I@ INDI\n1 NAME Velislava Velcheva /Marinova/\n2 GIVN Velislava Velcheva\n"

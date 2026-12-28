@@ -15,6 +15,14 @@ priv fn convert_endpoint(text: str) -> str {
         prefix = "$calendar "
         date = date[end + 1..date.len()].clone().trim().clone()
         if calendar.starts_with("_") { return "$prefix$date" }
+        if calendar == "HEBREW" {
+            let parts = date.split(" ")
+            let last = parts.len() - 1
+            if last > 0 && common_year_adar(parts[last - 1], parts[last]) {
+                parts[last - 1] = "ADS"
+                date = std.text.join(parts, " ")
+            }
+        }
     }
     let suffix = ""
     if date.ends_with("B.C.") {
