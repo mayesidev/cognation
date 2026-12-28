@@ -26,16 +26,16 @@ test "5.5.1 pp. 12–14 and 45–48 Roman and unknown calendars have no defined 
         for calendar in ["@#DROMAN@", "@#DUNKNOWN@", "@#DJULIAN@"] {
             let text = example.replace("{value}", "$prefix$calendar 1900")
             let lines: Vec<u64> = if calendar == "@#DJULIAN@" { [] } else { [line] }
-            expect_record_notice_551(mut report, "$primitive $calendar", text, .LegacyCalendar, true, lines)?
+            expect_record_notice_551(mut report, "calendar evidence", text, .LegacyCalendar, true, lines)?
         }
     }
     for value in ["(literally @@#DROMAN@@ in source)", "INT 1900 (marked @@#DUNKNOWN@@)"] {
         let text = value_records_551("DATE_VALUE").replace("{value}", value)
-        expect_record_notice_551(mut report, "DATE_PHRASE $value", text, .LegacyCalendar, true, [])?
+        expect_record_notice_551(mut report, "calendar evidence", text, .LegacyCalendar, true, [])?
     }
     for value in ["BET 1800 AND @#DROMAN@ IV", "FROM @#DUNKNOWN@ A TO @#DROMAN@ V"] {
         let text = value_records_551("DATE_VALUE").replace("{value}", value)
-        expect_record_notice_551(mut report, "DATE_VALUE $value", text, .LegacyCalendar, true, [3])?
+        expect_record_notice_551(mut report, "calendar evidence", text, .LegacyCalendar, true, [3])?
     }
     finish_gedcom_report(report, "5.5.1 DATE_CALENDAR_ESCAPE")
 }
@@ -44,8 +44,8 @@ test "5.5.1 p. 49 TYPE is recommended for unclassified EVEN" {
     let report = Report {}
     for record in ["INDI", "FAM"] {
         let event = "0 @A@ $record\n1 EVEN Lease\n"
-        check_notice_551(mut report, record, legacy_document(event), .EventClassification, false, [11])?
-        check_notice_551(mut report, "$record TYPE", legacy_document("${event}2 TYPE Contract\n"),
+        check_notice_551(mut report, "EVEN.TYPE", legacy_document(event), .EventClassification, false, [11])?
+        check_notice_551(mut report, "EVEN.TYPE", legacy_document("${event}2 TYPE Contract\n"),
             .EventClassification, false, [])?
     }
     finish_gedcom_report(report, "5.5.1 EVENT_OR_FACT_CLASSIFICATION")
@@ -54,32 +54,34 @@ test "5.5.1 p. 49 TYPE is recommended for unclassified EVEN" {
 test "5.5.1 p. 61 only inline source descriptions need bibliographic review" {
     let report = Report {}
     let record = "0 @I@ INDI\n1 SOUR "
-    check_notice_551(mut report, "inline", legacy_document("${record}Book\n"), .LegacySource, true, [11])?
-    check_notice_551(mut report, "continued", legacy_document("${record}Book\n2 CONC title\n2 CONT Author\n"),
+    check_notice_551(mut report, "source description", legacy_document("${record}Book\n"), .LegacySource, true, [11])?
+    check_notice_551(mut report, "source description", legacy_document("${record}Book\n2 CONC title\n2 CONT Author\n"),
         .LegacySource, true, [11])?
-    check_notice_551(mut report, "linked", legacy_document("${record}@R@\n0 @R@ SOUR\n1 TITL Book\n"),
+    check_notice_551(mut report, "source description", legacy_document("${record}@R@\n0 @R@ SOUR\n1 TITL Book\n"),
         .LegacySource, true, [])?
     finish_gedcom_report(report, "5.5.1 SOURCE_DESCRIPTION")
 }
 
 test "5.5.1 p. 74 only the defining system can interpret a user-defined tag" {
     let report = Report {}
-    check_notice_551(mut report, "extension record", legacy_document("0 @X@ _CUSTOM X\n"),
+    check_notice_551(mut report, "extension meaning", legacy_document("0 @X@ _CUSTOM X\n"),
         .ExtensionMeaning, true, [10])?
-    check_notice_551(mut report, "extension", legacy_document("0 @I@ INDI\n1 _CUSTOM X\n"),
+    check_notice_551(mut report, "extension meaning", legacy_document("0 @I@ INDI\n1 _CUSTOM X\n"),
         .ExtensionMeaning, true, [11])?
     finish_gedcom_report(report, "5.5.1 user-defined tags")
 }
 
 test "5.5.1 pp. 45 and 49 inspect lists event and date notices in physical line order" {
     let report = Report {}
-    let text = legacy_document("0 @I@ INDI\n1 EVEN Lease\n2 DATE @#DROMAN@ IV\n")
-    let notices = observed_notices_551(mut report, "notice order", text, true)?
-    let lines: Vec<u64> = []
-    for item in notices {
-        if item.kind == .EventClassification || item.kind == .LegacyCalendar { lines.push(item.line) }
+    for date in ["@#DROMAN@ IV", "FROM 1900", "ABT 1 JAN 1900"] {
+        let text = legacy_document("0 @I@ INDI\n1 EVEN Lease\n2 DATE $date\n")
+        let notices = observed_notices_551(mut report, "notice order", text, true)?
+        let lines: Vec<u64> = []
+        for item in notices { lines.push(item.line) }
+        let ordered = lines.clone()
+        ordered.sort()
+        compare_rule(mut report, "notice order", "$date ${std.json.encode(ordered)}", "$date ${std.json.encode(lines)}")
     }
-    compare_rule(mut report, "notice order", "[11,12]", std.json.encode(lines))
     finish_gedcom_report(report, "5.5.1 EVEN and DATE")
 }
 
@@ -100,10 +102,12 @@ test "5.5.1 pp. 23–24, 44 and 50 CONC and CONT inherit the size of the text th
             let note = "1 NOTE Text\n2 $tag $value\n"
             let text = legacy_document("").replace("1 SUBM", "${data}1 SUBM").replace("0 @S@", "${note}0 @S@")
             let lines: Vec<u64> = if length == 90 { [] } else { [5] }
-            check_notice_551(mut report, "COPR followed by NOTE ($tag, $length)", text, .LegacyFieldSize, false, lines)?
             let reversed = legacy_document("").replace("1 SOUR", "${note}1 SOUR").replace("1 SUBM", "${data}1 SUBM")
             let later: Vec<u64> = if length == 90 { [] } else { [7] }
-            check_notice_551(mut report, "NOTE followed by COPR ($tag, $length)", reversed, .LegacyFieldSize, false, later)?
+            for (order, file, expected) in [("COPR then NOTE", text, lines), ("NOTE then COPR", reversed, later)] {
+                let notices = observed_notices_551(mut report, "continuation size", file, true)?
+                compare_notice_lines(mut report, "continuation size", "$order, $tag $length", notices, .LegacyFieldSize, false, expected)
+            }
         }
     }
     finish_gedcom_report(report, "5.5.1 COPYRIGHT_SOURCE_DATA and GEDCOM_CONTENT_DESCRIPTION")
@@ -115,7 +119,7 @@ test "5.5.1 pp. 12–14 and 45–48 a literal @@ counts once in DATE_VALUE" {
         let phrase = "(${std.text.repeat("a", count)}@@)"
         let text = value_records_551("DATE_VALUE").replace("{value}", phrase)
         let lines: Vec<u64> = if count == 32 { [] } else { [3] }
-        expect_record_notice_551(mut report, "DATE_PHRASE literal @ ($count)", text, .LegacyFieldSize, false, lines)?
+        expect_record_notice_551(mut report, "DATE_PHRASE literal @", text, .LegacyFieldSize, false, lines)?
     }
     finish_gedcom_report(report, "5.5.1 DATE_VALUE length")
 }
@@ -147,12 +151,12 @@ test "5.5.1 pp. 46, 58, 87 and 92 recommend a temple code with a temple ordinanc
         let start = "0 @A@ $owner\n1 $tag\n"
         let family = if tag == "SLGC" { "2 FAMC @F@\n0 @F@ FAM\n1 NCHI 1\n" } else { "" }
         let dated = "${start}2 DATE 1900\n"
-        expect_advice_551(mut report, tag, "$dated$family", .MissingTemple, [3])?
-        expect_advice_551(mut report, tag, "${dated}2 TEMP SLAKE\n$family", .MissingTemple, [])?
-        expect_advice_551(mut report, tag, "${start}2 STAT COMPLETED\n3 DATE 1 JAN 1900\n$family", .MissingTemple, [])?
+        expect_advice_551(mut report, "temple code", "$dated$family", .MissingTemple, [3])?
+        expect_advice_551(mut report, "temple code", "${dated}2 TEMP SLAKE\n$family", .MissingTemple, [])?
+        expect_advice_551(mut report, "temple code", "${start}2 STAT COMPLETED\n3 DATE 1 JAN 1900\n$family", .MissingTemple, [])?
         let missing: Vec<u64> = if tag == "BAPL" || tag == "CONL" { [] } else { [3] }
-        expect_advice_551(mut report, tag, "${dated}2 PLAC Rome\n$family", .MissingTemple, missing)?
-        expect_advice_551(mut report, tag, "${dated}2 PLAC Rome\n2 TEMP SLAKE\n$family", .MissingTemple, [])?
+        expect_advice_551(mut report, "temple code", "${dated}2 PLAC Rome\n$family", .MissingTemple, missing)?
+        expect_advice_551(mut report, "temple code", "${dated}2 PLAC Rome\n2 TEMP SLAKE\n$family", .MissingTemple, [])?
     }
     finish_gedcom_report(report, "5.5.1 DATE_LDS_ORD")
 }
@@ -208,10 +212,10 @@ test "5.5.1 p. 48 prefers month precision over an approximate day" {
         let line = example.split("{value}")[0].lines().len()
         for value in ["ABT 12 MAY 1890", "abt @#DJULIAN@ 3 JAN 1900"] {
             if primitive == "DATE_LDS_ORD" && value.contains("JULIAN") { continue }
-            expect_advice_551(mut report, primitive, example.replace("{value}", value), .ApproximateDay, [line])?
+            expect_advice_551(mut report, "approximate day", example.replace("{value}", value), .ApproximateDay, [line])?
         }
         for value in ["MAY 1890", "ABT MAY 1890", "12 MAY 1890", "CAL 12 MAY 1890", "(ABT 12 MAY 1890)"] {
-            expect_advice_551(mut report, primitive, example.replace("{value}", value), .ApproximateDay, [])?
+            expect_advice_551(mut report, "approximate day", example.replace("{value}", value), .ApproximateDay, [])?
         }
     }
     finish_gedcom_report(report, "5.5.1 DATE_VALUE")
@@ -225,19 +229,19 @@ test "5.5.1 pp. 46–47 warn when comparable period or range endpoints are rever
                                  ("1 B.C.", "2 B.C."), ("@#DJULIAN@ 1901", "@#DJULIAN@ 1900"),
                                  ("1699/00", "1600"), ("1701", "1699/00"), ("1699/00", "1697/98"),
                                  ("29 FEB 1695/96", "1 MAR 1695"), ("1 MAR 1696", "29 FEB 1696/97")] {
-            expect_advice_551(mut report, start, "$prefix $later $joiner $earlier\n", .ReversedDates, [3])?
-            expect_advice_551(mut report, start, "$prefix $earlier $joiner $later\n", .ReversedDates, [])?
+            expect_advice_551(mut report, "reversed dates", "$prefix $later $joiner $earlier\n", .ReversedDates, [3])?
+            expect_advice_551(mut report, "reversed dates", "$prefix $earlier $joiner $later\n", .ReversedDates, [])?
         }
-        expect_advice_551(mut report, start, "$prefix 1900 $joiner 1900\n", .ReversedDates, [])?
+        expect_advice_551(mut report, "reversed dates", "$prefix 1900 $joiner 1900\n", .ReversedDates, [])?
         for (first, last) in [("DEC 1900", "1900"), ("@#DJULIAN@ 1930", "1920"), ("1699/00", "1699"), ("1700", "1699/00")] {
             let text = "$prefix $first $joiner $last\n"
-            expect_advice_551(mut report, start, text, .ReversedDates, [])?
-            expect_record_notice_551(mut report, start, text, .DateOrderUnknown, true, [3])?
+            expect_advice_551(mut report, "reversed dates", text, .ReversedDates, [])?
+            expect_record_notice_551(mut report, "date order evidence", text, .DateOrderUnknown, true, [3])?
         }
-        expect_record_notice_551(mut report, start, "$prefix 1699/00 $joiner 1600\n", .DateOrderUnknown, true, [])?
+        expect_record_notice_551(mut report, "date order evidence", "$prefix 1699/00 $joiner 1600\n", .DateOrderUnknown, true, [])?
     }
     let source = value_records_551("DATE_PERIOD").replace("{value}", "from 1930 to 1920")
-    expect_advice_551(mut report, "DATE_PERIOD", source, .ReversedDates, [5])?
+    expect_advice_551(mut report, "reversed dates", source, .ReversedDates, [5])?
     finish_gedcom_report(report, "5.5.1 date order")
 }
 
@@ -249,9 +253,9 @@ test "5.5.1 p. 25 warn only on an explicit conflict between SEX and a family rol
             let field = if sex.is_empty() { "RIN 1" } else { "SEX $sex" }
             let person = "0 @I@ INDI\n1 $field\n"
             let lines: Vec<u64> = if sex == conflict { [2] } else { [] }
-            expect_advice_551(mut report, role, "$family$person", .FamilyRole, lines)?
+            expect_advice_551(mut report, "spouse sex", "$family$person", .FamilyRole, lines)?
             let reverse: Vec<u64> = if sex == conflict { [4] } else { [] }
-            expect_advice_551(mut report, role, "$person$family", .FamilyRole, reverse)?
+            expect_advice_551(mut report, "spouse sex", "$person$family", .FamilyRole, reverse)?
         }
     }
     finish_gedcom_report(report, "5.5.1 FAM_RECORD")
@@ -271,18 +275,18 @@ test "5.5.1 p. 57 permanent file numbers identify individuals within a resource"
     let first = "0 @A@ INDI\n1 RFN Archive:I23\n0 @B@ INDI\n"
     for number in ["Archive:I23", "Other:I23", "Archive:I24"] {
         let lines: Vec<u64> = if number == "Archive:I23" { [4] } else { [] }
-        expect_advice_551(mut report, number, "${first}1 RFN $number\n", .RepeatedRfn, lines)?
+        expect_advice_551(mut report, "permanent file number", "${first}1 RFN $number\n", .RepeatedRfn, lines)?
     }
     let submitter = "${SUBMITTER_551}1 RFN Archive:I23\n0 @A@ INDI\n1 RFN Archive:I23\n"
-    expect_advice_551(mut report, "submitter", submitter, .RepeatedRfn, [])?
+    expect_advice_551(mut report, "permanent file number", submitter, .RepeatedRfn, [])?
     finish_gedcom_report(report, "5.5.1 PERMANENT_RECORD_FILE_NUMBER")
 }
 
 test "5.5.1 Appendix A p. 84 ALIA links different descriptions" {
     let report = Report {}
     let first = "0 @A@ INDI\n1 ALIA"
-    expect_advice_551(mut report, "self", "$first @A@\n", .SelfAlias, [2])?
-    expect_advice_551(mut report, "different", "$first @B@\n0 @B@ INDI\n1 ALIA @A@\n", .SelfAlias, [])?
+    expect_advice_551(mut report, "self alias", "$first @A@\n", .SelfAlias, [2])?
+    expect_advice_551(mut report, "self alias", "$first @B@\n0 @B@ INDI\n1 ALIA @A@\n", .SelfAlias, [])?
     finish_gedcom_report(report, "5.5.1 ALIA")
 }
 
@@ -293,9 +297,9 @@ test "5.5.1 p. 25 the same person cannot fill both spouse roles in one family" {
         for (a, b) in [("HUSB", "WIFE"), ("WIFE", "HUSB")] {
             let family = "0 @F@ FAM\n1 $a @I@\n"
             let people = "${person}0 @J@ INDI\n1 FAMS @F@\n$sex"
-            expect_advice_551(mut report, a, "${family}1 $b @I@\n$people", .FamilyRole, [3])?
-            expect_advice_551(mut report, a, "${family}1 $b @J@\n$people", .FamilyRole, [])?
-            expect_advice_551(mut report, a, "${family}0 @G@ FAM\n1 $b @I@\n${person}1 FAMS @G@\n", .FamilyRole, [])?
+            expect_advice_551(mut report, "distinct spouses", "${family}1 $b @I@\n$people", .FamilyRole, [3])?
+            expect_advice_551(mut report, "distinct spouses", "${family}1 $b @J@\n$people", .FamilyRole, [])?
+            expect_advice_551(mut report, "distinct spouses", "${family}0 @G@ FAM\n1 $b @I@\n${person}1 FAMS @G@\n", .FamilyRole, [])?
         }
     }
     finish_gedcom_report(report, "5.5.1 spouse roles")
@@ -307,9 +311,9 @@ test "5.5.1 pp. 35 and 84 inspect enables record recommendations" {
         ("0 @I@ INDI\n1 ALIA @I@\n", NoticeKind.SelfAlias, 11u64),
         ("0 @I@ INDI\n1 GRAD\n2 DATE FROM 1900\n", NoticeKind.EventPeriod, 12u64)] {
         let text = legacy_document(records)
-        let plain = observed_notices_551(mut report, records, text, false)?
-        compare_rule(mut report, records, "0", "${plain.len()}")
-        check_notice_551(mut report, records, text, kind, false, [line])?
+        let plain = observed_notices_551(mut report, "validate", text, false)?
+        compare_rule(mut report, "validate", "$records 0 notices", "$records ${plain.len()} notices")
+        check_notice_551(mut report, "inspect", text, kind, false, [line])?
     }
     finish_gedcom_report(report, "5.5.1 optional record reviews")
 }
