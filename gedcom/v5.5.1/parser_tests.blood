@@ -21,29 +21,38 @@ test "5.5.1 pp. 12–14 non_at may follow an escape directly and @@ is literal t
 }
 
 priv fn check_551_line(mut report: Report, rule: str, raw: str, ending: str, expected: Vec<ProblemKind>) {
-    let errors = parse_551("$raw$ending", false).problems
-    compare_problem_kinds(mut report, rule, std.json.encode("$raw$ending"), errors, expected)
+    let text = "$raw$ending"
+    check_physical_line_551(mut report, rule, std.json.encode(text), text, raw.lines().len(), expected)
+}
+
+priv fn check_physical_line_551(mut report: Report, rule: str, example: str, text: str, line: u64,
+    expected: Vec<ProblemKind>) {
+    let errors = parse_551(text, false).problems
+    compare_problem_kinds(mut report, rule, example, errors, expected)
     if errors.len() == 1 && expected.len() == 1 {
-        compare_rule(mut report, rule, "${std.json.encode(raw)} line ${raw.lines().len()}",
-            "${std.json.encode(raw)} line ${errors[0].line}")
+        compare_line_551(mut report, example, line, errors[0].line)
     }
 }
 
 test "5.5.1 pp. 10–17 and 21 malformed lines report the violated production" {
     let report = Report {}
-    let cases: Vec<(str, ProblemKind)> = [
-        ("0\tHEAD", .TabAfterLevel), ("0  HEAD", .InvalidTag), ("0 @I@  INDI", .InvalidTag),
-        ("0", .MissingTag), ("0 @I@", .MissingTag), ("00 HEAD", .InvalidLevel),
-        ("100 NOTE", .Legacy { rule: .InvalidLevel }),
-        ("0 NOTE ", .MissingValue { tag: "NOTE" }),
-        ("0 NOTE a@b", .Legacy { rule: .UnescapedAt }),
-        ("0 DATE @#DJULIAN 1900", .Legacy { rule: .UnterminatedEscape }),
-        ("0 DATE @#DJULIAN@", .Legacy { rule: .InvalidEscape }),
-        ("0 DATE @#@ 1", .Legacy { rule: .InvalidEscape }),
-        ("3 NOTE a", .SkippedParent)
+    let cases: Vec<(str, str, ProblemKind)> = [
+        ("level delimiter", "0\tHEAD", .TabAfterLevel),
+        ("tag delimiter", "0  HEAD", .InvalidTag),
+        ("tag delimiter", "0 @I@  INDI", .InvalidTag),
+        ("required tag", "0", .MissingTag),
+        ("required tag", "0 @I@", .MissingTag),
+        ("level", "00 HEAD", .InvalidLevel),
+        ("level", "100 NOTE", .Legacy { rule: .InvalidLevel }),
+        ("line value", "0 NOTE ", .MissingValue { tag: "NOTE" }),
+        ("literal @", "0 NOTE a@b", .Legacy { rule: .UnescapedAt }),
+        ("escape terminator", "0 DATE @#DJULIAN 1900", .Legacy { rule: .UnterminatedEscape }),
+        ("escape text", "0 DATE @#DJULIAN@", .Legacy { rule: .InvalidEscape }),
+        ("escape name", "0 DATE @#@ 1", .Legacy { rule: .InvalidEscape }),
+        ("initial level", "3 NOTE a", .SkippedParent)
     ]
-    for (raw, expected) in cases {
-        check_551_line(mut report, "line grammar", raw, "\n", [expected.clone()])
+    for (rule, raw, expected) in cases {
+        check_551_line(mut report, rule, raw, "\n", [expected.clone()])
     }
     finish_gedcom_report(report, "5.5.1 pp. 10–17 physical lines")
 }
@@ -100,11 +109,14 @@ test "5.5.1 pp. 10–15 allow levels through 99 and increases of at most one" {
     let report = Report {}
     let chain = "0 _ROOT abc"
     for i in 1..100 {
-        if i < 99 { check_551_line(mut report, "skipped level", "$chain\n${i + 1} NAME A", "\n", [.SkippedParent]) }
+        if i < 99 {
+            check_physical_line_551(mut report, "skipped level", "${i - 1} → ${i + 1}", "$chain\n${i + 1} NAME A\n",
+                i + 1, [.SkippedParent])
+        }
         chain.push("\n$i 1MIXED_TAG abc")
     }
-    check_551_line(mut report, "levels", chain, "\n", [])
-    check_551_line(mut report, "levels", "$chain\n100 NAME A", "\n", [.Legacy { rule: .InvalidLevel }])
+    check_physical_line_551(mut report, "levels", "0 through 99", "$chain\n", 100, [])
+    check_physical_line_551(mut report, "levels", "99 → 100", "$chain\n100 NAME A\n", 101, [.Legacy { rule: .InvalidLevel }])
     finish_gedcom_report(report, "5.5.1 levels")
 }
 
@@ -122,8 +134,9 @@ test "5.5.1 p. 11 counts characters through the terminator before unescaping" {
     for ending in ["\r", "\n", "\r\n", "\n\r"] {
         let extra = if ending.len() == 1 { "a" } else { "" }
         let line = "0 NOTE $value$extra"
-        check_551_line(mut report, "255 characters", line, ending, [])
-        check_551_line(mut report, "256 characters", "${line}a", ending, [.Legacy { rule: .LineTooLong }])
+        check_physical_line_551(mut report, "line length", "255 ending ${std.json.encode(ending)}", "$line$ending", 1, [])
+        check_physical_line_551(mut report, "line length", "256 ending ${std.json.encode(ending)}", "${line}a$ending", 1,
+            [.Legacy { rule: .LineTooLong }])
     }
     finish_gedcom_report(report, "5.5.1 line length")
 }
@@ -170,7 +183,7 @@ test "5.5.1 pp. 10–11 recommend logical records shorter than 32K characters" {
     for length in [119u64, 120, 121] {
         let text = legacy_document("${prefix}1 CONT ${std.text.repeat("a", length)}\n")
         let lines: Vec<u64> = if length < 120 { [] } else { [10] }
-        check_notice_551(mut report, "logical record $length", text, .RecordSize, false, lines)?
+        check_notice_551(mut report, "logical record size", text, .RecordSize, false, lines)?
     }
     finish_gedcom_report(report, "5.5.1 logical record size")
 }

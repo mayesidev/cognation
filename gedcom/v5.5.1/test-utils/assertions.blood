@@ -213,3 +213,12 @@ priv fn file_diagnostics_551(bytes: [u8]) -> Vec<Problem> fails { std.sys.IoErro
         }
     }
 }
+
+priv fn compare_line_551(mut report: Report, example: str, expected: u64, actual: u64) {
+    let rule = "diagnostic location"
+    let _ = report.rules.insert(rule.clone())
+    if expected != actual {
+        let failure = FailureCase551 { location: "input", input: example.clone() }
+        group_failure_551(mut report, rule, "expected line $expected, got $actual", failure)
+    }
+}
