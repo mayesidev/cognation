@@ -5,6 +5,7 @@ test "5.5.1 p. 25 prefers chronological CHIL links when birth dates establish th
     let family = "0 @F@ FAM\n1 CHIL @A@\n1 CHIL @B@\n"
     let first = "0 @A@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE"
     let second = "0 @B@ INDI\n1 FAMC @F@\n1 BIRT\n2 DATE"
+    check_notice_551(mut report, "inspect", legacy_document("$family$first 1901\n$second 1900\n"), .BirthOrder, false, [12])?
     for (later, earlier) in [("1901", "01900"), ("MAY 1900", "1 APR 1900"), ("3 MAY 1900", "2 MAY 1900"),
         ("2B.C.", "3 B.C."), ("@#DJULIAN@ 1901", "@#DJULIAN@1900"),
         ("@#DHEBREW@ ADS 5784", "@#DHEBREW@ ADR 5784"), ("@#DFRENCH R@ COMP 3", "@#DFRENCH R@ VEND 3")] {

@@ -73,6 +73,8 @@ test "5.5.1 p. 61 only inline source descriptions need bibliographic review" {
 
 test "5.5.1 p. 74 only the defining system can interpret a user-defined tag" {
     let report = Report {}
+    check_notice_551(mut report, "extension record", legacy_document("0 @X@ _CUSTOM X\n"),
+        .ExtensionMeaning, true, [10])?
     check_notice_551(mut report, "extension", legacy_document("0 @I@ INDI\n1 _CUSTOM X\n"),
         .ExtensionMeaning, true, [11])?
     finish_gedcom_report(report, "5.5.1 user-defined tags")
@@ -133,12 +135,15 @@ test "5.5.1 pp. 12–14 and 45–48 a literal @@ counts once in DATE_VALUE" {
 test "5.5.1 p. 35 favors ranges over periods for events" {
     let report = Report {}
     for owner in ["INDI", "FAM"] {
-        let event = if owner == "INDI" { "BIRT" } else { "MARR" }
-        let prefix = "0 @A@ $owner\n1 $event\n2 DATE "
-        for period in ["FROM 1900", "TO 1902", "from 1900 to 1902"] {
-            expect_advice_551(mut report, owner, "$prefix$period\n", .EventPeriod, [3])?
+        let events = if owner == "INDI" { individual_events_551() } else { family_events_551() }
+        for event in events {
+            let prefix = "0 @A@ $owner\n1 $event\n2 DATE "
+            let lines: Vec<u64> = if event == "RESI" { [] } else { [3] }
+            for period in ["FROM 1900", "TO 1902", "from 1900 to 1902"] {
+                expect_advice_551(mut report, "$owner.$event", "$prefix$period\n", .EventPeriod, lines)?
+            }
+            expect_advice_551(mut report, "$owner.$event", "${prefix}BET 1900 AND 1902\n", .EventPeriod, [])?
         }
-        expect_advice_551(mut report, owner, "${prefix}BET 1900 AND 1902\n", .EventPeriod, [])?
     }
     for attribute in ["RESI", "OCCU Baker", "FACT Skill\n2 TYPE Trade"] {
         let text = "0 @A@ INDI\n1 $attribute\n2 DATE FROM 1900 TO 1902\n"
@@ -210,12 +215,16 @@ test "5.5.1 pp. 45, 48 and 53 day six of COMP needs a leap rule after the last c
 
 test "5.5.1 p. 48 prefers month precision over an approximate day" {
     let report = Report {}
-    let date = "0 @I@ INDI\n1 BIRT\n2 DATE "
-    for value in ["ABT 12 MAY 1890", "abt @#DJULIAN@ 3 JAN 1900"] {
-        expect_advice_551(mut report, "ABT", "$date$value\n", .ApproximateDay, [3])?
-    }
-    for value in ["MAY 1890", "ABT MAY 1890", "12 MAY 1890", "CAL 12 MAY 1890", "(ABT 12 MAY 1890)"] {
-        expect_advice_551(mut report, "ABT", "$date$value\n", .ApproximateDay, [])?
+    for primitive in ["DATE_VALUE", "ENTRY_RECORDING_DATE", "DATE_LDS_ORD"] {
+        let example = value_records_551(primitive)
+        let line = example.split("{value}")[0].lines().len()
+        for value in ["ABT 12 MAY 1890", "abt @#DJULIAN@ 3 JAN 1900"] {
+            if primitive == "DATE_LDS_ORD" && value.contains("JULIAN") { continue }
+            expect_advice_551(mut report, primitive, example.replace("{value}", value), .ApproximateDay, [line])?
+        }
+        for value in ["MAY 1890", "ABT MAY 1890", "12 MAY 1890", "CAL 12 MAY 1890", "(ABT 12 MAY 1890)"] {
+            expect_advice_551(mut report, primitive, example.replace("{value}", value), .ApproximateDay, [])?
+        }
     }
     finish_gedcom_report(report, "5.5.1 DATE_VALUE")
 }

@@ -42,9 +42,22 @@ test "5.5.1 pp. 10 and 21 require a value, pointer or child even in extensions" 
 
 test "5.5.1 p. 31 contact fields are part of an address structure" {
     let report = Report {}
-    for field_text in ["PHON 5551234", "EMAIL a@@b.co", "FAX 5554567", "WWW example.org"] {
-        expect_record_error_551(mut report, field_text, "${SUBMITTER_551}1 $field_text\n", 1, .MissingChild { parent: "SUBM", tag: "SUBM", child: "ADDR" })?
-        expect_valid_records_551(mut report, field_text, "${SUBMITTER_551}1 ADDR Street\n1 $field_text\n")?
+    let contexts: Vec<(str, str, str, u64)> = [
+        ("SUBM", SUBMITTER_551, "1", 1), ("REPO", "0 @R@ REPO\n1 NAME Archive\n", "1", 1),
+        ("CORP", "0 HEAD\n1 SOUR Test\n2 CORP Publisher\n", "3", 3)
+    ]
+    for tag in individual_events_551() { contexts.push((tag.clone(), "0 @I@ INDI\n1 $tag\n", "2", 2)) }
+    for tag in family_events_551() { contexts.push((tag.clone(), "0 @F@ FAM\n1 $tag\n", "2", 2)) }
+    for tag in attributes_551() { contexts.push((tag.clone(), "0 @I@ INDI\n1 $tag 1\n2 TYPE Custom\n", "2", 2)) }
+    for (parent, prefix, level, line) in contexts {
+        let suffix = if parent == "CORP" { legacy_document("").split("1 SOUR Test\n")[1].clone() } else { "" }
+        for field in ["PHON 5551234", "EMAIL a@@b.co", "FAX 5554567", "WWW example.org"] {
+            let rule = "$parent $field"
+            let contact = "$level $field\n$suffix"
+            expect_record_error_551(mut report, rule, "$prefix$contact", line,
+                .MissingChild { parent: parent.clone(), tag: parent.clone(), child: "ADDR" })?
+            expect_valid_records_551(mut report, rule, "$prefix$level ADDR Street\n$contact")?
+        }
     }
     finish_gedcom_report(report, "5.5.1 ADDRESS_STRUCTURE")
 }
