@@ -107,3 +107,73 @@ test "5.5.1 pp. 25 and 61 SEX takes a literal value" {
     expect_record_error_551(mut report, "pointer", "0 @I@ INDI\n1 SEX @I@\n", 2, .UnexpectedPointer { tag: "SEX" })?
     finish_gedcom_report(report, "5.5.1 SEX_VALUE")
 }
+
+test "5.5.1 pp. 24–25, 33, 44 and 60 restrict RESN and NCHI on both family and individual records" {
+    let report = Report {}
+    for owner in ["INDI", "FAM"] {
+        let record = "0 @A@ $owner\n"
+        expect_valid_records_551(mut report, owner, "${record}1 RESN privacy\n")?
+        expect_invalid_value_551(mut report, owner, "${record}1 RESN limited\n", 2, "RESN", "RESTRICTION_NOTICE")?
+        expect_valid_records_551(mut report, owner, "${record}1 NCHI 2\n")?
+        expect_invalid_value_551(mut report, owner, "${record}1 NCHI two\n", 2, "NCHI", "COUNT_OF_CHILDREN")?
+    }
+    finish_gedcom_report(report, "5.5.1 record values")
+}
+
+test "5.5.1 pp. 32–35, 42, 47 and 60 assign DATE, RESN and AGE in event details" {
+    let report = Report {}
+    for (record, tags, value) in [("INDI", individual_events_551(), ""), ("FAM", family_events_551(), ""),
+                                  ("INDI", attributes_551(), " 1")] {
+        for tag in tags {
+            let context = "$record.$tag"
+            let event = "0 @A@ $record\n1 $tag$value\n"
+            let classification = if tag == "FACT" || tag == "IDNO" { "2 TYPE Local\n" } else { "" }
+            let detail = "$event$classification"
+            let line = detail.lines().len() + 1
+            expect_invalid_value_551(mut report, context, "${detail}2 DATE 31 APR 1999\n", line, "DATE", "DATE_VALUE")?
+            expect_invalid_value_551(mut report, context, "${detail}2 RESN limited\n", line, "RESN", "RESTRICTION_NOTICE")?
+            if record == "INDI" {
+                expect_invalid_value_551(mut report, context, "${detail}2 AGE oops\n", line, "AGE", "AGE_AT_EVENT")?
+            } else {
+                for spouse in ["HUSB", "WIFE"] {
+                    expect_invalid_value_551(mut report, "$context.$spouse", "${detail}2 $spouse\n3 AGE oops\n", 4,
+                        "AGE", "AGE_AT_EVENT")?
+                }
+            }
+        }
+    }
+    finish_gedcom_report(report, "5.5.1 EVENT_DETAIL")
+}
+
+test "5.5.1 pp. 36–37 and 51–52 ordinance status, status change and ordinance date have distinct rules" {
+    let report = Report {}
+    let cases: Vec<(str, str, str)> = [
+        ("BAPL", "LDS_BAPTISM_DATE_STATUS", "CANCELED"), ("CONL", "LDS_BAPTISM_DATE_STATUS", "CANCELED"),
+        ("ENDL", "LDS_ENDOWMENT_DATE_STATUS", "BIC"), ("SLGC", "LDS_CHILD_SEALING_DATE_STATUS", "CHILD"),
+        ("SLGS", "LDS_SPOUSE_SEALING_DATE_STATUS", "CHILD")
+    ]
+    for (tag, primitive, invalid) in cases {
+        let owner = if tag == "SLGS" { "FAM" } else { "INDI" }
+        let event = "0 @I@ $owner\n1 $tag\n"
+        let family = if tag == "SLGC" { "2 FAMC @F@\n0 @F@ FAM\n1 NCHI 1\n" } else { "" }
+        let dated = "${event}2 DATE 1900\n$family"
+        expect_valid_records_551(mut report, tag, dated)?
+        expect_invalid_value_551(mut report, tag, dated.replace("1900", "@#DJULIAN@ 1900"), 3, "DATE", "DATE_LDS_ORD")?
+        let status = "${event}2 STAT COMPLETED\n3 DATE 1 JAN 1900\n$family"
+        expect_valid_records_551(mut report, tag, status)?
+        expect_invalid_value_551(mut report, tag, status.replace("COMPLETED", invalid), 3, "STAT", primitive)?
+        expect_invalid_value_551(mut report, tag, status.replace("1 JAN 1900", "1900"), 4, "DATE", "CHANGE_DATE")?
+    }
+    finish_gedcom_report(report, "5.5.1 LDS ordinances")
+}
+
+test "5.5.1 pp. 26, 37, 54 and 62 separate multimedia formats from media types" {
+    let report = Report {}
+    for (kind, file, tag, line) in [("record", "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n3 TYPE film\n", "TYPE", 3u64),
+        ("inline", "0 @I@ INDI\n1 OBJE\n2 FILE a.jpg\n3 FORM jpg\n4 MEDI film\n", "MEDI", 4u64)] {
+        expect_valid_records_551(mut report, kind, file)?
+        expect_invalid_value_551(mut report, kind, file.replace("FORM jpg", "FORM jpeg"), line, "FORM", "MULTIMEDIA_FORMAT")?
+        expect_invalid_value_551(mut report, kind, file.replace("film", "Microfilm"), line + 1, tag, "SOURCE_MEDIA_TYPE")?
+    }
+    finish_gedcom_report(report, "5.5.1 multimedia")
+}
