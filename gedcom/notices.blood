@@ -17,7 +17,7 @@ pub enum NoticeKind {
     MultipleFiles, ExtendedText, OrdinanceStatus, LocalPath,
     Delimiter, SortDate, CalendarSpelling, OrdinanceDate, MissingSealing, NameTranslation,
     RecordSize, TransmissionWhitespace, EscapeSpace,
-    EventPeriod, MissingTemple, RepositoryNote, LocalPlaceFormat,
+    EventPeriod, MissingTemple, RepositoryNote, LocalPlaceFormat, CitationLocator, LegacyMedia,
     EventClassification, LegacyFieldSize, LegacyRegistration, LegacySource, LegacyCalendar,
     NewerVersion, ExtensionMeaning, CropDimensions, FileHost,
 }
@@ -74,6 +74,8 @@ priv fn notice_with_detail(line: u64, move kind: NoticeKind, detail: str) -> Not
         .LegacyFieldSize => detail.clone(),
         .LegacyRegistration => "cannot verify $detail against the external registry",
         .LegacyCalendar => "GEDCOM 5.5.1 does not define the calendar rules for this date",
+        .CitationLocator => "write PAGE as comma-separated label and value pairs, such as Film: 123, Frame: 4",
+        .LegacyMedia => "verify that the linked file contains media in the format specified by FORM",
         .LegacySource => "the contents of a source description require manual review",
         .NewerVersion => "newer minor version, only rules reviewed through GEDCOM $GEDCOM_RELEASE were checked",
         .ExtensionMeaning => "extension semantics require the defining specification",
@@ -81,7 +83,8 @@ priv fn notice_with_detail(line: u64, move kind: NoticeKind, detail: str) -> Not
         .CropDimensions => "pixel units and crop bounds require the external file"
     }
     let unverified = match kind {
-        .LegacyRegistration | .LegacySource | .LegacyCalendar | .NewerVersion | .ExtensionMeaning | .CropDimensions | .FileHost => true,
+        .LegacyMedia | .LegacyRegistration | .LegacySource | .LegacyCalendar | .NewerVersion |
+        .ExtensionMeaning | .CropDimensions | .FileHost => true,
         _ => false
     }
     Notice { line, kind: move kind, unverified, message: move message }
