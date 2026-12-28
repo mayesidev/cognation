@@ -28,8 +28,12 @@ test "5.5.1 p. 42 erratum line 18 permits comparisons for numeric and descriptiv
 
 test "5.5.1 pp. 41 and 63 TIME_VALUE requires hours and minutes and allows fractional seconds" {
     let report = Report {}
-    check_legacy_dates(mut report, "TIME_VALUE", ["00:00", "23:59", "01:02:03", "23:59:59.9",
-        "12:34:56.012345"], "")?
+    for n in 0..60 {
+        let part = if n < 10 { "0$n" } else { "$n" }
+        if n < 24 { check_legacy_dates(mut report, "TIME_VALUE", ["$part:00"], "")? }
+        check_legacy_dates(mut report, "TIME_VALUE", ["23:$part", "23:59:$part"], "")?
+    }
+    check_legacy_dates(mut report, "TIME_VALUE", ["01:02:03", "23:59:59.9", "12:34:56.012345"], "")?
     check_legacy_dates(mut report, "TIME_VALUE", ["1:00", "1:00:00", "24:00", "001:00", "12", "12:6", "12:60", "12:34:60",
         "12:34:5", "12:34.5", "12:34:56.", "12:34:56.1.2", "12:34Z", "12:34:56.7Z", "01:00-02:00"], "24-hour")?
     let header = legacy_document("").replace("1 SUBM", "1 DATE 1 JAN 2000\n2 TIME {value}\n1 SUBM")
@@ -113,24 +117,33 @@ test "5.5.1 pp. 45–46 and 65 year forms and Gregorian double years" {
     finish_gedcom_report(report, "5.5.1 year")
 }
 
+priv fn check_month_days_551(mut report: Report, prefix: str, year: u64, months: str, last: u64)
+    fails { std.sys.IoError } {
+    for month in months.split(" ") {
+        let date = "$month $year"
+        check_legacy_dates(mut report, "DATE_VALUE", ["${prefix}1 $date", "$prefix$last $date"], "")?
+        check_legacy_dates(mut report, "DATE_VALUE", ["${prefix}0 $date", "$prefix${last + 1} $date"], "day")?
+    }
+}
+
 test "5.5.1 pp. 48 and 52–53 calendar month lists and valid days" {
     let report = Report {}
     for prefix in ["", "@#DGREGORIAN@ ", "@#DJULIAN@ "] {
-        for month in "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(" ") {
-            check_legacy_dates(mut report, "DATE_VALUE", ["${prefix}1 $month 1900"], "")?
-        }
-        check_legacy_dates(mut report, "DATE_VALUE", ["${prefix}30 FEB 1900", "${prefix}31 APR 1900"], "day")?
+        check_month_days_551(mut report, prefix, 1900, "JAN MAR MAY JUL AUG OCT DEC", 31)?
+        check_month_days_551(mut report, prefix, 1900, "APR JUN SEP NOV", 30)?
+        check_month_days_551(mut report, prefix, 1900, "FEB", if prefix == "@#DJULIAN@ " { 29 } else { 28 })?
+        check_month_days_551(mut report, prefix, 2000, "FEB", 29)?
+        check_month_days_551(mut report, prefix, 2001, "FEB", 28)?
+        check_month_days_551(mut report, prefix, 2004, "FEB", 29)?
     }
-    for month in "TSH CSH KSL TVT SHV ADR ADS NSN IYR SVN TMZ AAV ELL".split(" ") {
-        check_legacy_dates(mut report, "DATE_VALUE", ["@#DHEBREW@ 1 $month 5784"], "")?
-    }
-    for month in "VEND BRUM FRIM NIVO PLUV VENT GERM FLOR PRAI MESS THER FRUC COMP".split(" ") {
-        check_legacy_dates(mut report, "DATE_VALUE", ["@#DFRENCH R@ 1 $month 3"], "")?
-    }
-    check_legacy_dates(mut report, "DATE_VALUE", ["29 FEB 2000", "@#DJULIAN@ 29 FEB 1900",
-        "@#DHEBREW@ 29 ADS 5784", "@#DFRENCH R@ 6 COMP 3"], "")?
-    check_legacy_dates(mut report, "DATE_VALUE", ["0 JAN 1900", "001 JAN 1900", "29 FEB 1900", "29 FEB 1698/99",
-        "@#DHEBREW@ 30 ADS 5784", "@#DFRENCH R@ 6 COMP 4", "@#DFRENCH R@ 31 VEND 3"], "day")?
+    check_month_days_551(mut report, "@#DHEBREW@ ", 5784, "TSH SHV ADR NSN SVN AAV", 30)?
+    check_month_days_551(mut report, "@#DHEBREW@ ", 5784, "CSH KSL TVT ADS IYR TMZ ELL", 29)?
+    check_month_days_551(mut report, "@#DHEBREW@ ", 5783, "CSH KSL", 30)?
+    check_month_days_551(mut report, "@#DHEBREW@ ", 5783, "ADR", 29)?
+    check_month_days_551(mut report, "@#DFRENCH R@ ", 3, "VEND BRUM FRIM NIVO PLUV VENT GERM FLOR PRAI MESS THER FRUC", 30)?
+    check_month_days_551(mut report, "@#DFRENCH R@ ", 3, "COMP", 6)?
+    check_month_days_551(mut report, "@#DFRENCH R@ ", 4, "COMP", 5)?
+    check_legacy_dates(mut report, "DATE_VALUE", ["001 JAN 1900", "29 FEB 1698/99"], "day")?
     check_legacy_dates(mut report, "DATE_VALUE", ["@#DHEBREW@ ADS 5783"], "leap year")?
     check_legacy_dates(mut report, "DATE_VALUE", ["ADS 5784", "@#DHEBREW@ JAN 5784", "@#DFRENCH R@ MAY 3",
         "@#DJULIAN@ VEND 1900"], "month")?
