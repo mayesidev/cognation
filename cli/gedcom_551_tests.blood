@@ -48,22 +48,31 @@ priv fn independent_diagnostics_551(text: str, diagnostics: str) -> str fails { 
     }
     if !changed { return diagnostics.clone() }
     provide { std.sys.Stdio.Capture } {
-        write_problems("tree.ged", violations_in_order(move errors).problems)
+        write_problems("tree.ged", errors)
         std.sys.Stdio.Capture.stderr_text()?
     }
 }
 
 priv fn check_diagnostics_551(text: str, diagnostics: str, expected: Vec<(u64, str)>)
     needs { std.r#test.Asserts } fails { std.sys.IoError, std.Malformed } {
-    let lines = independent_diagnostics_551(text, diagnostics)?.lines()
     let report = Report {}
+    let previous: u64 = 0
+    let ordered = true
+    for diagnostic in diagnostics.lines() {
+        let fields = diagnostic.split(":")
+        let line = std.num.parse_u64(fields.get_cloned(1) ?? "") ?? 0
+        if line == 0 || line < previous { ordered = false }
+        previous = line
+    }
+    compare_rule(mut report, "CLI file order", "ascending line numbers",
+        if ordered { "ascending line numbers" } else { diagnostics.clone() })
+    let lines = independent_diagnostics_551(text, diagnostics)?.lines()
     compare_rule(mut report, "diagnostic count", "${expected.len()}", "${lines.len()}")
-    for i in 0..expected.len() {
-        let (line, reason) = expected[i]
-        let actual = lines.get_cloned(i) ?? "missing"
-        let matches = actual.starts_with("tree.ged:$line:") && actual.contains(reason)
-        compare_rule(mut report, "diagnostic ${i + 1}", "tree.ged:$line: $reason",
-            if matches { "tree.ged:$line: $reason" } else { actual.clone() })
+    for (line, reason) in expected {
+        let actual = for diagnostic in lines {
+            if diagnostic.starts_with("tree.ged:$line:") { break diagnostic.clone() }
+        } else { "missing" }
+        compare_rule(mut report, "line $line", reason, if actual.contains(reason) { reason.clone() } else { actual.clone() })
     }
     finish_report(report, "5.5.1 diagnostic locations")
 }
