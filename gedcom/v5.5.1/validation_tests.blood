@@ -113,18 +113,6 @@ test "5.5.1 pp. 44 and 77–79 validate and inspect enforce ASCII across the tra
     finish_gedcom_report(report, "5.5.1 ASCII transmission")
 }
 
-priv fn compare_file_value_error_551(mut report: Report, rule: str, error: Option<Problem>, line: u64,
-    tag: str, primitive: str) {
-    let expected = "line $line invalid $tag ($primitive)"
-    let actual = match error {
-        .Some(issue) if issue.line == line && issue.kind is .Legacy { rule: .InvalidValue { tag: name, primitive: kind, .. } }
-            && name == tag && kind == primitive => expected.clone(),
-        .Some(issue) => "line ${issue.line} ${issue.message}",
-        .None => "no error"
-    }
-    compare_rule(mut report, rule, expected, actual)
-}
-
 test "5.5.1 pp. 10, 23 and 78 recover declarations with malformed levels or trailing spaces" {
     let report = Report {}
     let file = legacy_document("0 @N@ NOTE Caf{accent}e\n0 @I@ INDI\n1 SEX X\n").replace("UTF-8", "ANSEL")
@@ -150,12 +138,12 @@ test "5.5.1 pp. 10, 23 and 78 recover declarations with malformed levels or trai
         if replacement.starts_with("0") {
             compare_problem(mut report, tag, "level", errors.get_cloned(0), line, .InvalidLevel)
         } else if line == 5 {
-            compare_file_value_error_551(mut report, tag, errors.get_cloned(0), line, "VERS", "VERSION_NUMBER")
+            compare_value_error_551(mut report, tag, errors.get_cloned(0), line, "VERS", "VERSION_NUMBER")
         } else {
-            compare_file_value_error_551(mut report, tag, errors.get_cloned(0), line, "CHAR", "CHARACTER_SET")
+            compare_value_error_551(mut report, tag, errors.get_cloned(0), line, "CHAR", "CHARACTER_SET")
         }
         let body_line: u64 = if replacement.contains("\n") { 13 } else { 12 }
-        compare_file_value_error_551(mut report, tag, errors.get_cloned(1), body_line, "SEX", "SEX_VALUE")
+        compare_value_error_551(mut report, tag, errors.get_cloned(1), body_line, "SEX", "SEX_VALUE")
     }
     finish_gedcom_report(report, "5.5.1 header recovery")
     assert report.rules.len() == 7
@@ -228,9 +216,9 @@ test "5.5.1 pp. 11–14, 23–24 and 77–79 recover header declarations across 
                     compare_problem(mut report, rule, text, errors.get_cloned(0), line, .ForbiddenCharacter)
                 } else {
                     let field = if left == "VERS" { "VERSION_NUMBER" } else { "CHARACTER_SET" }
-                    compare_file_value_error_551(mut report, rule, errors.get_cloned(0), line, left, field)
+                    compare_value_error_551(mut report, rule, errors.get_cloned(0), line, left, field)
                 }
-                compare_file_value_error_551(mut report, rule, errors.get_cloned(1), 12, "SEX", "SEX_VALUE")
+                compare_value_error_551(mut report, rule, errors.get_cloned(1), 12, "SEX", "SEX_VALUE")
             }
         }
     }
@@ -291,7 +279,8 @@ test "5.5.1 pp. 11 and 64 only damage within the identifier affects uniqueness" 
             }
             let rule = "$format $first"
             let errors = file_errors_551(bytes) catch {
-                std.Malformed { .. } => {
+                std.Malformed { at } => {
+                    report.context_errors.push_entry("damaged file treated as UTF-8 at byte $at", rule.clone())
                     let units = match format {
                         "UTF-16LE" => Units551.Little,
                         "UTF-16BE" => Units551.Big,

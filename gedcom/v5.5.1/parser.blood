@@ -53,6 +53,10 @@ priv fn decode_text_551(value: str, line: u64, preserve_escapes: bool, mut missi
     move decoded
 }
 
+priv fn pointer_prefix_551(value: str) -> bool {
+    value.starts_with("@") && !value.starts_with("@@") && !value.starts_with("@#")
+}
+
 priv fn value_551(raw: str, end: u64, tag: str, line: u64, record: str, mut missing_space: bool)
     -> (str, bool) fails { Problem } {
     if end == raw.len() { return ("", false) }
@@ -61,7 +65,7 @@ priv fn value_551(raw: str, end: u64, tag: str, line: u64, record: str, mut miss
         if c < 32 || c == 127 { fail problem(line, .ForbiddenCharacter) }
     }
     if value.is_empty() { fail problem(line, .MissingValue { tag: tag.clone() }) }
-    if value.starts_with("@") && !value.starts_with("@@") && !value.starts_with("@#") {
+    if pointer_prefix_551(value) {
         let pointer = if value.starts_with("@!") && value.len() > 3 && !record.is_empty() {
             "${record[0..record.len() - 1]}${value[1..value.len()]}"
         } else { raw[end + 1..raw.len()].clone() }
@@ -94,7 +98,8 @@ priv fn parse_line_551(raw: str, line: u64, record: str, mut missing_space: bool
     let (value, pointer) = value_551(raw, end, tag, line, if level == 0 { xref } else { record }, mut missing_space) catch {
         Problem { kind, .. } => {
             problems.push(problem(line, kind.clone()))
-            return Structure { line, level, xref: move xref, tag: raw[start..end].clone(), value: "", pointer: false, damaged_value: true }
+            let pointer = end < raw.len() && pointer_prefix_551(raw[end + 1..raw.len()])
+            return Structure { line, level, xref: move xref, tag: raw[start..end].clone(), value: "", pointer, damaged_value: true }
         }
     }
     let relative_pointer = pointer && raw[end + 1..raw.len()].starts_with("@!")
