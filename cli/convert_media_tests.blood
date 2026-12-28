@@ -1,0 +1,47 @@
+namespace cognation
+
+test "GEDCOM 7 section 2.12 local media filenames with colons survive URL decoding" {
+    let report = Report {}
+    for name in ["1900: Smith %20.jpg", "1900: Smith #1.jpg", "Portrait: John.jpg"] {
+        for prefix in ["", "./"] {
+            let path = "$prefix$name"
+            let inline = "0 @I@ INDI\n1 OBJE\n2 FILE $path\n3 FORM jpg\n"
+            let record = "0 @M@ OBJE\n1 FILE $path\n2 FORM jpg\n"
+            provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+                std.sys.Fs.make_dir_all("tree")?
+                std.sys.write_text("tree/$name", "photo")?
+                std.sys.write_text("tree/in.ged", legacy_document("$inline$record"))?
+                compare_rule(mut report, "$path input", "0", "${run(["validate", "tree/in.ged"])?}")
+                if run(["convert", "tree/in.ged", "tree/out.ged"])? != 0 {
+                    compare_rule(mut report, path, "conversion", std.sys.Stdio.Capture.stderr_text()?)
+                    continue
+                }
+                compare_rule(mut report, "$path output", "0", "${run(["validate", "tree/out.ged"])?}")
+                let doc = parse_file_7(std.sys.Fs.read_text("tree/out.ged")?)
+                let files = doc.nodes.filter { node => node.tag == "FILE" }
+                compare_rule(mut report, "$path links", "2", "${files.len()}")
+                for file in files {
+                    let decoded = local_file_name(file.value) ?? ""
+                    compare_rule(mut report, "$path line ${file.line}", path, decoded)
+                    compare_rule(mut report, file.value, "photo", std.sys.Fs.read_text(std.path.normalize("tree/$decoded")) ?? "missing")
+                }
+            }
+        }
+    }
+    finish_report(report, "GEDCOM 7 §2.12 and RFC 3986 §3.1")
+}
+
+test "GEDCOM 7 section 2.12 reports ambiguous local paths and unsupported URLs" {
+    let report = Report {}
+    for (path, reason) in [("Portrait: John.jpg", "prefix it with ./"), ("custom://example.org/photo.jpg", "Unsupported media URL")] {
+        expect_conversion_error(mut report, legacy_document("0 @M@ OBJE\n1 FILE $path\n2 FORM jpg\n"), 11, reason)?
+    }
+    finish_report(report, "GEDCOM 7 §2.12")
+}
+
+test "migration guide media aliases still require a valid FORM and parent" {
+    let report = Report {}
+    expect_conversion_error(mut report, legacy_document("0 @M@ OBJE\n1 FILE f.jpg\n2 FORM jpg2\n"), 12, "MULTIMEDIA_FORMAT")?
+    expect_conversion_error(mut report, legacy_document("0 @I@ INDI\n1 BIRT\n2 FORM jpeg\n"), 12, "FORM is not allowed under BIRT")?
+    finish_report(report, "https://gedcom.io/migrate/#non-pointer-obje-substructures")
+}

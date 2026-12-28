@@ -1,0 +1,69 @@
+namespace cognation
+
+priv enum GuideInput {
+    Valid,
+    InvalidValue { line: u64, tag: str, primitive: str },
+    Problem { line: u64, kind: ProblemKind },
+}
+
+// The guide's fragments need a header, submitter and trailer.
+priv fn guide_example(mut report: Report, rule: str, records: str, expected: str,
+    reviews: Vec<str> = [], input: GuideInput = .Valid, source_header: str = "", target_header: str = "")
+    fails { std.sys.IoError } {
+    let source = if source_header.is_empty() { legacy_document(records) }
+        else { "$source_header$SUBMITTER_551${records}0 TRLR\n" }
+    let header = if target_header.is_empty() { "1 SOUR Test\n1 SUBM @S@\n" } else { target_header.clone() }
+    let target = versioned_document("7.0", "$header$SUBMITTER_551$expected")
+    let input_errors = violations(source)?
+    match input {
+        .Valid => compare_problem_kinds(mut report, rule, source, input_errors, []),
+        .Problem { line, kind } => compare_single_problem_551(mut report, rule, source, input_errors, line, kind),
+        .InvalidValue { line, tag, primitive } =>
+            compare_invalid_value_551(mut report, rule, source, input_errors, line, tag, primitive)
+    }
+    let .Some(result) = converted_example(mut report, rule, source)? else { return }
+    if target != result.text {
+        let wanted = target.split("\n")
+        let actual = result.text.split("\n")
+        let i: u64 = 0
+        while i < wanted.len() && i < actual.len() && wanted[i] == actual[i] { i += 1 }
+        let line = "output line ${i + 1}"
+        compare_rule(mut report, rule, "$line ${wanted.get_cloned(i) ?? "<end>"}", "$line ${actual.get_cloned(i) ?? "<end>"}")
+    }
+    if reviews.is_empty() {
+        for issue in result.issues { compare_rule(mut report, rule, "no review needed", issue.message) }
+    }
+    for review in reviews {
+        if !result.issues.any({ issue => issue.message.contains(review) }) {
+            compare_rule(mut report, rule, "review mentioning $review", "missing")
+        }
+    }
+}
+
+priv fn converted_example(mut report: Report, rule: str, source: str) -> Option<Conversion>
+    fails { std.sys.IoError } {
+    provide { std.sys.MemFs, std.sys.Random.Fixed, NoImages } {
+        let result = convert_551(source, header_551(source), false) catch {
+            Violations { problems } => {
+                for p in problems { compare_rule(mut report, rule, "valid source", "line ${p.line} ${p.message}") }
+                return .None
+            },
+            _ => ?
+        }
+        if result.blocked {
+            for issue in result.issues {
+                if issue.blocking { compare_rule(mut report, rule, "convertible", "line ${issue.line} ${issue.message}") }
+            }
+            return .None
+        }
+        let checked = validate(result.text) catch {
+            Violations { problems } => {
+                for p in problems { compare_rule(mut report, rule, "valid output", "line ${p.line} ${p.message}") }
+                return .None
+            },
+            _ => ?
+        }
+        compare_rule(mut report, rule, "7.0", checked.version)
+        .Some(move result)
+    }
+}

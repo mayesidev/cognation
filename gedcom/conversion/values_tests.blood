@@ -1,0 +1,124 @@
+namespace cognation
+
+test "migration guide SEX maps initial letters and defaults to U" {
+    let report = Report {}
+    let cases = [("M", "M"), ("f", "F"), ("U", "U"), ("Male", "M"), ("Female", "F"),
+        ("Unknown", "U"), ("X", "X"), ("x-other", "X"), ("other", "U")]
+    for (value, code) in cases {
+        let strict = value == "M" || value == "f" || value == "U"
+        let input: GuideInput = if strict { .Valid } else { .InvalidValue { line: 11, tag: "SEX", primitive: "SEX_VALUE" } }
+        guide_example(mut report, "SEX $value", "0 @I@ INDI\n1 SEX $value\n", "0 @I@ INDI\n1 SEX $code\n",
+            if strict { [] } else { ["SEX"] }, input)?
+    }
+    finish_report(report, "https://gedcom.io/migrate/#sex-values")
+}
+
+test "migration guide EXID keeps each identifier tied to the issuing system" {
+    let report = Report {}
+    let source = legacy_header_551().replace("SOUR Test", "SOUR MySystem")
+    let base = "https://gedcom.io/terms/v7/"
+    guide_example(mut report, "AFN RIN RFN", "0 @5@ INDI\n1 AFN 123456789\n1 RIN 9876\n1 RFN Resource:5431\n",
+        "0 @5@ INDI\n1 EXID 123456789\n2 TYPE ${base}AFN\n1 EXID 9876\n2 TYPE ${base}RIN#MySystem\n1 EXID 5431\n2 TYPE ${base}RFN#Resource\n",
+        [], .Valid, source, "1 SOUR MySystem\n1 SUBM @S@\n")?
+    // GEDCOM 5.5.1 pp. 57 and 63 reserve the resource prefix for INDI.RFN.
+    let submitter = "0 @A@ SUBM\n1 NAME Pat\n"
+    for number in ["ABC:123", "ABC:", "123"] {
+        guide_example(mut report, "SUBM.RFN $number", "${submitter}1 RFN $number\n0 @I@ INDI\n1 RFN ABC:123\n",
+            "${submitter}1 EXID $number\n2 TYPE ${base}RFN\n0 @I@ INDI\n1 EXID 123\n2 TYPE ${base}RFN#ABC\n")?
+    }
+    finish_report(report, "https://gedcom.io/migrate/#afn-rfn-rin")
+}
+
+test "migration guide RELA keeps the relationship wording with its ROLE" {
+    let report = Report {}
+    let person = "0 @I1@ INDI\n1 ASSO @I2@\n"
+    let other = "0 @I2@ INDI\n1 NAME Jo\n"
+    let entries = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerationsets")? }
+    let (sets, _) = enumeration_sets(entries)
+    for role in sets.get("enumset-ROLE")? {
+        let phrase = if role == "OTHER" { "3 PHRASE OTHER\n" } else { "" }
+        guide_example(mut report, role, "${person}2 RELA $role\n$other",
+            "${person}2 ROLE $role\n$phrase$other")?
+    }
+    // GEDCOM 7 §3.4 ROLE uses MULTIPLE for siblings from the same pregnancy.
+    for (relation, role) in [("Witness", "WITN"), ("Honorary uncle", "OTHER"),
+        ("Son", "CHIL"), ("Daughter", "CHIL"), ("Officiant", "OFFICIATOR"),
+        ("Twin", "MULTIPLE"), ("Triplet", "MULTIPLE"), ("Quadruplet", "MULTIPLE"),
+        ("Quintuplet", "MULTIPLE"), ("Sextuplet", "MULTIPLE")] {
+        guide_example(mut report, relation, "${person}2 RELA $relation\n$other",
+            "${person}2 ROLE $role\n3 PHRASE $relation\n$other")?
+    }
+    finish_report(report, "https://gedcom.io/migrate/#rela")
+}
+
+test "migration guide ordinance status renames preserve dates and leave STILLBORN unchanged" {
+    let report = Report {}
+    let date = "3 DATE 1 JAN 1900\n"
+    for (record, old, new) in [("FAM\n1 SLGS", "DNS/CAN", "DNS_CAN"), ("INDI\n1 BAPL", "PRE-1970", "PRE_1970")] {
+        let prefix = "0 @A@ $record\n2 STAT"
+        guide_example(mut report, old, "$prefix $old\n$date", "$prefix $new\n$date")?
+    }
+    let sealing = "0 @I@ INDI\n1 SLGC\n2 FAMC @F@\n2 STAT STILLBORN\n3 DATE 1 JAN 1900\n0 @F@ FAM\n1 NCHI 1\n"
+    guide_example(mut report, "SLGC.STAT is not an age", sealing, sealing)?
+    finish_report(report, "https://gedcom.io/migrate/#ordinance-status-values")
+}
+
+test "migration guide FAMC.STAT, NAME.TYPE, PEDI and RESN use uppercase values" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n"
+    let child = "0 @F@ FAM\n1 CHIL @I@\n${person}1 FAMC @F@\n"
+    let entries = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerationsets")? }
+    let (sets, _) = enumeration_sets(entries)
+    for (kind, parent, tag) in [("FAMC-STAT", child.clone(), "2 STAT"), ("PEDI", child, "2 PEDI"),
+        ("NAME-TYPE", "${person}1 NAME Jo\n", "2 TYPE"), ("RESN", person, "1 RESN")] {
+        for code in sets.get("enumset-$kind")? {
+            // GEDCOM 5.5.1 p. 57 has no PEDI other.
+            if kind == "PEDI" && code == "OTHER" { continue }
+            let old = std.text.ascii_lower_str(code)
+            let review: Vec<str> = match code {
+                "PRIVACY" => ["PRIVACY"],
+                "SEALING" => ["SLGC"],
+                "OTHER" => ["PHRASE"],
+                _ => []
+            }
+            guide_example(mut report, "$kind $code", "$parent$tag $old\n", "$parent$tag $code\n", review)?
+        }
+    }
+    finish_report(report, "https://gedcom.io/migrate/#famcstat-nametype-pedi-resn-values")
+}
+
+test "GEDCOM 7 section 3.4 preserves declared events and attributes in citations and recorded event lists" {
+    let report = Report {}
+    let entries = provide { std.sys.SystemFs, std.sys.SystemProcess } { declarations("enumerationsets")? }
+    let (sets, _) = enumeration_sets(entries)
+    for code in sets.get("enumset-EVENATTR")? {
+        let citation = "0 @I@ INDI\n1 SOUR @B@\n2 EVEN $code\n0 @B@ SOUR\n1 TITL Book\n"
+        let source = "0 @B@ SOUR\n1 DATA\n2 EVEN $code\n"
+        guide_example(mut report, "citation $code", citation, citation)?
+        guide_example(mut report, "record $code", source, source)?
+    }
+    finish_report(report, "GEDCOM 5.5.1 p. 48 and GEDCOM 7 §3.4 EVENATTR")
+}
+
+test "GEDCOM 7 section 2.3 permits event extensions in citations and recorded event lists" {
+    let report = Report {}
+    let citation = "0 @I@ INDI\n1 SOUR @B@\n2 EVEN _BOND\n0 @B@ SOUR\n1 TITL Book\n"
+    let source = "0 @B@ SOUR\n1 DATA\n2 EVEN BIRT, _BOND\n"
+    guide_example(mut report, "citation", citation, citation, ["_BOND"])?
+    guide_example(mut report, "record", source, source, ["_BOND"])?
+    finish_report(report, "GEDCOM 5.5.1 p. 48 and GEDCOM 7 §2.3")
+}
+
+test "migration guide name pieces distinguish alternatives from compound names" {
+    let report = Report {}
+    let name = "0 @I@ INDI\n1 NAME Velislava Velcheva /Marinova/\n2 GIVN Velislava Velcheva\n"
+    guide_example(mut report, "alternatives", "${name}2 SURN Marinova, Marinov, Marinovi\n",
+        "${name}2 SURN Marinova\n2 SURN Marinov\n2 SURN Marinovi\n", ["SURN"])?
+    let juan = "0 @I@ INDI\n1 NAME Juan /Hernandez Martinez/\n2 GIVN Juan\n"
+    guide_example(mut report, "compound", "${juan}2 SURN Hernandez, Martinez\n", "${juan}2 SURN Hernandez Martinez\n", ["SURN"])?
+    guide_example(mut report, "articles", "0 @I@ INDI\n1 NAME /de la Cruz/\n2 SPFX de, la\n",
+        "0 @I@ INDI\n1 NAME /de la Cruz/\n2 SPFX de la\n", ["SPFX"])?
+    guide_example(mut report, "multiword alternatives", "0 @I@ INDI\n1 NAME /de la Cruz/\n2 SURN de la Cruz, del Rio\n",
+        "0 @I@ INDI\n1 NAME /de la Cruz/\n2 SURN de la Cruz\n2 SURN del Rio\n", ["SURN"])?
+    finish_report(report, "https://gedcom.io/migrate/#name-piece-values")
+}

@@ -1,0 +1,44 @@
+namespace cognation
+
+test "migration guide SUBN keeps the header pointer and submission record together" {
+    let report = Report {}
+    let submission = legacy_header_551().replace("1 GEDC", "1 SUBN @A@\n1 GEDC")
+    guide_example(mut report, "SUBN", "0 @A@ SUBN\n1 SUBM @S@\n1 FAMF Tree\n", "0 @A@ _SUBN\n1 SUBM @S@\n1 FAMF Tree\n",
+        ["_SUBN"], .Valid, submission, "1 SOUR Test\n1 SUBM @S@\n1 _SUBN @A@\n")?
+    finish_report(report, "https://gedcom.io/migrate/#subn")
+}
+
+test "migration guide NOTE_RECORD preserves the name link, citation and change date" {
+    let report = Report {}
+    let name = "0 @I8@ INDI\n1 NAME Gordon\n"
+    let note = "From the Scottish surname Gordon, of uncertain origin"
+    let title = "Wikipedia \"Gordon_(given_name)\", retrieved JAN 2021"
+    let change = "1 CHAN\n2 DATE 5 JAN 2021\n"
+    guide_example(mut report, "shared note with corrected NAME and CHAN",
+        "${name}2 NOTE @N1@\n0 @N1@ NOTE $note\n1 SOUR $title\n$change",
+        "${name}2 SNOTE @N1@\n0 @N1@ SNOTE $note\n1 SOUR @C1@\n${change}0 @C1@ SOUR\n1 TITL $title\n")?
+    finish_report(report, "https://gedcom.io/migrate/#note_record")
+}
+
+test "migration guide inline SOUR keeps the event linked to the new source and its text" {
+    let report = Report {}
+    let event = "0 @I@ INDI\n1 DEAT\n2 DATE 1910\n"
+    let letter = "Letter from Alice Smith, 13 April 1946"
+    let text = "My father passed away back in 1910."
+    guide_example(mut report, "source description", "${event}2 SOUR $letter\n3 TEXT $text\n",
+        "${event}2 SOUR @C1@\n0 @C1@ SOUR\n1 TITL $letter\n1 TEXT $text\n")?
+    finish_report(report, "https://gedcom.io/migrate/#non-pointer-sour-substructures")
+}
+
+test "migration guide non-pointer SOUR and OBJE preserve citation details and grouped media" {
+    let report = Report {}
+    let records = "0 @I@ INDI\n1 DEAT\n2 SOUR Letter from Al\n3 CONC ice\n3 TEXT First\n4 CONT Second\n3 QUAY 2\n"
+    records.push("3 OBJE\n4 FILE media/Jo Lee.jpg\n5 FORM jpg\n6 MEDI photo\n4 FILE b.tif\n5 FORM tif\n4 TITL Jo\n")
+    let citation = "0 @I@ INDI\n1 DEAT\n2 SOUR @C1@\n3 QUAY 2\n3 OBJE @C2@\n"
+    let source = "0 @C1@ SOUR\n1 TITL Letter from Alice\n1 TEXT First\n2 CONT Second\n"
+    let media = "0 @C2@ OBJE\n1 FILE media/Jo%20Lee.jpg\n2 FORM image/jpeg\n3 MEDI PHOTO\n2 TITL Jo\n1 FILE b.tif\n2 FORM image/tiff\n2 TITL Jo\n"
+    guide_example(mut report, "inline evidence", records, "$citation$source$media")?
+    guide_example(mut report, "multiple excerpts", "0 @I@ INDI\n1 SOUR Diary\n2 TEXT One\n2 TEXT Two\n",
+        "0 @I@ INDI\n1 SOUR @C1@\n2 DATA\n3 TEXT One\n3 TEXT Two\n0 @C1@ SOUR\n1 TITL Diary\n")?
+    finish_report(report, "https://gedcom.io/migrate/#non-pointer-sour-substructures")
+}

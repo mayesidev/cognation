@@ -75,9 +75,11 @@ Cognation creates a validated GEDCOM 7 copy without overwriting existing
 files. Keep both files in the same directory so relative media links
 continue to work.
 
-Review messages point to lines in the original file. See the
-[conversion notes](gedcom/conversion/README.md) for accepted legacy
-spellings and details to check before sharing the copy.
+Conversion follows the [FamilySearch migration guide](https://gedcom.io/migrate/).
+It accepts some legacy spellings that `validate` rejects and flags them
+for review. Use the reported line numbers to check the original file.
+Before sharing, check flagged sources for private information. GEDCOM 7
+source records cannot carry access restrictions.
 
 If validation or conversion fails, Cognation writes no file. Correct the
 reported problems and try again.

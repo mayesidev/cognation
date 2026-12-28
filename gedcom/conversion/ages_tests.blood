@@ -13,21 +13,21 @@ test "migration guide stillbirth respects existing birth types and death ages in
     let report = Report {}
     let person = "0 @I@ INDI\n"
     guide_example(mut report, "death age", "${person}1 DEAT\n2 AGE STILLBORN\n",
-        "${person}1 BIRT\n2 TYPE Stillborn\n1 DEAT\n2 AGE 0y\n2 NOTE Stillborn\n", "stillbirth")?
+        "${person}1 BIRT\n2 TYPE Stillborn\n1 DEAT\n2 AGE 0y\n2 NOTE Stillborn\n", ["stillbirth"])?
     let source = "1 BURI\n2 AGE STILLBORN\n"
     let result = "1 BURI\n2 NOTE Stillborn\n"
     let inferred = "1 BIRT\n2 TYPE Stillborn\n1 DEAT\n2 AGE 0y\n"
-    guide_example(mut report, "missing events", "$person$source", "$person$inferred$result", "stillbirth")?
+    guide_example(mut report, "missing events", "$person$source", "$person$inferred$result", ["stillbirth"])?
     let first = "1 BIRT\n2 DATE 1900\n1 DEAT\n2 DATE 1900\n"
     let other = "1 BIRT\n2 TYPE Twin\n1 DEAT\n2 AGE 2d\n"
     for events in ["$first$other", "$other$first"] {
-        guide_example(mut report, "existing $events", "$person$events$source", "$person$events$result", "Reconcile")?
+        guide_example(mut report, "existing $events", "$person$events$source", "$person$events$result", ["Kept this birth type", "Kept this death age", "Reconcile"])?
     }
     guide_example(mut report, "birth type already present", "${person}1 BIRT\n2 TYPE Twin\n$source",
-        "${person}1 DEAT\n2 AGE 0y\n1 BIRT\n2 TYPE Twin\n$result", "Reconcile")?
+        "${person}1 DEAT\n2 AGE 0y\n1 BIRT\n2 TYPE Twin\n$result", ["Reconcile"])?
     let marked = "1 BIRT\n2 AGE STILLBORN\n1 DEAT\n2 AGE STILLBORN\n"
     let notes = "1 BIRT\n2 NOTE Stillborn\n1 DEAT\n2 NOTE Stillborn\n"
-    guide_example(mut report, "conflicting accounts", "$person$marked$other", "$person$notes$other", "Reconcile")?
+    guide_example(mut report, "conflicting accounts", "$person$marked$other", "$person$notes$other", ["Kept this birth type", "Kept this death age", "Reconcile"])?
     finish_report(report, "https://gedcom.io/migrate/#age-words")
 }
 
@@ -41,12 +41,12 @@ test "stillbirth details stay with the dated account that supplied the age" {
         let kept = "1 $tag\n2 DATE 1 JAN 1900\n2 SOUR"
         let converted = "1 $tag\n2 $detail\n2 DATE 1 JAN 1880\n2 NOTE Stillborn\n2 SOUR"
         guide_example(mut report, "$tag A then B", "$person$a$b",
-            "$person$missing$kept @C1@\n$converted @C2@\n0 @C1@ SOUR\n1 TITL Register A\n0 @C2@ SOUR\n1 TITL Register B\n", "stillbirth")?
+            "$person$missing$kept @C1@\n$converted @C2@\n0 @C1@ SOUR\n1 TITL Register A\n0 @C2@ SOUR\n1 TITL Register B\n", ["stillbirth"])?
         guide_example(mut report, "$tag B then A", "$person$b$a",
-            "$person$missing$converted @C1@\n$kept @C2@\n0 @C1@ SOUR\n1 TITL Register B\n0 @C2@ SOUR\n1 TITL Register A\n", "stillbirth")?
+            "$person$missing$converted @C1@\n$kept @C2@\n0 @C1@ SOUR\n1 TITL Register B\n0 @C2@ SOUR\n1 TITL Register A\n", ["stillbirth"])?
         let marked = "1 $tag\n2 AGE STILLBORN\n"
         let result = "1 $tag\n2 $detail\n2 NOTE Stillborn\n"
-        guide_example(mut report, "$tag both marked", "$person$marked$marked", "$person$missing$result$result", "stillbirth")?
+        guide_example(mut report, "$tag both marked", "$person$marked$marked", "$person$missing$result$result", ["stillbirth"])?
     }
     finish_report(report, "GEDCOM 5.5.1 pp. 20–21, GEDCOM 7 AGE and https://gedcom.io/migrate/#age-words")
 }
@@ -63,12 +63,12 @@ test "GEDCOM 7 EVENT_DETAIL attaches a derived stillbirth detail only to a uniqu
         let inferred = "1 $target\n2 $detail\n2 DATE 1 JAN 1880\n2 SOUR @A@\n"
         let conflict = "1 $target\n2 DATE 1 JAN 1980\n2 SOUR @B@\n"
         guide_example(mut report, "$target last", "$input$conflict$match_date$sources",
-            "$output$conflict$inferred$sources", "stillbirth")?
+            "$output$conflict$inferred$sources", ["stillbirth"])?
         guide_example(mut report, "$target first", "$input$match_date$conflict$sources",
-            "$output$inferred$conflict$sources", "stillbirth")?
+            "$output$inferred$conflict$sources", ["stillbirth"])?
         for uncertain in [conflict, "$match_date$match_date", "1 $target\n2 DATE 1880\n"] {
             guide_example(mut report, "$target $uncertain", "$input$uncertain$sources",
-                "$output$uncertain$sources", "matching $target")?
+                "$output$uncertain$sources", ["matching $target"])?
         }
     }
     finish_report(report, "GEDCOM 7 EVENT_DETAIL and https://gedcom.io/migrate/#age-words")
@@ -83,12 +83,12 @@ test "migration guide family-event stillbirth applies only to the identified spo
         let family = "0 @F@ FAM\n1 $role @I@\n1 $other @J@\n1 MARR\n2 $role\n"
         let input = "${family}3 AGE STILLBORN\n"
         let output = "${family}3 AGE\n4 PHRASE STILLBORN\n"
-        guide_example(mut report, "$role forward", "$input$person$links", "$output$person$facts$links", "spouse link")?
-        guide_example(mut report, "$role backward", "$person$links$input", "$person$facts$links$output", "spouse link")?
+        guide_example(mut report, "$role forward", "$input$person$links", "$output$person$facts$links", ["spouse link"])?
+        guide_example(mut report, "$role backward", "$person$links$input", "$person$facts$links$output", ["spouse link"])?
         let known = "${person}1 BIRT\n2 TYPE Twin\n1 DEAT\n2 AGE 2d\n$links"
-        guide_example(mut report, "$role conflicting", "$known$input", "$known$output", "Reconcile")?
+        guide_example(mut report, "$role conflicting", "$known$input", "$known$output", ["Kept this birth type", "Kept this death age", "Reconcile"])?
         let unknown = "${person}1 NAME Someone\n0 @F@ FAM\n1 MARR\n2 $role\n"
-        guide_example(mut report, "$role missing", "${unknown}3 AGE STILLBORN\n", "${unknown}3 AGE\n4 PHRASE STILLBORN\n", "No $role link")?
+        guide_example(mut report, "$role missing", "${unknown}3 AGE STILLBORN\n", "${unknown}3 AGE\n4 PHRASE STILLBORN\n", ["No $role link"])?
     }
     finish_report(report, "https://gedcom.io/migrate/#age-words")
 }

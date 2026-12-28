@@ -25,49 +25,10 @@ test "convert refuses to overwrite either input or existing destination" {
             let before = std.sys.Fs.read_text(path)?
             let status = run(["convert", "input.ged", path.clone()])?
             compare_rule(mut report, path, "2", "$status")
+            let message = std.sys.Stdio.Capture.stderr_text()?
+            if !message.starts_with("$path: file exists") { compare_rule(mut report, path, "file exists", message) }
             compare_rule(mut report, path, before, std.sys.Fs.read_text(path)?)
         }
     }
     finish_report(report, "exclusive output")
-}
-
-test "convert checks 5.5.1 pointers before rewriting and rejects other versions" {
-    let report = Report {}
-    let cases = [(legacy_document("0 @I@ INDI\n1 FAMC @F@\n"), "in.ged:11:"), (document(""), "requires a GEDCOM 5.5.1")]
-    for (text, expected) in cases {
-        provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
-            std.sys.write_text("in.ged", text)?
-            let status = run(["convert", "in.ged", "out.ged"])?
-            let error = std.sys.Stdio.Capture.stderr_text()?
-            compare_rule(mut report, expected, "1", "$status")
-            if !error.contains(expected) { compare_rule(mut report, expected, expected, error) }
-            compare_rule(mut report, expected, "false", "${std.sys.Fs.exists("out.ged")?}")
-        }
-    }
-    finish_report(report, "conversion input validation")
-}
-
-test "GEDCOM 7 SOURCE_RECORD cycles prevent conversion and identify both source lines" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
-        let records = "0 @N@ NOTE Research\n1 SOUR @B@\n0 @B@ SOUR\n1 TITL Book\n1 NOTE @N@\n"
-        std.sys.write_text("in.ged", legacy_document(records))?
-        assert run(["validate", "in.ged"])? == 0
-        assert run(["convert", "in.ged", "out.ged"])? == 1
-        let error = std.sys.Stdio.Capture.stderr_text()?
-        assert error.contains("in.ged:14:") && error.contains("line 10") && error.contains("break the cycle")
-        assert !std.sys.Fs.exists("out.ged")?
-    }
-}
-
-test "convert reports reviewable changes with original line numbers and remedies" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
-        let records = "0 @I@ INDI\n1 EVEN\n2 DATE BET 1900 AND 1880\n1 _CUSTOM private\n"
-        std.sys.write_text("in.ged", legacy_document(records))?
-        assert run(["convert", "in.ged", "out.ged"])? == 0
-        let error = std.sys.Stdio.Capture.stderr_text()?
-        assert error.contains("in.ged:11: review:") && error.contains("TYPE")
-        assert error.contains("in.ged:12: review:") && error.contains("Verify")
-        assert error.contains("in.ged:13: review:") && error.contains("_CUSTOM")
-        assert std.sys.Fs.read_text("out.ged")?.contains("2 DATE BET 1880 AND 1900\n1 _CUSTOM private")
-    }
 }

@@ -14,7 +14,7 @@ test "GEDCOM 7 RESN follows promoted media and warns when a new source cannot ca
     ] {
         let converted = prefix.replace("confidential", "CONFIDENTIAL").replace("locked", "LOCKED")
         guide_example(mut report, scope, "$person$prefix$evidence",
-            "$person$converted${records}1 RESN $restrictions\n$file", "SOUR @C1@")?
+            "$person$converted${records}1 RESN $restrictions\n$file", ["SOUR @C1@", "RESN $restrictions", "before sharing"])?
     }
     let shared = "2 SOUR @B@\n2 OBJE @M@\n0 @B@ SOUR\n1 TITL Shared\n0 @M@ OBJE\n$file"
     guide_example(mut report, "existing records", "${person}1 BIRT\n2 RESN confidential\n${shared.replace("image/jpeg", "jpg")}",
@@ -28,25 +28,25 @@ test "GEDCOM 7 RESN protects stillbirth details inferred from a restricted event
     let burial = "1 BURI\n2 DATE 1 JAN 1880\n2 RESN confidential\n2 AGE STILLBORN\n"
     let retained = "1 BURI\n2 DATE 1 JAN 1880\n2 RESN CONFIDENTIAL\n2 NOTE Stillborn\n"
     let facts = "1 BIRT\n2 RESN CONFIDENTIAL\n2 TYPE Stillborn\n1 DEAT\n2 RESN CONFIDENTIAL\n2 AGE 0y\n"
-    guide_example(mut report, "new events", "$person$burial", "$person$facts$retained", "stillbirth")?
+    guide_example(mut report, "new events", "$person$burial", "$person$facts$retained", ["stillbirth"])?
     let other = "1 CREM\n2 AGE STILLBORN\n"
     let note = "1 CREM\n2 NOTE Stillborn\n"
-    guide_example(mut report, "public evidence last", "$person$burial$other", "$person$facts$retained$note", "stillbirth")?
-    guide_example(mut report, "public evidence first", "$person$other$burial", "$person$facts$note$retained", "stillbirth")?
+    guide_example(mut report, "public evidence last", "$person$burial$other", "$person$facts$retained$note", ["stillbirth"])?
+    guide_example(mut report, "public evidence first", "$person$other$burial", "$person$facts$note$retained", ["stillbirth"])?
     let public = "1 BIRT\n2 DATE 1 JAN 1880\n1 DEAT\n2 DATE 1 JAN 1880\n"
-    guide_example(mut report, "existing public events", "$person$public$burial", "$person$public$retained", "restriction")?
+    guide_example(mut report, "existing public events", "$person$public$burial", "$person$public$retained", ["matching BIRT", "matching DEAT"])?
     let marked = "1 BIRT\n2 DATE 1 JAN 1880\n2 RESN confidential\n2 AGE STILLBORN\n"
     let kept = "1 BIRT\n2 TYPE Stillborn\n2 DATE 1 JAN 1880\n2 RESN CONFIDENTIAL\n2 NOTE Stillborn\n"
     let death = "1 DEAT\n2 DATE 1 JAN 1880\n"
     guide_example(mut report, "public matching death", "$person$marked$death",
-        "$person$kept$death", "CONFIDENTIAL restriction")?
+        "$person$kept$death", ["CONFIDENTIAL restriction"])?
     guide_example(mut report, "restricted matching death", "$person$marked${death}2 RESN confidential\n",
-        "$person${kept}1 DEAT\n2 AGE 0y\n2 DATE 1 JAN 1880\n2 RESN CONFIDENTIAL\n", "stillbirth")?
+        "$person${kept}1 DEAT\n2 AGE 0y\n2 DATE 1 JAN 1880\n2 RESN CONFIDENTIAL\n", ["stillbirth"])?
     let links = "1 FAMS @F@\n"
     for scope in ["1 HUSB @I@\n1 MARR\n2 RESN confidential\n", "1 RESN confidential\n1 HUSB @I@\n1 MARR\n"] {
         let family = "0 @F@ FAM\n${scope}2 HUSB\n"
         guide_example(mut report, "linked spouse $scope", "$person$links${family}3 AGE STILLBORN\n",
-            "$person$facts$links${family.replace("confidential", "CONFIDENTIAL")}3 AGE\n4 PHRASE STILLBORN\n", "spouse link")?
+            "$person$facts$links${family.replace("confidential", "CONFIDENTIAL")}3 AGE\n4 PHRASE STILLBORN\n", ["spouse link"])?
     }
     finish_report(report, "GEDCOM 7 RESN and https://gedcom.io/migrate/#age-words")
 }
