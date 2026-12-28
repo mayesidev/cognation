@@ -66,9 +66,22 @@ priv fn expect_invalid_value_551(mut report: Report, rule: str, text: str, line:
         errors[0].kind is .Legacy { rule: .InvalidValue { tag: field_tag, primitive: field_type, .. } } &&
         field_tag == tag && field_type == primitive { return }
     let actual: Vec<str> = []
-    for error in errors { actual.push("line ${error.line}: ${error.message}") }
-    report.failures.push_entry(rule.clone(),
-        "expected invalid $tag ($primitive) on line $line, got ${std.json.encode(actual)}\n${std.json.encode(text)}")
+    for error in errors {
+        actual.push(if error.line == line { error.message.clone() } else { "line ${error.line}: ${error.message}" })
+    }
+    let result = if actual.is_empty() { "accepted" } else { std.text.join(actual, ", ") }
+    let outcome = "expected invalid $tag ($primitive), got $result\n      "
+    let input = text.lines().get_cloned(line - 1) ?? text.clone()
+    let example = "${fixture_path_551(text, line)} line $line ${std.json.encode(input)}"
+    let groups = report.failures.remove(rule) ?? []
+    let grouped = for group in mut groups {
+        if group.starts_with(outcome) {
+            group.push(", $example")
+            break true
+        }
+    } else { false }
+    if !grouped { groups.push("$outcome$example") }
+    report.failures.insert(rule.clone(), move groups)
 }
 
 priv fn check_field_551(mut report: Report, primitive: str, example: str, value: str, valid: bool)
