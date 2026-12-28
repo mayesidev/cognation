@@ -1,0 +1,33 @@
+namespace cognation
+
+test "missing byte markers are grouped without blocking later fixtures" {
+    let report = Report {}
+    let results: Vec<Vec<u8>> = []
+    for (text, code) in [("first", 0x80u8), ("second", 0xFFu8), ("?e?", 0xE2u8)] {
+        let bytes = replace_byte_markers_551(mut report, text.clone(), code) ?? continue
+        results.push(std.bytes.Bytes.into_vec(move bytes))
+    }
+    let summary = report_summary(report, "fixtures")
+    assert report.failures.len() == 1
+    assert summary.contains("first") && summary.contains("second")
+    assert results == [[0xE2, 'e', 0xE2]]
+}
+
+test "field failures identify the record and event for each repeated DATE" {
+    let text = "0 @A@ INDI\n1 BIRT\n2 DATE bad\n1 DEAT\n2 DATE bad\n0 @B@ INDI\n1 BIRT\n2 DATE bad\n"
+    let report = Report {}
+    let _ = report.rules.insert("DATE_VALUE")
+    for line in [3u64, 5u64, 8u64] {
+        field_failure_551(mut report, "DATE_VALUE", text, line, "invalid date", [])
+    }
+    let summary = report_summary(report, "fixtures")
+    let missing: Vec<str> = []
+    for location in [
+        "0 @A@ INDI / 1 BIRT / line 3 \"2 DATE bad\"",
+        "0 @A@ INDI / 1 DEAT / line 5 \"2 DATE bad\"",
+        "0 @B@ INDI / 1 BIRT / line 8 \"2 DATE bad\""
+    ] {
+        if !summary.contains(location) { missing.push(location.clone()) }
+    }
+    std.r#test.assert_eq(summary, missing, [])
+}
