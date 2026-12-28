@@ -423,4 +423,5 @@ test "5.5.1 chapter 3 UNICODE files accept either byte order unless the BOM cont
         }
     }
     finish_gedcom_report(report, "5.5.1 UNICODE files")
+    assert report.rules.len() == 2
 }
