@@ -20,7 +20,7 @@ priv fn review_child_order(nodes: Vec<Structure>, structures: Vec<Resolved>,
                 }
                 if !date_before(prior, date) {
                     if date != prior { incomplete = true }
-                    if date.month == 0 || (prior.month != 0 && date.day == 0) { continue }
+                    if !date_bound_before(prior, date, false) { continue }
                 }
             }
             latest.insert(date.calendar.clone(), person)
