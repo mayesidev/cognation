@@ -20,6 +20,9 @@ priv fn legacy_structures(nodes: Vec<Structure>, records: Records, details: bool
         let parent = if node.level == 0 { i } else { stack[node.level - 1].index }
         let opaque = node.level > 0 && stack[node.level - 1].opaque
         let before = problems.len()
+        if details && node.tag.starts_with("_") {
+            review_component_size(node, "NEW_TAG", node.tag, mut notices)
+        }
         let rule: Option<LegacyRule> = if opaque {
             if nodes[parent].tag.starts_with("_") && !node.tag.starts_with("_") {
                 problems.push(problem(node.line, .ForbiddenChild {
