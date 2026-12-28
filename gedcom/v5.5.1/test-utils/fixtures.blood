@@ -54,6 +54,7 @@ priv fn value_records_551(primitive: str) -> str {
     match primitive {
         "APPROVED_SYSTEM_ID" => legacy_document("").replace("Test", "{value}"),
         "CHARACTER_SET" => legacy_document("").replace("UTF-8", "{value}"),
+        "VERSION_NUMBER" => legacy_document("").replace("5.5.1", "{value}"),
         "GEDCOM_FORM" => legacy_document("").replace("LINEAGE-LINKED", "{value}"),
         "NAME_OF_PRODUCT" => legacy_document("").replace("1 SUBM", "2 NAME {value}\n1 SUBM"),
         "TRANSMISSION_DATE" => legacy_document("").replace("1 SUBM", "1 DATE {value}\n1 SUBM"),

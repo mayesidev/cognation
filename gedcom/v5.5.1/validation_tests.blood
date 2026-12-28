@@ -8,7 +8,7 @@ test "5.5.1 pp. 23 and 28 minimum transmission with one submitter" {
         let parsed = parse_file_551(minimal, header_551(minimal), false)
         let schema = LegacySchema {}
         provide { std.sys.Random.Fixed } {
-            let isolation = Isolation551 { restore_values: false }
+            let isolation = Isolation551 {}
             let (_, changed) = blocked_paths_551(parsed.nodes, errors, mut schema, mut isolation)?
             if changed { errors = check_records_551(move parsed, false, move schema)?.1 }
         }
@@ -190,6 +190,7 @@ priv fn check_header_recovery_551(mut report: Report, example: str, bytes: [u8],
 
 test "5.5.1 pp. 10–14, 23–24 and 77–79 recover header declarations and following record errors" {
     let report = Report {}
+    expect_legacy_value(mut report, "VERSION_NUMBER", "5.5.1", true)?
     let cases = Set.new<str>()
     let ansel = legacy_document("0 @N@ NOTE Caf{accent}e\n0 @I@ INDI\n1 SEX X\n").replace("UTF-8", "ANSEL")
     for (original, replacement, line) in [

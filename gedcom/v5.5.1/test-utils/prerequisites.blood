@@ -3,7 +3,6 @@ namespace cognation
 priv struct Isolation551 {
     tested_requirement: str = "",
     tested_lines: Vec<u64> = [],
-    restore_values: bool = true,
     restored: Vec<(str, Option<str>, str)> = [],
 }
 
@@ -39,8 +38,7 @@ priv fn blocked_paths_551(nodes: Vec<Structure>, errors: Vec<Problem>, mut schem
         match error.kind {
             .WrongTarget { .. } | .UnexpectedPointer { .. } | .Legacy { rule: .NestedTarget { .. } }
                 => bindings.insert(error.line, ""),
-            .Legacy { rule: .InvalidValue { primitive, .. } } if isolation.restore_values =>
-                bindings.insert(error.line, primitive.clone()),
+            .Legacy { rule: .InvalidValue { primitive, .. } } => bindings.insert(error.line, primitive.clone()),
             .ForbiddenChild { .. } => { forbidden.insert(error.line, error.message.clone()) },
             .MissingChild { child, .. } => missing.push_entry(error.line, child.clone()),
             _ => ()
