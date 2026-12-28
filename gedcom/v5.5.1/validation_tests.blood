@@ -140,6 +140,7 @@ test "5.5.1 pp. 10, 23 and 78 a malformed level before GEDC or CHAR preserves ve
         compare_rule(mut report, tag, "line 13 invalid SEX_VALUE=true", "line 13 invalid SEX_VALUE=$found")
     }
     finish_gedcom_report(report, "5.5.1 header recovery")
+    assert report.rules.len() == 2
 }
 
 test "5.5.1 pp. 11, 16, 26 and 79 invalid bytes cannot establish identifier or family links" {
