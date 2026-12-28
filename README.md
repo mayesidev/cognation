@@ -26,8 +26,8 @@ Neither makes the file invalid.
 
 Use the reported locations to correct errors, then validate again. Some
 checks need a readable record or an unambiguous reference before they
-can run. Passing validation doesn’t guarantee full conformance with the
-declared GEDCOM version or historical accuracy.
+can run. Passing Cognation’s checks doesn’t guarantee full conformance
+or historical accuracy.
 
 Cognation uses the version declared in a `.ged` file to select the
 [GEDCOM 5.5.1](https://gedcom.io/specifications/ged551-with-inline-errata.html)
