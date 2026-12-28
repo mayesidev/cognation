@@ -32,7 +32,7 @@ test "GEDZIP requires gedcom.ged at the archive root" {
 
 test "GEDZIP reads stored and Deflate-compressed datasets" {
     let report = Report {}
-    for method in [zip.Method.Stored, zip.Method.Deflated] {
+    for method in [zip.Method.Stored, .Deflated] {
         let archive = zip.Archive.new()
         archive.put("gedcom.ged", document(""), method)?
         compare_rule(mut report, "$method", GEDCOM_RELEASE, archive_result(archive.to_bytes())?)

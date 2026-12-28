@@ -3,7 +3,7 @@ Package {
     version: "0.1.0"
     entry: "cognation.main"
     deps: [Dep { name: "zip", source: .Blood }]
-    toolchain: "0.0.23"
+    toolchain: "0.0.25"
     batches: [
         // Blood assigns each file to the first matching batch.
         Batch {
