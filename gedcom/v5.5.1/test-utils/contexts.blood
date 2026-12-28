@@ -29,19 +29,12 @@ priv fn header_contexts_551() -> Vec<Context551> {
         Examples551 { optional: ["3 ADDR Street"], up_to_three: ["3 PHON 1", "3 EMAIL a@@b", "3 FAX 1", "3 WWW x"] })
     add_context_551(mut contexts, "HEAD.SOUR.DATA", "HEAD-DATA", base.replace("1 SUBM", "2 DATA Register\n$before_submitter"),
         Examples551 { optional: ["3 DATE 1 MAY 1900", "3 COPR Author"] })
-    add_context_551(mut contexts, "HEAD.SOUR.DATA.COPR", "continued",
-        base.replace("1 SUBM", "2 DATA Register\n3 COPR Author\n$before_submitter"),
-        Examples551 { repeatable: ["4 CONT More", "4 CONC text"] })
-    add_context_551(mut contexts, "HEAD.DATE", "exact-date", base.replace("1 SUBM", "1 DATE 2 MAY 1900\n$before_submitter"),
-        Examples551 { optional: ["2 TIME 12:30"] })
     add_context_551(mut contexts, "HEAD.GEDC", "GEDC", base.replace("2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n", "{children}"),
         Examples551 { required: ["2 VERS 5.5.1", "2 FORM LINEAGE-LINKED"] })
     add_context_551(mut contexts, "HEAD.CHAR", "CHAR", base.replace("0 @S@", "{children}0 @S@"),
         Examples551 { optional: ["2 VERS 1"] })
     add_context_551(mut contexts, "HEAD.PLAC", "HEAD-PLAC", base.replace("0 @S@", "1 PLAC\n{children}0 @S@"),
         Examples551 { required: ["2 FORM City"] })
-    add_context_551(mut contexts, "HEAD.NOTE", "continued", base.replace("0 @S@", "1 NOTE Text\n{children}0 @S@"),
-        Examples551 { repeatable: ["2 CONC text", "2 CONT More"] })
     move contexts
 }
 
@@ -111,6 +104,9 @@ priv fn submitter_contexts_551() -> Vec<Context551> {
 
 priv fn common_contexts_551() -> Vec<Context551> {
     let contexts: Vec<Context551> = []
+    add_context_551(mut contexts, "HEAD.DATE", "exact-date",
+        legacy_document("").replace("1 SUBM", "1 DATE 2 MAY 1900\n{children}1 SUBM"),
+        Examples551 { optional: ["2 TIME 12:30"] })
     let records: Vec<(str, str)> = [
         ("INDI", ""), ("FAM", ""), ("NOTE", " Text"), ("OBJE", "\n1 FILE a.jpg\n2 FORM jpg"),
         ("REPO", "\n1 NAME Archive"), ("SOUR", ""), ("SUBM", "\n1 NAME Jo"), ("SUBN", "")
@@ -300,10 +296,6 @@ priv fn name_and_place_contexts_551() -> Vec<Context551> {
 priv fn source_contexts_551() -> Vec<Context551> {
     let contexts: Vec<Context551> = []
     let book = "0 @B@ SOUR\n"
-    let continued = Examples551 { repeatable: ["2 CONC text", "2 CONT More"] }
-    for tag in ["AUTH", "TITL", "PUBL", "TEXT"] {
-        add_context_551(mut contexts, "SOUR.$tag", "continued", "${book}1 $tag Book\n{children}", continued)
-    }
     add_context_551(mut contexts, "SOUR.DATA", "source-data", "${book}1 DATA\n{children}",
         Examples551 { optional: ["2 AGNC Archive"], repeatable: ["2 EVEN BIRT", "2 NOTE Text"] })
     add_context_551(mut contexts, "SOUR.DATA.EVEN", "recorded-event", "${book}1 DATA\n2 EVEN BIRT\n{children}",
@@ -324,13 +316,31 @@ priv fn source_contexts_551() -> Vec<Context551> {
         Examples551 { optional: ["3 ROLE CHIL"] })
     add_context_551(mut contexts, "linked SOUR.DATA", "citation-data", "${linked}2 DATA\n{children}",
         Examples551 { optional: ["3 DATE 1900"], repeatable: ["3 TEXT Text"] })
-    add_context_551(mut contexts, "linked SOUR.DATA.TEXT", "continued", "${linked}2 DATA\n3 TEXT Text\n{children}",
-        Examples551 { repeatable: ["4 CONC text", "4 CONT More"] })
     let inline = "0 @I@ INDI\n1 SOUR Book\n"
     add_context_551(mut contexts, "inline SOUR", "inline-source", "$inline{children}", Examples551 {
         optional: ["2 QUAY 2"],
         repeatable: ["2 CONC text", "2 CONT More", "2 TEXT Details", "2 OBJE\n3 FILE a.jpg\n4 FORM jpg", "2 NOTE Text"]
     })
+    move contexts
+}
+
+priv fn continuation_contexts_551() -> Vec<Context551> {
+    let contexts: Vec<Context551> = []
+    let base = legacy_document("")
+    add_context_551(mut contexts, "HEAD.SOUR.DATA.COPR", "continued",
+        base.replace("1 SUBM", "2 DATA Register\n3 COPR Author\n{children}1 SUBM"),
+        Examples551 { repeatable: ["4 CONT More", "4 CONC text"] })
+    add_context_551(mut contexts, "HEAD.NOTE", "continued", base.replace("0 @S@", "1 NOTE Text\n{children}0 @S@"),
+        Examples551 { repeatable: ["2 CONC text", "2 CONT More"] })
+    let book = "0 @B@ SOUR\n"
+    let continued = Examples551 { repeatable: ["2 CONC text", "2 CONT More"] }
+    for tag in ["AUTH", "TITL", "PUBL", "TEXT"] {
+        add_context_551(mut contexts, "SOUR.$tag", "continued", "${book}1 $tag Book\n{children}", continued)
+    }
+    let linked = "${book}1 TITL Book\n0 @I@ INDI\n1 SOUR @B@\n"
+    add_context_551(mut contexts, "linked SOUR.DATA.TEXT", "continued", "${linked}2 DATA\n3 TEXT Text\n{children}",
+        Examples551 { repeatable: ["4 CONC text", "4 CONT More"] })
+    let inline = "0 @I@ INDI\n1 SOUR Book\n"
     add_context_551(mut contexts, "inline SOUR.TEXT", "continued", "${inline}2 TEXT Text\n{children}",
         Examples551 { repeatable: ["3 CONC text", "3 CONT More"] })
     move contexts

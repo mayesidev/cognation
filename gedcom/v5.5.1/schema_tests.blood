@@ -24,10 +24,16 @@ test "5.5.1 p. 28 submitter occurrences" {
     finish_gedcom_report(report, "5.5.1 SUBMITTER_RECORD")
 }
 
-test "5.5.1 pp. 24–28 and 31 address, reference and change date substructures" {
+test "5.5.1 pp. 23–28 and 31 address, reference, change date and transmission time substructures" {
     let report = Report {}
     check_contexts_551(mut report, common_contexts_551())?
-    finish_gedcom_report(report, "5.5.1 ADDRESS_STRUCTURE, REFN and CHANGE_DATE")
+    finish_gedcom_report(report, "5.5.1 HEAD.DATE, ADDRESS_STRUCTURE, REFN and CHANGE_DATE")
+}
+
+test "5.5.1 pp. 23–24, 27–28 and 39–40 text continuations in headers, sources and citations" {
+    let report = Report {}
+    check_contexts_551(mut report, continuation_contexts_551())?
+    finish_gedcom_report(report, "5.5.1 CONC and CONT")
 }
 
 test "5.5.1 pp. 46–48 allow the original date phrase in a NOTE under DATE_VALUE" {
@@ -36,7 +42,7 @@ test "5.5.1 pp. 46–48 allow the original date phrase in a NOTE under DATE_VALU
         let example = value_records_551(primitive).replace("{value}", "ABT 1900")
         let level: u64 = if primitive == "ENTRY_RECORDING_DATE" { 4 } else { 3 }
         let text = "${example}$level NOTE Shortly after the harvest\n"
-        check_placement_example_551(mut report, "date-value", primitive, text)?
+        check_placement_example_551(mut report, "date-value", primitive, primitive, text)?
         let allowed = Set.new<str>()
         let _ = allowed.insert("NOTE")
         check_placements_551(mut report, primitive, "DATE", level, example, "", allowed)?

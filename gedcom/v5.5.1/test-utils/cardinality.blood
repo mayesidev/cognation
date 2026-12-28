@@ -113,7 +113,7 @@ priv fn check_children_551(mut report: Report, fixture: Context551)
     for field_text in examples.required { base.push("$field_text\n") }
     for field_text in examples.one_or_more { base.push("$field_text\n") }
     let suffix = parts[1]
-    check_placement_example_551(mut report, fixture.kind, "$context minimum", "$base$suffix")?
+    check_placement_example_551(mut report, fixture.kind, context, "$context minimum", "$base$suffix")?
     let allowed = Set.new<str>()
     for (count, entries) in example_groups_551(examples) {
         for entry in entries {
@@ -138,7 +138,7 @@ priv fn check_children_551(mut report: Report, fixture: Context551)
                 if tag == "ADR2" || tag == "ADR3" { prefix.push("$level CONT Two\n") }
                 if tag == "ADR3" { prefix.push("$level CONT Three\n") }
                 prefix.push("$entry\n")
-                check_placement_example_551(mut report, fixture.kind, rule, "$prefix$suffix")?
+                check_placement_example_551(mut report, fixture.kind, context, rule, "$prefix$suffix")?
                 valid_parent = !report.failures.contains(rule)
             }
             if valid_parent && !entry.contains("\n") && terminal_field_551(context, parent, tag) {
