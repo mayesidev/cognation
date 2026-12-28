@@ -288,7 +288,9 @@ test "5.5.1 p. 25 the same person cannot fill both spouse roles in one family" {
         let person = "0 @I@ INDI\n1 FAMS @F@\n$sex"
         for (a, b) in [("HUSB", "WIFE"), ("WIFE", "HUSB")] {
             let family = "0 @F@ FAM\n1 $a @I@\n"
-            expect_advice_551(mut report, a, "${family}1 $b @I@\n$person", .FamilyRole, [3])?
+            let people = "${person}0 @J@ INDI\n1 FAMS @F@\n$sex"
+            expect_advice_551(mut report, a, "${family}1 $b @I@\n$people", .FamilyRole, [3])?
+            expect_advice_551(mut report, a, "${family}1 $b @J@\n$people", .FamilyRole, [])?
             expect_advice_551(mut report, a, "${family}0 @G@ FAM\n1 $b @I@\n${person}1 FAMS @G@\n", .FamilyRole, [])?
         }
     }
