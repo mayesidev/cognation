@@ -82,20 +82,13 @@ priv fn legacy_date_part_error(text: str, ordinance: bool, mut unverified: bool)
     let start = end + 1
     if start < text.len() && text.byte(start) == ' ' { start += 1 }
     let date = text[start..text.len()].clone()
-    if calendar != "FUTURE" { return legacy_calendar_error(date, calendar, false) }
-
-    unverified = true
-    for word in date.split(" ") {
-        if word.is_empty() || word.contains("@#") || contains_token("FROM TO BEF AFT BET AND ABT EST CAL INT", word) {
-            return "expected a calendar date without reserved date keywords"
-        }
-    }
-    ""
+    if calendar == "FUTURE" { unverified = true }
+    legacy_calendar_error(date, calendar, false)
 }
 
 priv fn legacy_calendar_error(text: str, calendar: str, exact: bool) -> str {
     let end = text.len()
-    let bc = text.ends_with("B.C.")
+    let bc = calendar != "FUTURE" && text.ends_with("B.C.")
     if bc {
         end -= 4
         if end > 0 && text.byte(end - 1) == ' ' { end -= 1 }
@@ -106,6 +99,15 @@ priv fn legacy_calendar_error(text: str, calendar: str, exact: bool) -> str {
     }
     if text.starts_with(" ") || text.ends_with(" ") || text.contains("  ") {
         return "expected single spaces between date components"
+    }
+    for word in parts {
+        if word.contains("@#") || contains_token("FROM TO BEF AFT BET AND ABT EST CAL INT", word) {
+            return "expected a calendar date without reserved date keywords"
+        }
+    }
+    if calendar == "FUTURE" {
+        if text.is_empty() { return "expected a calendar date" }
+        return ""
     }
     if bc && parts.len() != 1 { return "B.C. may only be appended to a year alone" }
     if parts.len() > 3 { return "expected a year, optionally preceded by a month or day and month" }
