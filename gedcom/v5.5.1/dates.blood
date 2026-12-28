@@ -66,18 +66,23 @@ priv fn legacy_phrase_error(text: str) -> str {
     "expected a nonempty date phrase enclosed in parentheses"
 }
 
-priv fn legacy_date_part_error(text: str, ordinance: bool, mut unverified: bool) -> str {
-    if text.starts_with("@@") { return "expected a calendar escape beginning with @#" }
-    if !text.starts_with("@#") { return legacy_calendar_error(text, "GREGORIAN", false) }
-    let end = text.find_from("@", 2) ?? return "expected a closing @ on the calendar escape"
-    let calendar = match text[2..end] {
+priv fn calendar_name_551(escape: str) -> str {
+    match escape {
         "DGREGORIAN" => "GREGORIAN",
         "DJULIAN" => "JULIAN",
         "DHEBREW" => "HEBREW",
         "DFRENCH R" => "FRENCH_R",
         "DROMAN" | "DUNKNOWN" => "FUTURE",
-        _ => return "expected a GEDCOM 5.5.1 calendar escape"
+        _ => ""
     }
+}
+
+priv fn legacy_date_part_error(text: str, ordinance: bool, mut unverified: bool) -> str {
+    if text.starts_with("@@") { return "expected a calendar escape beginning with @#" }
+    if !text.starts_with("@#") { return legacy_calendar_error(text, "GREGORIAN", false) }
+    let end = text.find_from("@", 2) ?? return "expected a closing @ on the calendar escape"
+    let calendar = calendar_name_551(text[2..end])
+    if calendar.is_empty() { return "expected a GEDCOM 5.5.1 calendar escape" }
     if ordinance && calendar != "GREGORIAN" { return "ordinance dates require the Gregorian calendar" }
     let start = end + 1
     if start < text.len() && text.byte(start) == ' ' { start += 1 }

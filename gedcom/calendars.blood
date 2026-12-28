@@ -1,5 +1,13 @@
 namespace cognation
 
+priv struct CalendarDate {
+    calendar: str,
+    year: str,
+    bce: bool,
+    month: u64 = 0,
+    day: u64 = 0,
+}
+
 priv fn month_number(calendar: str, tag: str) -> u64 {
     let months = match calendar {
         "GREGORIAN" | "JULIAN" => "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC",
