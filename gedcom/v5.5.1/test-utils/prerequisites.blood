@@ -39,8 +39,8 @@ priv fn blocked_paths_551(nodes: Vec<Structure>, errors: Vec<Problem>, schema: L
 }
 
 priv fn context_examples_551(kind: str) -> Examples551 {
-    if kind == "date-value" { return Examples551 { repeatable: ["3 NOTE Text"] } }
     let fixtures = match kind {
+        "date-value" => date_value_contexts_551(),
         "continued" => continuation_contexts_551(),
         "HEAD" | "HEAD-SOUR" | "HEAD-DATA" | "CORP" | "GEDC" | "CHAR" | "HEAD-PLAC" => header_contexts_551(),
         "record-INDI" | "record-FAM" => family_and_individual_contexts_551(),
@@ -172,10 +172,12 @@ priv fn reported_in_minimum_551(context: str, key: str) -> bool fails { std.sys.
     false
 }
 
-priv fn check_placement_example_551(mut report: Report, context: str, name: str, rule: str, text: str)
+priv fn check_placement_example_551(mut report: Report, fixture: Context551, rule: str, text: str)
     fails { std.sys.IoError } {
     let restored = Map.new<str, str>()
     let (_, errors) = checked_fixture_551(text, parse_551(text, false), false, mut restored)?
+    let context = fixture.kind
+    let name = fixture.name
     for key in restored.keys_view() {
         if !key.starts_with("$context.") || reported_in_minimum_551(context, key)? { continue }
         let message = restored.get_cloned(key) ?? continue
