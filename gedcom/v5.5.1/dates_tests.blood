@@ -154,9 +154,9 @@ test "5.5.1 pp. 24–28, 31, 44 and 63 CHAN requires an exact date and a valid o
         let record = "0 @A@ $tag$content\n1 CHAN\n"
         let date = record.lines().len() + 1
         let example = "${record}2 DATE 1 JAN 1900\n3 TIME 12:00\n$support"
-        expect_valid_records_551(mut report, tag, example)?
-        expect_invalid_value_551(mut report, tag, example.replace("1 JAN 1900", "1900"), date, "DATE", "CHANGE_DATE")?
-        expect_invalid_value_551(mut report, tag, example.replace("12:00", "24:00"), date + 1, "TIME", "TIME_VALUE")?
+        expect_valid_records_551(mut report, "CHAN.DATE.TIME", example)?
+        expect_invalid_value_551(mut report, "CHAN.DATE", example.replace("1 JAN 1900", "1900"), date, "DATE", "CHANGE_DATE")?
+        expect_invalid_value_551(mut report, "CHAN.DATE.TIME", example.replace("12:00", "24:00"), date + 1, "TIME", "TIME_VALUE")?
     }
     finish_gedcom_report(report, "5.5.1 CHANGE_DATE")
 }
