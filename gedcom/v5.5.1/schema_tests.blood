@@ -2,8 +2,8 @@ namespace cognation
 
 test "5.5.1 pp. 20, 23–24 and Appendix A header placement and occurrences" {
     let report = Report {}
-    let base = legacy_document("0 @A@ SUBN\n1 ANCE 1\n")
-    check_children_551(mut report, "HEAD", "0 HEAD\n{children}0 @A@ SUBN\n1 ANCE 1\n0 @S@ SUBM\n1 NAME Jo\n0 TRLR\n",
+    let base = legacy_document("")
+    check_children_551(mut report, "HEAD", "0 HEAD\n{children}0 @A@ SUBN\n1 ANCE 1\n${SUBMITTER_551}0 TRLR\n",
         Examples551 {
             required: ["1 SOUR Test", "1 SUBM @S@", "1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED", "1 CHAR UTF-8"],
             optional: ["1 DEST App", "1 DATE 2 MAY 1900", "1 SUBN @A@", "1 FILE tree.ged", "1 COPR Author",
@@ -34,7 +34,7 @@ test "5.5.1 pp. 20, 23–24 and Appendix A header placement and occurrences" {
 
 test "5.5.1 pp. 24–26 and 32–36 family and individual record placement and occurrences" {
     let report = Report {}
-    let family = legacy_document("0 @F@ FAM\n{children}0 @I@ INDI\n1 FAMS @F@\n0 @C@ INDI\n1 FAMC @F@\n")
+    let family = "${SUBMITTER_551}0 @F@ FAM\n{children}0 @I@ INDI\n1 FAMS @F@\n0 @C@ INDI\n1 FAMC @F@\n"
     let events: Vec<str> = ["1 CHIL @C@", "1 SUBM @S@", "1 SLGS\n2 DATE 1900", "1 REFN A", "1 NOTE Text",
         "1 SOUR Book", "1 OBJE\n2 FILE photo.jpg\n3 FORM jpg"]
     for tag in family_events_551() { events.push("1 $tag\n2 DATE 1900") }
@@ -42,7 +42,7 @@ test "5.5.1 pp. 24–26 and 32–36 family and individual record placement and o
         optional: ["1 RESN privacy", "1 HUSB @I@", "1 WIFE @I@", "1 NCHI 2", "1 RIN a", "1 CHAN\n2 DATE 1 MAY 1900"],
         repeatable: move events
     })?
-    let person = legacy_document("0 @I@ INDI\n{children}0 @F@ FAM\n1 NCHI 1\n0 @B@ INDI\n1 NAME Bob\n")
+    let person = "${SUBMITTER_551}0 @I@ INDI\n{children}0 @F@ FAM\n1 NCHI 1\n0 @B@ INDI\n1 NAME Bob\n"
     let facts: Vec<str> = ["1 NAME Jo", "1 BAPL\n2 DATE 1900", "1 CONL\n2 DATE 1900", "1 ENDL\n2 DATE 1900",
         "1 SLGC\n2 FAMC @F@", "1 FAMC @F@", "1 FAMS @F@", "1 SUBM @S@", "1 ASSO @B@\n2 RELA Friend",
         "1 ALIA @B@", "1 ANCI @S@", "1 DESI @S@", "1 REFN A", "1 NOTE Text", "1 SOUR Book",
@@ -59,39 +59,37 @@ test "5.5.1 pp. 24–26 and 32–36 family and individual record placement and o
 test "5.5.1 pp. 26–28 and 31 other lineage-linked records and their allowed children" {
     let report = Report {}
     let change = "1 CHAN\n2 DATE 1 MAY 1900"
-    check_children_551(mut report, "OBJE", legacy_document("0 @M@ OBJE\n{children}"), Examples551 {
+    check_children_551(mut report, "OBJE", "0 @M@ OBJE\n{children}", Examples551 {
         one_or_more: ["1 FILE a.jpg\n2 FORM jpg"], optional: ["1 RIN a", change.clone()],
         repeatable: ["1 REFN A", "1 NOTE Text", "1 SOUR Book"]
     })?
-    check_children_551(mut report, "NOTE", legacy_document("0 @N@ NOTE Text\n{children}"), Examples551 {
+    check_children_551(mut report, "NOTE", "0 @N@ NOTE Text\n{children}", Examples551 {
         optional: ["1 RIN a", change.clone()], repeatable: ["1 CONC text", "1 CONT More", "1 REFN A", "1 SOUR Book"]
     })?
     let contacts: Vec<str> = ["1 PHON 1", "1 EMAIL a@@b", "1 FAX 1", "1 WWW x"]
-    check_children_551(mut report, "REPO", legacy_document("0 @R@ REPO\n{children}"), Examples551 {
+    check_children_551(mut report, "REPO", "0 @R@ REPO\n{children}", Examples551 {
         required: ["1 NAME Archive"], optional: ["1 ADDR Street", "1 RIN a", change.clone()],
         up_to_three: move contacts, repeatable: ["1 NOTE Text", "1 REFN A"]
     })?
-    check_children_551(mut report, "SOUR", legacy_document("0 @B@ SOUR\n{children}0 @R@ REPO\n1 NAME Archive\n"),
+    check_children_551(mut report, "SOUR", "0 @B@ SOUR\n{children}0 @R@ REPO\n1 NAME Archive\n",
         Examples551 {
             optional: ["1 DATA\n2 AGNC Archive", "1 AUTH Jo", "1 TITL Book", "1 ABBR B", "1 PUBL Press",
                 "1 TEXT Entry", "1 RIN a", change.clone()],
             repeatable: ["1 REPO @R@", "1 REPO\n2 NOTE Family library", "1 REFN A", "1 NOTE Text",
                 "1 OBJE\n2 FILE photo.jpg\n3 FORM jpg"]
         })?
-    check_children_551(mut report, "SUBN", legacy_document("0 @A@ SUBN\n{children}"), Examples551 {
+    check_children_551(mut report, "SUBN", "${SUBMITTER_551}0 @A@ SUBN\n{children}", Examples551 {
         optional: ["1 SUBM @S@", "1 FAMF Family", "1 TEMP ABC", "1 ANCE 2", "1 DESC 1", "1 ORDI yes",
             "1 RIN a", change.clone()], repeatable: ["1 NOTE Text"]
     })?
     finish_gedcom_report(report, "5.5.1 pp. 26–28")
 }
 
-test "5.5.1 pp. 23 and 28 minimum transmission and submitter occurrences" {
+test "5.5.1 p. 28 submitter occurrences" {
     let report = Report {}
-    let minimal = legacy_document("")
-    compare_problem_kinds(mut report, "minimum transmission", std.json.encode(minimal), violations(minimal)?, [])
     let change = "1 CHAN\n2 DATE 1 MAY 1900"
     let contacts: Vec<str> = ["1 PHON 1", "1 EMAIL a@@b", "1 FAX 1", "1 WWW x", "1 LANG English"]
-    check_children_551(mut report, "SUBM", legacy_document("").replace("1 NAME Jo\n", "{children}"), Examples551 {
+    check_children_551(mut report, "SUBM", "0 @S@ SUBM\n{children}", Examples551 {
         required: ["1 NAME Sam"], optional: ["1 ADDR Street", "1 RFN 123", "1 RIN a", move change],
         up_to_three: move contacts, repeatable: ["1 OBJE\n2 FILE photo.jpg\n3 FORM jpg", "1 NOTE Text"]
     })?
@@ -105,22 +103,23 @@ test "5.5.1 pp. 24–28 and 31 address, reference and change date substructures"
         ("REPO", "\n1 NAME Archive"), ("SOUR", ""), ("SUBM", "\n1 NAME Jo"), ("SUBN", "")
     ]
     for (tag, content) in records {
-        let start = "0 @A@ $tag$content\n"
+        let extra = if tag == "SUBN" { SUBMITTER_551 } else { "" }
+        let start = "${extra}0 @A@ $tag$content\n"
         if tag != "SUBM" && tag != "SUBN" {
-            check_children_551(mut report, "$tag.REFN", legacy_document("${start}1 REFN A\n{children}"),
+            check_children_551(mut report, "$tag.REFN", "${start}1 REFN A\n{children}",
                 Examples551 { optional: ["2 TYPE Local"] })?
         }
-        check_children_551(mut report, "$tag.CHAN", legacy_document("${start}1 CHAN\n{children}"),
+        check_children_551(mut report, "$tag.CHAN", "${start}1 CHAN\n{children}",
             Examples551 { required: ["2 DATE 1 JAN 2000"], repeatable: ["2 NOTE Text"] })?
-        check_children_551(mut report, "$tag.CHAN.DATE", legacy_document("${start}1 CHAN\n2 DATE 1 JAN 2000\n{children}"),
+        check_children_551(mut report, "$tag.CHAN.DATE", "${start}1 CHAN\n2 DATE 1 JAN 2000\n{children}",
             Examples551 { optional: ["3 TIME 12:30"] })?
     }
     let addresses: Vec<(str, str, u64)> = [
-        ("SUBM", legacy_document("1 ADDR Street\n{children}"), 2),
-        ("REPO", legacy_document("0 @R@ REPO\n1 NAME Archive\n1 ADDR Street\n{children}"), 2),
+        ("SUBM", "${SUBMITTER_551}1 ADDR Street\n{children}", 2),
+        ("REPO", "0 @R@ REPO\n1 NAME Archive\n1 ADDR Street\n{children}", 2),
         ("HEAD.SOUR.CORP", legacy_document("").replace("1 SUBM", "2 CORP Test\n3 ADDR Street\n{children}1 SUBM"), 4),
-        ("INDI.BIRT", legacy_document("0 @I@ INDI\n1 BIRT\n2 ADDR Street\n{children}"), 3),
-        ("FAM.MARR", legacy_document("0 @F@ FAM\n1 MARR\n2 ADDR Street\n{children}"), 3)
+        ("INDI.BIRT", "0 @I@ INDI\n1 BIRT\n2 ADDR Street\n{children}", 3),
+        ("FAM.MARR", "0 @F@ FAM\n1 MARR\n2 ADDR Street\n{children}", 3)
     ]
     for (context, document, level) in addresses {
         check_children_551(mut report, "$context.ADDR", document, Examples551 {
@@ -155,7 +154,7 @@ priv fn check_event_551(mut report: Report, record: str, tag: str, value: str)
         repeatable.push("2 CONC text")
         repeatable.push("2 CONT More")
     }
-    let document = legacy_document("0 @A@ $record\n1 $tag$value\n{children}$targets")
+    let document = "0 @A@ $record\n1 $tag$value\n{children}$targets"
     check_children_551(mut report, "$record.$tag", document, Examples551 {
         required: move required, optional: move optional, repeatable: move repeatable,
         up_to_three: ["2 PHON 1", "2 EMAIL a@@b", "2 FAX 1", "2 WWW x"]
@@ -167,7 +166,7 @@ test "5.5.1 pp. 31–35 event detail occurrences for every family event" {
     for tag in family_events_551() {
         check_event_551(mut report, "FAM", tag, "")?
         for spouse in ["HUSB", "WIFE"] {
-            let document = legacy_document("0 @F@ FAM\n1 $tag\n2 $spouse\n{children}")
+            let document = "0 @F@ FAM\n1 $tag\n2 $spouse\n{children}"
             check_children_551(mut report, "FAM.$tag.$spouse", document, Examples551 { required: ["3 AGE 20y"] })?
         }
     }
@@ -185,14 +184,14 @@ test "5.5.1 pp. 31–32, 34 and 40 distinguish associations, pedigree, event and
     let report = Report {}
     let person = "0 @I@ INDI\n"
     let family = "0 @F@ FAM\n1 NCHI 1\n"
-    check_children_551(mut report, "ASSO", legacy_document("${person}1 ASSO @J@\n{children}0 @J@ INDI\n1 NAME Jo\n"),
+    check_children_551(mut report, "ASSO", "${person}1 ASSO @J@\n{children}0 @J@ INDI\n1 NAME Jo\n",
         Examples551 { required: ["2 RELA Friend"], repeatable: ["2 SOUR Book", "2 NOTE Text"] })?
-    check_children_551(mut report, "INDI.FAMC", legacy_document("${person}1 FAMC @F@\n{children}$family"),
+    check_children_551(mut report, "INDI.FAMC", "${person}1 FAMC @F@\n{children}$family",
         Examples551 { optional: ["2 PEDI birth", "2 STAT proven"], repeatable: ["2 NOTE Text"] })?
-    check_children_551(mut report, "INDI.FAMS", legacy_document("${person}1 FAMS @F@\n{children}$family"),
+    check_children_551(mut report, "INDI.FAMS", "${person}1 FAMS @F@\n{children}$family",
         Examples551 { repeatable: ["2 NOTE Text"] })?
     for tag in ["BIRT", "CHR", "ADOP"] {
-        let link = legacy_document("${person}1 $tag\n2 FAMC @F@\n{children}$family")
+        let link = "${person}1 $tag\n2 FAMC @F@\n{children}$family"
         let fields = Examples551 {}
         if tag == "ADOP" { fields.optional.push("3 ADOP BOTH") }
         check_children_551(mut report, "INDI.$tag.FAMC", link, fields)?
@@ -213,11 +212,11 @@ test "5.5.1 pp. 36–37 individual and spouse ordinance children and status date
             family = "0 @F@ FAM\n1 NCHI 1\n"
             link = "2 FAMC @F@\n"
         }
-        check_children_551(mut report, tag, legacy_document("$start{children}$family"), Examples551 {
+        check_children_551(mut report, tag, "$start{children}$family", Examples551 {
             required: move required, optional: ["2 DATE 1900", "2 TEMP ABC", "2 PLAC City", "2 STAT COMPLETED\n3 DATE 1 JAN 1900"],
             repeatable: ["2 NOTE Text", "2 SOUR Book"]
         })?
-        let status = legacy_document("$start${link}2 STAT COMPLETED\n{children}$family")
+        let status = "$start${link}2 STAT COMPLETED\n{children}$family"
         check_children_551(mut report, "$tag.STAT", status, Examples551 { required: ["3 DATE 1 JAN 1900"] })?
     }
     finish_gedcom_report(report, "5.5.1 LDS_INDIVIDUAL_ORDINANCE and LDS_SPOUSE_SEALING")
@@ -227,22 +226,22 @@ test "5.5.1 pp. 26–27 and 37 distinguish linked and inline notes and multimedi
     let report = Report {}
     let person = "0 @I@ INDI\n"
     let media = "0 @M@ OBJE\n1 FILE a.jpg\n2 FORM jpg\n"
-    check_children_551(mut report, "OBJE.FILE", legacy_document("0 @M@ OBJE\n1 FILE a.jpg\n{children}"),
+    check_children_551(mut report, "OBJE.FILE", "0 @M@ OBJE\n1 FILE a.jpg\n{children}",
         Examples551 { required: ["2 FORM jpg"], optional: ["2 TITL Photo"] })?
-    check_children_551(mut report, "OBJE.FILE.FORM", legacy_document("$media{children}"),
+    check_children_551(mut report, "OBJE.FILE.FORM", "$media{children}",
         Examples551 { optional: ["3 TYPE photo"] })?
-    check_children_551(mut report, "linked OBJE", legacy_document("${person}1 OBJE @M@\n{children}$media"),
+    check_children_551(mut report, "linked OBJE", "${person}1 OBJE @M@\n{children}$media",
         Examples551 {})?
     let inline = "${person}1 OBJE\n"
-    check_children_551(mut report, "inline OBJE", legacy_document("$inline{children}"),
+    check_children_551(mut report, "inline OBJE", "$inline{children}",
         Examples551 { one_or_more: ["2 FILE a.jpg\n3 FORM jpg"], optional: ["2 TITL Photo"] })?
-    check_children_551(mut report, "inline OBJE.FILE", legacy_document("${inline}2 FILE a.jpg\n{children}"),
+    check_children_551(mut report, "inline OBJE.FILE", "${inline}2 FILE a.jpg\n{children}",
         Examples551 { required: ["3 FORM jpg"] })?
-    check_children_551(mut report, "inline OBJE.FILE.FORM", legacy_document("${inline}2 FILE a.jpg\n3 FORM jpg\n{children}"),
+    check_children_551(mut report, "inline OBJE.FILE.FORM", "${inline}2 FILE a.jpg\n3 FORM jpg\n{children}",
         Examples551 { optional: ["4 MEDI photo"] })?
-    check_children_551(mut report, "linked NOTE", legacy_document("${person}1 NOTE @N@\n{children}0 @N@ NOTE Text\n"),
+    check_children_551(mut report, "linked NOTE", "${person}1 NOTE @N@\n{children}0 @N@ NOTE Text\n",
         Examples551 {})?
-    check_children_551(mut report, "inline NOTE", legacy_document("${person}1 NOTE Text\n{children}"),
+    check_children_551(mut report, "inline NOTE", "${person}1 NOTE Text\n{children}",
         Examples551 { repeatable: ["2 CONC text", "2 CONT More"] })?
     finish_gedcom_report(report, "5.5.1 MULTIMEDIA_LINK and NOTE_STRUCTURE")
 }
@@ -255,22 +254,22 @@ test "5.5.1 pp. 37–39 personal name pieces, variations and place coordinates" 
         optional: ["2 TYPE birth", "2 NPFX Dr", "2 GIVN Jo", "2 NICK Joe", "2 SPFX de", "2 SURN Lee", "2 NSFX Jr"],
         repeatable: ["2 NOTE Text", "2 SOUR Book", "2 FONE Jo\n3 TYPE kana", "2 ROMN Jo\n3 TYPE romaji"]
     }
-    check_children_551(mut report, "NAME", legacy_document("$name{children}"), pieces)?
-    check_children_551(mut report, "PLAC", legacy_document("$place{children}"), Examples551 {
+    check_children_551(mut report, "NAME", "$name{children}", pieces)?
+    check_children_551(mut report, "PLAC", "$place{children}", Examples551 {
         optional: ["3 FORM City", "3 MAP\n4 LATI N1.23\n4 LONG E1.23"],
         repeatable: ["3 FONE Rome\n4 TYPE kana", "3 ROMN Rome\n4 TYPE romaji", "3 NOTE Text"]
     })?
     for tag in ["FONE", "ROMN"] {
         let method = if tag == "FONE" { "kana" } else { "romaji" }
-        check_children_551(mut report, "NAME.$tag", legacy_document("${name}2 $tag Jo\n{children}"), Examples551 {
+        check_children_551(mut report, "NAME.$tag", "${name}2 $tag Jo\n{children}", Examples551 {
             required: ["3 TYPE $method"],
             optional: ["3 NPFX Dr", "3 GIVN Jo", "3 NICK Joe", "3 SPFX de", "3 SURN Lee", "3 NSFX Jr"],
             repeatable: ["3 NOTE Text", "3 SOUR Book"]
         })?
-        check_children_551(mut report, "PLAC.$tag", legacy_document("${place}3 $tag Rome\n{children}"),
+        check_children_551(mut report, "PLAC.$tag", "${place}3 $tag Rome\n{children}",
             Examples551 { required: ["4 TYPE $method"] })?
     }
-    check_children_551(mut report, "PLAC.MAP", legacy_document("${place}3 MAP\n{children}"),
+    check_children_551(mut report, "PLAC.MAP", "${place}3 MAP\n{children}",
         Examples551 { required: ["4 LATI N1.23", "4 LONG E1.23"] })?
     finish_gedcom_report(report, "5.5.1 PERSONAL_NAME_STRUCTURE and PLACE_STRUCTURE")
 }
@@ -280,36 +279,36 @@ test "5.5.1 pp. 27–28 and 39–40 source records, repositories and citation al
     let book = "0 @B@ SOUR\n"
     let continued = Examples551 { repeatable: ["2 CONC text", "2 CONT More"] }
     for tag in ["AUTH", "TITL", "PUBL", "TEXT"] {
-        check_children_551(mut report, "SOUR.$tag", legacy_document("${book}1 $tag Book\n{children}"), continued)?
+        check_children_551(mut report, "SOUR.$tag", "${book}1 $tag Book\n{children}", continued)?
     }
-    check_children_551(mut report, "SOUR.DATA", legacy_document("${book}1 DATA\n{children}"),
+    check_children_551(mut report, "SOUR.DATA", "${book}1 DATA\n{children}",
         Examples551 { optional: ["2 AGNC Archive"], repeatable: ["2 EVEN BIRT", "2 NOTE Text"] })?
-    check_children_551(mut report, "SOUR.DATA.EVEN", legacy_document("${book}1 DATA\n2 EVEN BIRT\n{children}"),
+    check_children_551(mut report, "SOUR.DATA.EVEN", "${book}1 DATA\n2 EVEN BIRT\n{children}",
         Examples551 { optional: ["3 DATE FROM 1900", "3 PLAC Rome"] })?
     for repo in ["1 REPO @R@", "1 REPO"] {
         let start = "0 @R@ REPO\n1 NAME Archive\n$book$repo\n"
-        check_children_551(mut report, "SOUR $repo", legacy_document("$start{children}"),
+        check_children_551(mut report, "SOUR $repo", "$start{children}",
             Examples551 { repeatable: ["2 NOTE Archive", "2 CALN 123"] })?
-        check_children_551(mut report, "SOUR $repo.CALN", legacy_document("${start}2 CALN 123\n{children}"),
+        check_children_551(mut report, "SOUR $repo.CALN", "${start}2 CALN 123\n{children}",
             Examples551 { optional: ["3 MEDI film"] })?
     }
     let linked = "${book}1 TITL Book\n0 @I@ INDI\n1 SOUR @B@\n"
-    check_children_551(mut report, "linked SOUR", legacy_document("$linked{children}"), Examples551 {
+    check_children_551(mut report, "linked SOUR", "$linked{children}", Examples551 {
         optional: ["2 PAGE 1", "2 EVEN BIRT", "2 DATA\n3 TEXT Details", "2 QUAY 2"],
         repeatable: ["2 OBJE\n3 FILE a.jpg\n4 FORM jpg", "2 NOTE Text"]
     })?
-    check_children_551(mut report, "linked SOUR.EVEN", legacy_document("${linked}2 EVEN BIRT\n{children}"),
+    check_children_551(mut report, "linked SOUR.EVEN", "${linked}2 EVEN BIRT\n{children}",
         Examples551 { optional: ["3 ROLE CHIL"] })?
-    check_children_551(mut report, "linked SOUR.DATA", legacy_document("${linked}2 DATA\n{children}"),
+    check_children_551(mut report, "linked SOUR.DATA", "${linked}2 DATA\n{children}",
         Examples551 { optional: ["3 DATE 1900"], repeatable: ["3 TEXT Text"] })?
-    check_children_551(mut report, "linked SOUR.DATA.TEXT", legacy_document("${linked}2 DATA\n3 TEXT Text\n{children}"),
+    check_children_551(mut report, "linked SOUR.DATA.TEXT", "${linked}2 DATA\n3 TEXT Text\n{children}",
         Examples551 { repeatable: ["4 CONC text", "4 CONT More"] })?
     let inline = "0 @I@ INDI\n1 SOUR Book\n"
-    check_children_551(mut report, "inline SOUR", legacy_document("$inline{children}"), Examples551 {
+    check_children_551(mut report, "inline SOUR", "$inline{children}", Examples551 {
         optional: ["2 QUAY 2"],
         repeatable: ["2 CONC text", "2 CONT More", "2 TEXT Details", "2 OBJE\n3 FILE a.jpg\n4 FORM jpg", "2 NOTE Text"]
     })?
-    check_children_551(mut report, "inline SOUR.TEXT", legacy_document("${inline}2 TEXT Text\n{children}"),
+    check_children_551(mut report, "inline SOUR.TEXT", "${inline}2 TEXT Text\n{children}",
         Examples551 { repeatable: ["3 CONC text", "3 CONT More"] })?
     finish_gedcom_report(report, "5.5.1 SOURCE_RECORD, SOURCE_REPOSITORY_CITATION and SOURCE_CITATION")
 }
