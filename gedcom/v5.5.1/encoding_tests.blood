@@ -35,18 +35,32 @@ test "5.5.1 Appendix C pp. 99–100 ANSEL spacing characters" {
     finish_gedcom_report(report, "5.5.1 ANSEL spacing characters")
 }
 
+priv fn check_version_551(mut report: Report, example: str, expected: bool, actual: bool) {
+    let rule = "HEAD.GEDC.VERS"
+    let _ = report.rules.insert(rule.clone())
+    if expected != actual {
+        let failure = FailureCase551 { location: "input", input: example.clone() }
+        group_failure_551(mut report, rule, "expected $expected, got $actual", failure)
+    }
+}
+
 priv fn check_551_decoding(mut report: Report, label: str, bytes: [u8], text: str) {
     let header = header_551(bytes)
-    compare_rule(mut report, "$label version", "true", "${header.declared}")
+    check_version_551(mut report, label, true, header.declared)
     let (decoded, errors) = decode_551(bytes, header)
     compare_problem_kinds(mut report, "encoding", label, errors, [])
-    compare_rule(mut report, "$label text", text, decoded)
+    compare_rule(mut report, "decoded text", "$label ${std.json.encode(text)}", "$label ${std.json.encode(decoded)}")
 }
 
 priv fn check_551_encoding_error(mut report: Report, label: str, bytes: [u8], line: u64, rule: Problem551) {
     let (_, errors) = decode_551(bytes, header_551(bytes))
-    compare_problem_kinds(mut report, "encoding mismatch", label, errors, [.Legacy { rule: rule.clone() }])
-    if errors.len() == 1 { compare_rule(mut report, label, "line $line", "line ${errors[0].line}") }
+    let requirement = match rule {
+        .ConflictingCharset { .. } => "declared character set",
+        .ConflictingBom => "byte order",
+        _ => "invalid byte sequence"
+    }
+    compare_problem_kinds(mut report, requirement, label, errors, [.Legacy { rule: rule.clone() }])
+    if errors.len() == 1 { compare_line_551(mut report, label, line, errors[0].line) }
 }
 
 test "5.5.1 p. 23 only HEAD.GEDC.VERS selects the reader" {
@@ -69,10 +83,9 @@ test "5.5.1 p. 23 only HEAD.GEDC.VERS selects the reader" {
         ("0 INDI\n1 GEDC\n2 VERS 5.5.1\n", false)
     ]
     for (text, expected) in versions {
-        compare_rule(mut report, std.json.encode(text), "$expected", "${header_551(text).declared}")
+        check_version_551(mut report, std.json.encode(text), expected, header_551(text).declared)
     }
     finish_gedcom_report(report, "5.5.1 version selection")
-    assert report.rules.len() == versions.len()
 }
 
 test "5.5.1 chapter 3 reads the UNICODE header in either byte order with or without a BOM" {
@@ -126,6 +139,16 @@ test "5.5.1 chapter 3 reports encoding conflicts at CHAR or at the contradictory
     finish_gedcom_report(report, "5.5.1 encoding mismatch")
 }
 
+priv fn check_invalid_sequences_551(mut report: Report, label: str, errors: Vec<Problem>, encoding: str,
+    lines: Vec<u64>) {
+    let expected: Vec<ProblemKind> = []
+    for _ in lines { expected.push(.Legacy { rule: .InvalidEncoding { encoding: encoding.clone() } }) }
+    compare_problem_kinds(mut report, "invalid byte sequence", label, errors, expected)
+    if errors.len() == lines.len() {
+        for i in 0..lines.len() { compare_line_551(mut report, label, lines[i], errors[i].line) }
+    }
+}
+
 test "5.5.1 chapter 3 illegal sequences before and after CHAR retain physical line locations" {
     let report = Report {}
     let cases: Vec<(str, u8)> = [("UTF-8", 0xFF), ("ASCII", 0x80), ("ANSEL", 0xFF), ("ANSEL", 0xEA)]
@@ -138,14 +161,11 @@ test "5.5.1 chapter 3 illegal sequences before and after CHAR retain physical li
         bytes.push_str("\n0 TRLR\n")
         let (text, errors) = decode_551(bytes, header_551(bytes))
         let label = "$charset $bad"
-        let expected = ProblemKind.Legacy { rule: .InvalidEncoding { encoding: charset.clone() } }
-        compare_rule(mut report, label, "2 errors", "${errors.len()} errors")
-        compare_problem(mut report, label, "before CHAR", errors.get_cloned(0), 2, expected)
-        compare_problem(mut report, label, "after CHAR", errors.get_cloned(1), 6, expected)
-        compare_rule(mut report, label, "true", "${text.ends_with("\n0 TRLR\n")}")
+        check_invalid_sequences_551(mut report, label, errors, charset, [2, 6])
+        let recovered = text.ends_with("\n0 TRLR\n")
+        compare_rule(mut report, "decoder recovery", "$label trailer=true", "$label trailer=$recovered")
     }
     finish_gedcom_report(report, "5.5.1 decoding")
-    assert report.rules.len() == cases.len()
 }
 
 test "5.5.1 p. 78 ASCII excludes bytes above 0x7F" {
@@ -175,9 +195,8 @@ test "5.5.1 p. 78 isolated UTF-16 surrogates and a truncated code unit have sepa
     bytes.push_bytes(unicode_551_fixture("\n\r0 NOTE ", true, false))
     bytes.push_byte(0x41)
     let (text, errors) = decode_551(bytes, header_551(bytes))
-    assert errors.len() == 2
-    let expected = ProblemKind.Legacy { rule: .InvalidEncoding { encoding: "UNICODE" } }
-    assert errors[0].line == 5 && errors[0].kind == expected
-    assert errors[1].line == 6 && errors[1].kind == expected
-    assert text.ends_with("0 NOTE �\n\r0 NOTE �")
+    let report = Report {}
+    check_invalid_sequences_551(mut report, "UTF-16LE surrogate and partial unit", errors, "UNICODE", [5, 6])
+    compare_rule(mut report, "decoder recovery", "true", "${text.ends_with("0 NOTE �\n\r0 NOTE �")}")
+    finish_gedcom_report(report, "5.5.1 UNICODE recovery")
 }
