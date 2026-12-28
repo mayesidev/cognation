@@ -3,6 +3,7 @@ namespace cognation
 priv fn check_legacy_dates(mut report: Report, primitive: str, values: Vec<str>, reason: str)
     fails { std.sys.IoError } {
     let example = value_records_551(primitive)
+    let line = example.split("{value}")[0].lines().len()
     let blocked = blocked_value_551(example)?
     for value in values {
         if blocked {
@@ -11,7 +12,8 @@ priv fn check_legacy_dates(mut report: Report, primitive: str, values: Vec<str>,
             compare_rule(mut report, primitive, "$value valid=${reason.is_empty()}", "$value valid=${error.is_empty()}")
             continue
         }
-        check_field_value_551(mut report, primitive, example, value, reason)?
+        let text = example.replace("{value}", value)
+        compare_field_result_551(mut report, primitive, text, record_errors_551(text)?, line, reason)
     }
 }
 
