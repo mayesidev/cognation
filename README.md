@@ -1,4 +1,4 @@
-# <img src="assets/cognation.svg" width="40" height="40" align="top" alt=""> Cognation
+# Cognation <img src="assets/cognation.svg" width="40" height="40" align="top" alt="">
 
 A noun meaning kinship by blood or common descent.
 
