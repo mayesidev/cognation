@@ -60,10 +60,3 @@ Before going offline, run the GEDCOM tests once with internet access and
 copy that directory from another checkout of the same revision. If
 verification fails, restore a trusted copy or rerun online. The affected
 rules remain untested until verification succeeds.
-
-### Review changes to reference data
-
-Cognation’s [GEDCOM specification drift workflow](.github/workflows/gedcom.yml)
-checks for changes to GEDCOM 7 and IANA registrations. Read the run
-summary before updating the [release pin](gedcom/v7/release.blood).
-A passing run can still list previously reported changes that need review.

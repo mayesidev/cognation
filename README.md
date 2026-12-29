@@ -40,6 +40,10 @@ rules. For newer 7.x minor releases, it applies the rules from the
 [reviewed release](gedcom/v7/release.blood) and flags the version as
 unverified.
 
+Cognation’s [specification drift workflow](.github/workflows/gedcom.yml)
+checks for changes to GEDCOM 7 and IANA registrations. Even when a run
+passes, its summary can list GEDCOM changes still awaiting review.
+
 ### Troubleshoot a GEDZIP archive
 
 [GEDZIP](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html#gedzip)
