@@ -1,8 +1,11 @@
-**Cognation** is kinship by blood.
+# Cognation
 
-It’s also a toolkit for validating and visualizing family tree data in GEDCOM format. Written in [Blood](https://blood-lang.org/).
+A noun meaning kinship by blood or common descent.
 
-## Getting started
+It is also a toolkit for maintaining genealogical trees, written in
+[Blood](https://blood-lang.org/).
+
+## Running from source
 
 Install the [Blood](https://blood-lang.org/) toolchain specified in
 [package.blood](package.blood). From the repository root, run
@@ -10,8 +13,15 @@ Install the [Blood](https://blood-lang.org/) toolchain specified in
 
 ## Validate a GEDCOM file or GEDZIP archive
 
-Use Cognation to find problems in a family tree before sharing it or
-importing it into another application. Validation leaves your file unchanged.
+Cognation checks a file’s structure against the specification for its
+[declared GEDCOM version](#supported-gedcom-versions).
+For [GEDZIP archives](#gedzip-validation), it also checks the archive
+layout and media references.
+
+Validation runs offline and leaves your file unchanged.
+Cognation doesn’t verify the historical accuracy of the genealogical data.
+
+### Usage
 
 Run this command from the repository root, replacing `family.ged` with
 the path to your `.ged` or `.gdz` file.
@@ -20,37 +30,41 @@ the path to your `.ged` or `.gdz` file.
 blood run -- validate family.ged
 ```
 
-A file passes when Cognation finds no violations of the applicable rules.
-Cognation doesn’t verify the historical accuracy of the family tree.
+### Results
 
-Validation works offline and doesn’t fetch remote media. Add `--details`
-before the filename to see warnings and checks that need more evidence.
-Neither makes the file invalid.
+A file passes when validation completes without structural errors.
+Error reports include locations when available.
 
-Use the reported locations to correct errors, then validate again. Some
-checks need a readable record or an unambiguous reference before they
-can run.
+Add `--details` before the filename to see warnings and unverified checks.
+These notices don’t affect the validation result.
 
-Cognation uses the version declared in a `.ged` file to select the
-[GEDCOM 5.5.1](https://gedcom.io/specifications/ged551-with-inline-errata.html)
-or [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
-rules. For newer 7.x minor releases, it applies the rules it knows and
-flags the version as unverified.
+### Supported GEDCOM versions
 
-### Troubleshoot a GEDZIP archive
+#### GEDCOM 5.5.1
+
+Cognation uses the
+[specification with inline errata](https://gedcom.io/specifications/ged551-with-inline-errata.html).
+
+#### GEDCOM 7
+
+Cognation validates files against the
+[reviewed release](gedcom/v7/release.blood) of the
+[GEDCOM 7 specification](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html).
+For newer 7.x minor releases, it applies the same rules and flags the
+version as unverified.
+
+An [automated check](.github/workflows/gedcom.yml) flags changes to the
+GEDCOM 7 specification for Cognation’s maintainers to review.
+
+##### GEDZIP validation
 
 [GEDZIP](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html#gedzip)
-requires GEDCOM 7. Line numbers refer to `gedcom.ged` at the archive root.
-If media is missing, check the path and capitalization inside the archive.
-For example, `FILE media/Jo%20Lee.jpg` requires an entry named
-`media/Jo Lee.jpg`.
+is the archive format defined by GEDCOM 7. Line numbers refer to
+`gedcom.ged` at the archive root.
 
-If the whole archive is unverified, validation didn’t finish. Export a
-copy without the unsupported feature, or try a smaller export if the
-archive exceeded a size or entry limit.
+If an unsupported ZIP feature or an archive limit prevents validation,
+Cognation reports the entire archive as unverified.
 
 ## Contributing
 
-If you’re changing Cognation, the [contributor guide](CONTRIBUTING.md)
-explains how to run the project’s test suite and write tests against the
-GEDCOM specification.
+See the [contributor guide](CONTRIBUTING.md).
