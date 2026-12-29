@@ -2,7 +2,7 @@
 
 It’s also a toolkit for validating and visualizing family tree data in GEDCOM format. Written in [Blood](https://blood-lang.org/).
 
-## Getting started
+## Running from source
 
 Install the [Blood](https://blood-lang.org/) toolchain specified in
 [package.blood](package.blood). From the repository root, run
