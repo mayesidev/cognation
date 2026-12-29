@@ -1,0 +1,65 @@
+namespace cognation
+
+@derive(Copy)
+priv enum RangeOrder { Forward, Reversed, Uncertain }
+
+// Compare the calendars in GEDCOM 7 §6.1 using Gregorian 1 JAN 1 as day 1.
+priv fn earliest_year_start(date: CalendarDate, year: u64) -> Option<i64> {
+    if year > 1000000000 { return .None }
+    if date.calendar == "HEBREW" {
+        return .Some(hebrew_new_year(year).to_i64() - 1373428)
+    }
+    if date.calendar == "FRENCH_R" {
+        // Years III, VII and XI fix the start of XIV. Subsequent years
+        // may each add one more day, accounted for in civil_span.
+        return .Some((654415 + (year - 1) * 365 + std.num.min(year / 4, 3)).to_i64())
+    }
+    // The year before 1 CE is 1 BCE. Leap counts must round down for negative years.
+    let n = if date.bce { -year.to_i64() } else { year.to_i64() - 1 }
+    let days = n * 365 + floor_quotient(n, 4)
+    if date.calendar == "JULIAN" { return .Some(days - 1) }
+    .Some(days - floor_quotient(n, 100) + floor_quotient(n, 400) + 1)
+}
+
+priv fn floor_quotient(n: i64, divisor: i64) -> i64 {
+    if n < 0 { (n + 1) / divisor - 1 } else { n / divisor }
+}
+
+priv fn civil_span(date: CalendarDate) -> Option<(i64, i64)> {
+    let year = std.num.parse_u64(date.year) ?? return .None
+    let .Some(first) = earliest_year_start(date, year) else { return .None }
+    let extra = if date.calendar == "FRENCH_R" && year > 14 { (year - 14).to_i64() } else { 0 }
+    // A Hebrew date begins the evening before the civil day it overlaps.
+    let evening: i64 = if date.calendar == "HEBREW" { 1 } else { 0 }
+    let common = date.calendar == "HEBREW" && !hebrew_leap_year(year)
+    let start = first
+    let index: u64 = 0
+    for month in calendar_months(date.calendar).split(" ") {
+        index += 1
+        if common && month == "ADR" { continue }
+        let length = day_limit(date.calendar, month, date.year, date.bce).to_i64()
+        if index == date.month {
+            if date.day == 0 { return .Some((start - evening, start + length - 1 + extra)) }
+            let day = start + date.day.to_i64() - 1
+            return .Some((day - evening, day + extra))
+        }
+        start += length
+    }
+    .Some((first - evening, start - 1 + extra))
+}
+
+priv fn range_order(left: str, right: str, terms: std.SecureMap<str, str>) -> RangeOrder {
+    let .Some(a) = parse_calendar_date(left, terms, .Reviewed) else { return .Uncertain }
+    let .Some(b) = parse_calendar_date(right, terms, .Reviewed) else { return .Uncertain }
+    if !standard_calendar(a.calendar) || !standard_calendar(b.calendar) { return .Uncertain }
+    if a.calendar == b.calendar {
+        if date_before(b, a) { return .Reversed }
+        if a == b || date_before(a, b) { return .Forward }
+        return .Uncertain
+    }
+    let .Some((a1, a2)) = civil_span(a) else { return .Uncertain }
+    let .Some((b1, b2)) = civil_span(b) else { return .Uncertain }
+    if b2 < a1 { return .Reversed }
+    if a2 <= b1 { return .Forward }
+    .Uncertain
+}

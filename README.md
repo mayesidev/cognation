@@ -65,6 +65,37 @@ is the archive format defined by GEDCOM 7. Line numbers refer to
 If an unsupported ZIP feature or an archive limit prevents validation,
 Cognation reports the entire archive as unverified.
 
+## Convert GEDCOM 5.5.1 to GEDCOM 7
+
+Cognation validates the [GEDCOM 5.5.1](#gedcom-551) input, then converts it
+following FamilySearch’s guide, [Migrating v5.5.1 to v7.0](https://gedcom.io/migrate/).
+It validates the resulting [GEDCOM 7](#gedcom-7) file before saving it.
+
+### Usage
+
+Run this command from the repository root, replacing `family.ged` with
+the path to your GEDCOM 5.5.1 file.
+
+```sh
+blood run -- convert family.ged
+```
+
+By default, Cognation writes `family-v7.ged` beside `family.ged`.
+To choose another name or directory, add an output path after the input
+path. Relative media paths resolve from the new file’s directory.
+
+### Results
+
+Cognation won’t overwrite existing files. If validation or conversion
+fails, it creates no output file.
+
+Items marked `review` don’t prevent conversion. They identify lines in
+the original file that need attention, including some legacy spellings
+that `validate` rejects.
+
+GEDCOM 7 source records can’t carry access restrictions. Cognation flags
+new source records that may contain restricted information.
+
 ## Contributing
 
 See the [contributor guide](CONTRIBUTING.md).

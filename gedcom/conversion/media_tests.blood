@@ -1,0 +1,38 @@
+namespace cognation
+
+test "migration guide multimedia table and GEDCOM 7 section 2.10 extension media types" {
+    let report = Report {}
+    let types = [("bmp", "image/bmp"), ("gif", "image/gif"), ("jpg", "image/jpeg"), ("jpeg", "image/jpeg"),
+        ("ole", "application/x-ole"), ("pcx", "image/vnd.zbrush.pcx"), ("tif", "image/tiff"),
+        ("tiff", "image/tiff"), ("wav", "audio/x-wav")]
+    for (form, mime) in types {
+        let strict = form != "jpeg" && form != "tiff"
+        let warning: Vec<str> = if strict { [] } else { ["FORM"] }
+        let inline: GuideInput = if strict { .Valid } else { .InvalidValue { line: 13, tag: "FORM", primitive: "MULTIMEDIA_FORMAT" } }
+        let record: GuideInput = if strict { .Valid } else { .InvalidValue { line: 12, tag: "FORM", primitive: "MULTIMEDIA_FORMAT" } }
+        let file = "FILE media/item.$form"
+        guide_example(mut report, "inline $form", "0 @I@ INDI\n1 OBJE\n2 $file\n3 FORM $form\n",
+            "0 @I@ INDI\n1 OBJE @C1@\n0 @C1@ OBJE\n1 $file\n2 FORM $mime\n", warning, inline)?
+        guide_example(mut report, "record $form", "0 @M@ OBJE\n1 $file\n2 FORM $form\n",
+            "0 @M@ OBJE\n1 $file\n2 FORM $mime\n", warning, record)?
+    }
+    finish_report(report, "https://gedcom.io/migrate/#non-pointer-obje-substructures")
+}
+
+test "migration guide OBJE keeps the Windows drive for inline and shared media" {
+    let report = Report {}
+    let person = "0 @I1@ INDI\n1 NAME John /Smith/\n"
+    let title = "2 TITL John Smith, February 4, 1896\n"
+    guide_example(mut report, "drive letter", "${person}1 OBJE\n2 FILE d:\\Media\\1896-02-04-John-Smith.jpg\n3 FORM jpg\n$title",
+        "${person}1 OBJE @C1@\n0 @C1@ OBJE\n1 FILE file:///d:/Media/1896-02-04-John-Smith.jpg\n2 FORM image/jpeg\n$title", ["Absolute"])?
+    guide_example(mut report, "shared record", "0 @M@ OBJE\n1 FILE d:\\Media\\pic.bmp\n2 FORM bmp\n3 TYPE photo\n",
+        "0 @M@ OBJE\n1 FILE file:///d:/Media/pic.bmp\n2 FORM image/bmp\n3 MEDI PHOTO\n", ["Absolute"])?
+    finish_report(report, "https://gedcom.io/migrate/#non-pointer-obje-substructures")
+}
+
+test "GEDCOM 7 section 2.12 preserves existing escapes in media URLs" {
+    let report = Report {}
+    let file = "0 @M@ OBJE\n1 FILE https://example.org/1900%20Smith%231.jpg\n2 FORM"
+    guide_example(mut report, "HTTPS", "$file jpg\n", "$file image/jpeg\n")?
+    finish_report(report, "GEDCOM 7 §2.12")
+}

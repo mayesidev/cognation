@@ -1,0 +1,24 @@
+namespace cognation
+
+priv fn language_code(node: Structure, mut out: Conversion) -> str {
+    let tag = language_tag_551(node.value)
+    if tag.is_empty() {
+        report_conversion(mut out, node.line, "Unknown language. Replace LANG und with the corresponding BCP 47 language tag.")
+        return "und"
+    }
+    if tag == "him" {
+        report_conversion(mut out, node.line, "Pahari can refer to several languages. Confirm LANG him (Western Pahari languages) or replace it with a more specific tag such as phj (Pahari).")
+    }
+    move tag
+}
+
+priv fn transcription_language(tag: str, value: str) -> str {
+    match std.text.ascii_lower_str(value) {
+        "hangul" if tag == "FONE" => "ko-Hang",
+        "kana" if tag == "FONE" => "ja-Hrkt",
+        "pinyin" if tag == "ROMN" => "und-Latn-pinyin",
+        "romaji" if tag == "ROMN" => "ja-Latn",
+        "wadegiles" if tag == "ROMN" => "zh-Latn-wadegile",
+        _ => ""
+    }
+}

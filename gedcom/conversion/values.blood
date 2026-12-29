@@ -1,0 +1,144 @@
+namespace cognation
+
+priv fn migrate_value(doc: LegacyDocument, i: u64, level: u64, mut out: Conversion) needs { std.sys.Fs } {
+    let node = doc.nodes[i]
+    let parent = doc.structures[i].parent
+    let context = doc.structures[parent].kind
+    let tag = node.tag.clone()
+    let value = joined_text(doc, i)
+    let phrase = ""
+    match tag {
+        "VERS" if context == "GEDC" => value = "7.0",
+        "FILE" if context == "HEAD" => {
+            tag = "_FILE"
+            report_conversion(mut out, node.line, "HEAD.FILE was removed. Check the original filename kept in _FILE before sharing.")
+        },
+        "FILE" => value = media_url(node, mut out),
+        "FORM" if context == "OBJE-FILE" || context == "inline-file" => value = media_format(value),
+        "TYPE" if context == "OBJE-FILE-FORM" => {
+            tag = "MEDI"
+            value = std.text.ascii_upper_str(value)
+        },
+        "FONE" | "ROMN" => {
+            let method = first_child(doc, i, "TYPE") ?? i
+            if transcription_language(tag, doc.nodes[method].value).is_empty() {
+                tag = "_$tag"
+                report_conversion(mut out, doc.nodes[method].line, "Unknown transcription system retained in $tag. Identify the script and use TRAN with a BCP 47 LANG tag.")
+            } else {
+                tag = "TRAN"
+            }
+        },
+        "TYPE" if context.ends_with("-FONE") || context.ends_with("-ROMN") => {
+            let language = transcription_language(doc.nodes[parent].tag, value)
+            if language == "und-Latn-pinyin" {
+                report_conversion(mut out, node.line, "Pinyin does not identify the language. Replace und in LANG if the language is known.")
+            }
+            if !language.is_empty() {
+                tag = "LANG"
+                value = move language
+            }
+        },
+        "LANG" => value = language_code(node, mut out),
+        "AFN" | "RIN" | "RFN" => {
+            external_id(node, context, i, level, mut out)
+            return
+        },
+        "NPFX" | "GIVN" | "NICK" | "SPFX" | "SURN" | "NSFX" if value.contains(",") => {
+            write_name_parts(doc, i, level, mut out)
+            return
+        },
+        "TYPE" if context == "name" => {
+            value = std.text.ascii_upper_str(value)
+            if !contains_token(choices("NAME-TYPE"), value) {
+                value = "OTHER"
+                phrase = node.value.clone()
+            }
+        },
+        "RELA" | "ROLE" => {
+            tag = "ROLE"
+            let name = if node.tag == "ROLE" && value.starts_with("(") { value[1..value.len() - 1].clone() } else { value.clone() }
+            value = role_code(name)
+            if value == "OTHER" || std.text.ascii_upper_str(name) != value { phrase = move name }
+        },
+        "EVEN" if context == "citation" || context == "source-data" => {
+            let events: Vec<str> = []
+            for event in value.split(",") {
+                let code = std.text.ascii_upper_str(event.trim())
+                if is_extension(code) {
+                    report_conversion(mut out, node.line, "Kept event extension $code. Verify its meaning with the exporting application.")
+                } else if !contains_token(choices("SOUR-EVEN"), code) {
+                    report_conversion(mut out, node.line, "Unrecognized source event. Use a GEDCOM 7 event code and keep the original description in a note.", true)
+                }
+                events.push(move code)
+            }
+            value = std.text.join(events, ", ")
+        },
+        "STAT" => value = std.text.ascii_upper_str(value).replace("DNS/CAN", "DNS_CAN").replace("PRE-1970", "PRE_1970"),
+        "WAC" => {
+            tag = "INIL"
+            report_conversion(mut out, node.line, "Legacy WAC ordinance converted to INIL. Verify the initiatory ordinance details.")
+        },
+        "SEX" => value = guide_sex(value),
+        "MEDI" | "PEDI" | "RESN" => value = std.text.ascii_upper_str(value),
+        "ADOP" if context == "ADOP-FAMC" => value = std.text.ascii_upper_str(value),
+        _ if value == "y" && contains_token("BIRT CHR DEAT MARR", tag) => value = "Y",
+        _ => ()
+    }
+    emit_text(mut out, i, level, tag, value)
+    if !phrase.is_empty() { emit_line(mut out, i, level + 1, "PHRASE", phrase) }
+}
+
+priv fn role_code(value: str) -> str {
+    let name = std.text.ascii_upper_str(value)
+    match name {
+        "WITNESS" => "WITN",
+        "CHILD" | "SON" | "DAUGHTER" => "CHIL",
+        "FATHER" => "FATH",
+        "MOTHER" => "MOTH",
+        "HUSBAND" => "HUSB",
+        "SPOUSE" => "SPOU",
+        "TWIN" | "TRIPLET" | "QUADRUPLET" | "QUINTUPLET" | "SEXTUPLET" => "MULTIPLE",
+        "OFFICIANT" => "OFFICIATOR",
+        "GODPARENT" | "GODMOTHER" | "GODFATHER" => "GODP",
+        "NEIGHBOR" | "NEIGHBOUR" => "NGHBR",
+        _ if contains_token(choices("ROLE"), name) => move name,
+        _ => "OTHER"
+    }
+}
+
+priv fn write_name_parts(doc: LegacyDocument, i: u64, level: u64, mut out: Conversion) {
+    let node = doc.nodes[i]
+    let name = doc.nodes[doc.structures[i].parent].value.replace("/", " ").replace(",", " ").split(" ")
+    let parts: Vec<str> = []
+    let matches: u64 = 0
+    let compound = false
+    for item in node.value.split(",") {
+        let piece = item.trim()
+        if piece.contains(" ") { compound = true }
+        if name.contains(piece) { matches += 1 }
+        parts.push(piece.clone())
+    }
+    if compound || matches == 1 {
+        for piece in parts { emit_line(mut out, i, level, node.tag, piece) }
+    } else {
+        emit_line(mut out, i, level, node.tag, std.text.join(parts, " "))
+    }
+    report_conversion(mut out, node.line, "Check comma-separated ${node.tag} against NAME. Use repeated tags for alternatives or spaces for one compound name.")
+}
+
+priv fn external_id(node: Structure, context: str, i: u64, level: u64, mut out: Conversion) {
+    let authority = "https://gedcom.io/terms/v7/${node.tag}"
+    let value = node.value.clone()
+    if node.tag == "RIN" {
+        authority.push("#")
+        std.url.encode_component(mut authority, out.system)
+    } else if node.tag == "RFN" && context == "record-INDI" {
+        // Only INDI.RFN has a validated resource prefix (5.5.1 pp. 57, 63).
+        let parts = value.split(":")
+        authority.push("#")
+        std.url.encode_component(mut authority, parts[0])
+        value = parts[1].clone()
+    }
+    emit_line(mut out, i, level, "EXID", value)
+    emit_line(mut out, i, level + 1, "TYPE", authority)
+}

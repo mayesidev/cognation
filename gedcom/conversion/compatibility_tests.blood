@@ -1,0 +1,9 @@
+namespace cognation
+
+test "migration guide WAC preserves ordinance details under INIL" {
+    let report = Report {}
+    let details = "2 DATE 1900\n2 TEMP ABC\n2 STAT COMPLETED\n3 DATE 1 JAN 1900\n2 NOTE Text\n2 SOUR @B@\n0 @B@ SOUR\n1 TITL Book\n"
+    guide_example(mut report, "WAC", "0 @I@ INDI\n1 WAC\n$details", "0 @I@ INDI\n1 INIL\n$details", ["WAC"],
+        .Problem { line: 11, kind: .ForbiddenChild { parent: "INDI", child: "WAC" } })?
+    finish_report(report, "https://gedcom.io/migrate/#wac")
+}

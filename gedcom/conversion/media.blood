@@ -1,0 +1,58 @@
+namespace cognation
+
+priv fn media_format(value: str) -> str {
+    match std.text.ascii_lower_str(value) {
+        "bmp" => "image/bmp",
+        "gif" => "image/gif",
+        "jpg" | "jpeg" => "image/jpeg",
+        "ole" => "application/x-ole",
+        "pcx" => "image/vnd.zbrush.pcx",
+        "tif" | "tiff" => "image/tiff",
+        "wav" => "audio/x-wav",
+        _ => value.clone()
+    }
+}
+
+// A colon in a local filename can resemble a URL scheme.
+priv fn local_media_file(directory: str, path: str) -> bool needs { std.sys.Fs } {
+    if path.contains("/") { return false }
+    let info = std.sys.Fs.lstat(std.path.join(directory, path)) ?? return false
+    info.kind is .File
+}
+
+priv fn media_url(node: Structure, mut out: Conversion) -> str needs { std.sys.Fs } {
+    let path = node.value.replace("\\", "/")
+    let colon = scheme_colon(path)
+    let scheme = colon < path.len() && valid_scheme(path[0..colon])
+    if scheme && colon != 1 {
+        let url = path.replace(" ", "%20")
+        if valid_file_path(url) { return move url }
+        if !local_media_file(out.input_directory, path) {
+            report_conversion(mut out, node.line, "Unsupported media URL. For a local filename, prefix it with ./ and check its location. Otherwise use file, https, http or ftp.", true)
+            return move url
+        }
+        report_conversion(mut out, node.line, "Found a local file matching this URL-like name beside the input. Verify the link or prefix the filename with ./ to make it explicit.")
+    }
+    let drive = scheme && colon == 1 && path.len() > 2 && path.byte(2) == '/'
+    let absolute = path.starts_with("/") || drive
+    if absolute {
+        report_conversion(mut out, node.line, "Absolute media path. Verify access and remove private directory names before sharing.")
+    } else if out.moved {
+        report_conversion(mut out, node.line, "Relative FILE now resolves from the output directory. Copy the media there or update the path.")
+    }
+    if path.contains("%") {
+        report_conversion(mut out, node.line, "Treated % in FILE as literal filename text. Check whether the original path was already URL-encoded.")
+    }
+    let url = if path.starts_with("//") { "file:" } else if path.starts_with("/") { "file://" }
+        else if absolute { "file:///" } else { "" }
+    let parts = path.split("/")
+    for j in 0..parts.len() {
+        if j > 0 { url.push("/") }
+        if j == 0 && drive { url.push(parts[j]) }
+        else { std.url.encode_component(mut url, parts[j]) }
+    }
+    if !valid_file_path(url) {
+        report_conversion(mut out, node.line, "Invalid media path. Move the file under the dataset directory and use a relative path without .. components.", true)
+    }
+    move url
+}

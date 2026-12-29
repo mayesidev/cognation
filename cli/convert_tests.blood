@@ -1,0 +1,332 @@
+namespace cognation
+
+test "convert writes GEDCOM 7 UTF-8 and leaves the 5.5.1 input untouched" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let source = legacy_document("0 @I@ INDI\n1 NAME 山田\n").replace("UTF-8", "UNICODE")
+        let bytes = unicode_551_fixture(source, false, true)
+        std.sys.Fs.write("input.ged", std.bytes.Bytes.into_vec(bytes.clone()))?
+        let status = run(["convert", "input.ged", "output.ged"])?
+        std.r#test.assert_eq(std.sys.Stdio.Capture.stderr_text()?, status, 0)
+        assert std.sys.Fs.read("input.ged")? == std.bytes.Bytes.into_vec(move bytes)
+        let output = std.sys.Fs.read_text("output.ged")?
+        assert output.starts_with("\u{FEFF}0 HEAD\n1 GEDC\n2 VERS 7.0\n")
+        assert output.contains("1 NAME 山田\n")
+        assert !output.contains("1 CHAR") && !output.contains("LINEAGE-LINKED")
+        assert run(["validate", "output.ged"])? == 0
+    }
+}
+
+test "convert defaults to a sibling file with a -v7 suffix" {
+    let report = Report {}
+    let source = legacy_document("0 @M@ OBJE\n1 FILE photo.jpg\n2 FORM jpg\n")
+    for (input, output) in [
+        ("family.ged", "family-v7.ged"),
+        ("trees/山田 family.1900.GED", "trees/山田 family.1900-v7.GED"),
+        ("trees/family", "trees/family-v7.ged"),
+        ("family.backup", "family.backup-v7.ged")
+    ] {
+        provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+            std.sys.Fs.make_dir_all("trees")?
+            std.sys.write_text(input, source)?
+            let status = run(["convert", input.clone()])?
+            let summary = std.sys.Stdio.Capture.stdout_text()?
+            compare_rule(mut report, input, "0", "$status")
+            compare_rule(mut report, input, "", std.sys.Stdio.Capture.stderr_text()?)
+            compare_rule(mut report, input, source, std.sys.Fs.read_text(input) ?? "missing input")
+            if !summary.starts_with("$output:") { compare_rule(mut report, input, output, summary) }
+            let converted = std.sys.Fs.read_text(output) ?? ""
+            if !converted.contains("2 VERS 7.0\n") { compare_rule(mut report, input, "GEDCOM 7 at $output", converted) }
+        }
+    }
+    finish_report(report, "default conversion path")
+}
+
+test "convert refuses to overwrite either input or existing destination" {
+    let report = Report {}
+    for path in ["input.ged", "old.ged", "input-v7.ged"] {
+        provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+            std.sys.write_text("input.ged", legacy_document(""))?
+            if path != "input.ged" { std.sys.write_text(path, "keep")? }
+            let before = std.sys.Fs.read_text(path)?
+            let args: Vec<str> = ["convert", "input.ged"]
+            if path != "input-v7.ged" { args.push(path.clone()) }
+            let status = run(args)?
+            compare_rule(mut report, path, "2", "$status")
+            let message = std.sys.Stdio.Capture.stderr_text()?
+            if !message.starts_with("$path: file exists") { compare_rule(mut report, path, "file exists", message) }
+            compare_rule(mut report, path, before, std.sys.Fs.read_text(path)?)
+        }
+    }
+    finish_report(report, "exclusive output")
+}
+
+priv fn expect_conversion_error(mut report: Report, source: str, line: u64, reason: str)
+    fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        std.sys.write_text("in.ged", source)?
+        let status = run(["convert", "in.ged", "out.ged"])?
+        let messages = std.sys.Stdio.Capture.stderr_text()?
+        let prefix = if line == 0 { "in.ged: " } else { "in.ged:$line: " }
+        let matched = messages.lines().any { message =>
+            message.starts_with(prefix) && !message.starts_with("${prefix}review:") && message.contains(reason)
+        }
+        let written = std.sys.Fs.exists("out.ged")?
+        let expected = "$prefix$reason with no output"
+        let actual = if status == 1 && matched && !written { expected.clone() } else { "status $status, output=$written\n$messages" }
+        compare_rule(mut report, std.json.encode(source), expected, actual)
+    }
+}
+
+test "convert requires a GEDCOM 5.5.1 header" {
+    let report = Report {}
+    expect_conversion_error(mut report, document(""), 0, "requires a GEDCOM 5.5.1")?
+    finish_report(report, "conversion input version")
+}
+
+test "GEDCOM 5.5.1 family links must resolve even when the file uses a migration guide alias" {
+    let report = Report {}
+    let person = "0 @I@ INDI\n"
+    expect_conversion_error(mut report, legacy_document("${person}1 FAMC @F@\n"), 11, "unresolved pointer @F@")?
+    expect_conversion_error(mut report, legacy_document("${person}1 SEX Male\n1 FAMS @F@\n"), 12, "unresolved pointer @F@")?
+    finish_report(report, "GEDCOM 5.5.1 pp. 25–26 INDI.FAMC and INDI.FAMS")
+}
+
+test "migration guide SEX spellings do not relax size or cardinality checks" {
+    let report = Report {}
+    expect_conversion_error(mut report, legacy_document("0 @I@ INDI\n1 SEX Extremely\n"), 11, "SEX_VALUE")?
+    expect_conversion_error(mut report, legacy_document("0 @I@ INDI\n1 SEX Male\n1 SEX F\n"), 12, "duplicate SEX")?
+    finish_report(report, "https://gedcom.io/migrate/#sex-values and GEDCOM 5.5.1 INDI")
+}
+
+test "migration guide NOTE_RECORD requires a valid name and a separate change date" {
+    let report = Report {}
+    let note = "0 @I8@ INDI\n1 NAME Gordon //\n2 NOTE @N1@\n0 @N1@ NOTE From the Scottish surname Gordon, of uncertain origin\n"
+    let cited = "${note}1 SOUR Wikipedia \"Gordon_(given_name)\", retrieved JAN 2021\n"
+    expect_conversion_error(mut report, legacy_document("${cited}1 CHAN 5 JAN 2021\n"), 15, "CHAN requires DATE")?
+    expect_conversion_error(mut report, legacy_document("${note}1 CHAN\n2 DATE 5 JAN 2021\n"), 11, "NAME_PERSONAL")?
+    expect_conversion_error(mut report, legacy_document("0 @I8@ INDI\n1 NAME Gordon\n1 CHAN 5 JAN 2021\n"), 12, "CHAN requires DATE")?
+    finish_report(report, "https://gedcom.io/migrate/#note_record")
+}
+
+test "migration guide WAC requires an individual and valid ordinance details" {
+    let report = Report {}
+    let cases: Vec<(str, u64, str)> = [
+        ("0 @I@ INDI\n1 WAC\n2 STAT COMPLETED\n", 12, "STAT requires DATE"),
+        ("0 @I@ INDI\n1 WAC\n2 DATE 31 FEB 1900\n", 12, "DATE_LDS_ORD"),
+        ("0 @F@ FAM\n1 WAC\n2 DATE 1900\n", 11, "WAC is not allowed under FAM")
+    ]
+    for (records, line, reason) in cases {
+        expect_conversion_error(mut report, legacy_document(records), line, reason)?
+    }
+    finish_report(report, "https://gedcom.io/migrate/#wac")
+}
+
+test "GEDCOM 5.5.1 DATE_VALUE still rejects invalid dual years, days and calendar escapes" {
+    let report = Report {}
+    for date in ["30 JAN 1648/8", "@#DGREGORIAN@1648/8", "31 FEB 1648/9", "@#JULIAN@1900", "@#JULIAN@ 1900"] {
+        expect_conversion_error(mut report, legacy_document("0 @I@ INDI\n1 BIRT\n2 DATE $date\n"), 12, "DATE_VALUE")?
+    }
+    finish_report(report, "GEDCOM 5.5.1 pp. 44–46 and https://gedcom.io/migrate/#dual-dating")
+}
+
+test "GEDCOM 7 section 2.3 rejects undeclared events and malformed extensions" {
+    let report = Report {}
+    for code in ["_", "_BAD-CODE", "BOND"] {
+        for records in ["0 @I@ INDI\n1 SOUR @B@\n2 EVEN $code\n0 @B@ SOUR\n1 TITL Book\n", "0 @B@ SOUR\n1 DATA\n2 EVEN BIRT, $code\n"] {
+            expect_conversion_error(mut report, legacy_document(records), 12, "error: Unrecognized source event")?
+        }
+    }
+    finish_report(report, "GEDCOM 7 §2.3 and §3.4 EVENATTR")
+}
+
+test "reversed periods report one chronology error and preserve independent GEDCOM 7 errors" {
+    let report = Report {}
+    let reversed = "0 @I@ INDI\n1 BIRT\n2 DATE FROM @#DJULIAN@ 1900 TO 1880\n"
+    expect_conversion_error(mut report, legacy_document(reversed), 12, "period ends before it starts")?
+    let cycle = "0 @N@ NOTE Research\n1 SOUR @B@\n0 @B@ SOUR\n1 TITL Book\n1 NOTE @N@\n"
+    for period in ["FROM @#DJULIAN@ 1900 TO 1800", "FROM 1648/49 TO 1640"] {
+        provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+            std.sys.write_text("in.ged", legacy_document("0 @I@ INDI\n1 BIRT\n2 DATE $period\n$cycle"))?
+            compare_rule(mut report, "$period input", "0", "${run(["validate", "in.ged"])?}")
+            let status = run(["convert", "in.ged", "out.ged"])?
+            let messages = std.sys.Stdio.Capture.stderr_text()?
+            compare_rule(mut report, period, "1", "$status")
+            let errors = messages.lines().filter { line => line.starts_with("in.ged:12: error:") }
+            if errors.len() != 1 || !errors[0].contains("period ends before it starts") {
+                compare_rule(mut report, period, "one chronology error on line 12", messages)
+            }
+            if period.contains("/") && !messages.contains("selected date FROM 1649 TO 1640") {
+                compare_rule(mut report, period, "review of the selected years", messages)
+            }
+            if !messages.lines().any({ line => line.starts_with("in.ged:17: error:") && line.contains("break the cycle") }) {
+                compare_rule(mut report, period, "citation cycle on line 17", messages)
+            }
+            compare_rule(mut report, "$period output", "false", "${std.sys.Fs.exists("out.ged")?}")
+        }
+    }
+    finish_report(report, "GEDCOM 7 date periods and source cycles")
+}
+
+test "GEDCOM 7 section 3.3.4 duplicate translation formats identify both original lines" {
+    let report = Report {}
+    let name = "0 @I@ INDI\n1 NAME Jane\n2 ROMN Jane\n3 TYPE romaji\n2 ROMN JANE\n3 TYPE ROMAJI\n"
+    let place = "0 @I@ INDI\n1 BIRT\n2 PLAC Kyoto\n3 FONE Kioto\n4 TYPE kana\n3 FONE Kyouto\n4 TYPE KANA\n"
+    let cases: Vec<(str, u64, u64)> = [(name, 12, 14), (place, 13, 15)]
+    for (records, first, duplicate) in cases {
+        let input = legacy_document(records)
+        compare_problem_kinds(mut report, records, input, violations(input)?, [])
+        expect_conversion_error(mut report, input, duplicate, "duplicates the format on line $first")?
+    }
+    finish_report(report, "GEDCOM 5.5.1 p. 38 and GEDCOM 7 §3.3.4 TRAN")
+}
+
+test "GEDCOM 7 SOURCE_RECORD cycles prevent conversion and identify both source lines" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let records = "0 @N@ NOTE Research\n1 SOUR @B@\n0 @B@ SOUR\n1 TITL Book\n1 NOTE @N@\n"
+        std.sys.write_text("in.ged", legacy_document(records))?
+        assert run(["validate", "in.ged"])? == 0
+        assert run(["convert", "in.ged", "out.ged"])? == 1
+        let error = std.sys.Stdio.Capture.stderr_text()?
+        assert error.contains("in.ged:14:") && error.contains("line 10") && error.contains("break the cycle")
+        assert !std.sys.Fs.exists("out.ged")?
+    }
+}
+
+test "GEDCOM 7 section 1.5 conversion refuses to discard an extension with its parent" {
+    let report = Report {}
+    let base = legacy_document("0 @I@ INDI\n1 NOTE Text\n2 CONC continued\n")
+    let cases: Vec<(str, str, u64)> = [
+        ("1 CHAR UTF-8", "2 _CUSTOM value", 8),
+        ("2 FORM LINEAGE-LINKED", "3 _CUSTOM value", 7),
+        ("2 CONC continued", "3 _CUSTOM value", 13)
+    ]
+    for (parent, child, line) in cases {
+        let source = base.replace(parent, "$parent\n$child")
+        compare_problem_kinds(mut report, parent, source, violations(source)?, [])
+        expect_conversion_error(mut report, source, line, "parent of _CUSTOM has no GEDCOM 7 equivalent")?
+    }
+    finish_report(report, "5.5.1 chapter 1 user-defined tags and GEDCOM 7 §1.5")
+}
+
+test "convert reports each restricted source at its original citation line" {
+    let report = Report {}
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let records = "0 @I@ INDI\n1 RESN confidential\n1 SOUR Register\n1 BIRT\n2 DATE 1900\n2 SOUR Transcript\n"
+        std.sys.write_text("in.ged", legacy_document(records))?
+        let status = run(["convert", "in.ged", "out.ged"])?
+        let messages = std.sys.Stdio.Capture.stderr_text()?
+        compare_rule(mut report, "restricted sources", "0", "$status")
+        for (line, id) in [("12", "@C1@"), ("15", "@C2@")] {
+            let prefix = "in.ged:$line: review:"
+            let warnings = messages.lines().filter { message => message.contains("SOUR $id") }
+            if warnings.len() != 1 || !warnings[0].starts_with(prefix) ||
+                !warnings[0].contains("CONFIDENTIAL") || !warnings[0].contains("before sharing") {
+                compare_rule(mut report, id, "$prefix one confidentiality warning for $id", messages)
+            }
+        }
+    }
+    finish_report(report, "GEDCOM 7 RESN and SOURCE_RECORD")
+}
+
+test "convert reports reviewable changes with original line numbers and remedies" {
+    let report = Report {}
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let records = "0 @I@ INDI\n1 EVEN\n2 DATE BET 1900 AND 1880\n1 _CUSTOM private\n"
+        std.sys.write_text("in.ged", legacy_document(records))?
+        assert run(["convert", "in.ged", "out.ged"])? == 0
+        let error = std.sys.Stdio.Capture.stderr_text()?
+        for (line, remedy) in [("11", "TYPE"), ("12", "Verify"), ("13", "_CUSTOM")] {
+            let prefix = "in.ged:$line: review:"
+            let found = error.lines().any { message => message.starts_with(prefix) && message.contains(remedy) }
+            if !found { compare_rule(mut report, prefix, remedy, error) }
+        }
+        let output = std.sys.Fs.read_text("out.ged")?
+        let expected = "2 DATE BET 1880 AND 1900\n1 _CUSTOM private"
+        if !output.contains(expected) { compare_rule(mut report, "reviewed output", expected, output) }
+    }
+    finish_report(report, "conversion review diagnostics")
+}
+
+test "GEDCOM 7 section 2.12 warns only when a relative FILE changes its base directory" {
+    let report = Report {}
+    provide { std.sys.SystemFs, std.sys.Random.Fixed } {
+        let cwd = std.path.resolve(".")?
+        let temp = std.r#test.TempDir.new_in(cwd, "convert")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let tree = temp.path()
+        let relative = std.path.relative_in(std.path.host_flavor(), cwd, tree)
+        std.sys.Fs.make_dir_all("$tree/other")?
+        let media = "0 @M@ OBJE\n1 FILE media/photo.jpg\n2 FORM jpg\n1 FILE https://example.org/photo.jpg\n2 FORM jpg\n"
+        std.sys.write_text("$tree/in.ged", legacy_document(media))?
+        let bare = "$relative.ged"
+        save_conversion(bare, legacy_document(media))?
+        defer { std.sys.Fs.remove(bare) ?? () }
+        for (input, output, moved) in [
+            (bare.clone(), "$tree.out.ged", false),
+            ("$tree.ged", "$relative.out.ged", false),
+            ("$relative/in.ged", "$tree/absolute.ged", false),
+            ("$tree/in.ged", "$relative/relative.ged", false),
+            ("$relative/in.ged", "$relative/other/../same.ged", false),
+            ("$relative/in.ged", "$tree/other/moved.ged", true)
+        ] {
+            provide { std.sys.Stdio.Capture } {
+                let status = run(["convert", input.clone(), output.clone()])?
+                if status == 0 { std.sys.Fs.remove(output)? }
+                let messages = std.sys.Stdio.Capture.stderr_text()?
+                compare_rule(mut report, output, "0", "$status")
+                if moved {
+                    if messages.lines().len() != 1 || !messages.starts_with("$input:11: review: Relative FILE") {
+                        compare_rule(mut report, output, "one relocation warning on line 11", messages)
+                    }
+                } else { compare_rule(mut report, output, "", messages) }
+            }
+        }
+    }
+    finish_report(report, "GEDCOM 7 §2.12 relative media paths")
+}
+
+test "GEDCOM 7 section 2.12 local media filenames with colons survive URL decoding" {
+    let report = Report {}
+    for name in ["1900: Smith %20.jpg", "1900: Smith #1.jpg", "Portrait: John.jpg"] {
+        for prefix in ["", "./"] {
+            let path = "$prefix$name"
+            let inline = "0 @I@ INDI\n1 OBJE\n2 FILE $path\n3 FORM jpg\n"
+            let record = "0 @M@ OBJE\n1 FILE $path\n2 FORM jpg\n"
+            provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+                std.sys.Fs.make_dir_all("tree")?
+                std.sys.write_text("tree/$name", "photo")?
+                std.sys.write_text("tree/in.ged", legacy_document("$inline$record"))?
+                compare_rule(mut report, "$path input", "0", "${run(["validate", "tree/in.ged"])?}")
+                if run(["convert", "tree/in.ged", "tree/out.ged"])? != 0 {
+                    compare_rule(mut report, path, "conversion", std.sys.Stdio.Capture.stderr_text()?)
+                    continue
+                }
+                compare_rule(mut report, "$path output", "0", "${run(["validate", "tree/out.ged"])?}")
+                let doc = parse_file_7(std.sys.Fs.read_text("tree/out.ged")?)
+                let files = doc.nodes.filter { node => node.tag == "FILE" }
+                compare_rule(mut report, "$path links", "2", "${files.len()}")
+                for file in files {
+                    let decoded = local_file_name(file.value) ?? ""
+                    compare_rule(mut report, "$path line ${file.line}", path, decoded)
+                    compare_rule(mut report, file.value, "photo", std.sys.Fs.read_text(std.path.normalize("tree/$decoded")) ?? "missing")
+                }
+            }
+        }
+    }
+    finish_report(report, "GEDCOM 7 §2.12 and RFC 3986 §3.1")
+}
+
+test "GEDCOM 7 section 2.12 reports ambiguous local paths and unsupported URLs" {
+    let report = Report {}
+    for (path, reason) in [("Portrait: John.jpg", "prefix it with ./"), ("custom://example.org/photo.jpg", "Unsupported media URL")] {
+        expect_conversion_error(mut report, legacy_document("0 @M@ OBJE\n1 FILE $path\n2 FORM jpg\n"), 11, reason)?
+    }
+    finish_report(report, "GEDCOM 7 §2.12")
+}
+
+test "migration guide media aliases still require a valid FORM and parent" {
+    let report = Report {}
+    expect_conversion_error(mut report, legacy_document("0 @M@ OBJE\n1 FILE f.jpg\n2 FORM jpg2\n"), 12, "MULTIMEDIA_FORMAT")?
+    expect_conversion_error(mut report, legacy_document("0 @I@ INDI\n1 BIRT\n2 FORM jpeg\n"), 12, "FORM is not allowed under BIRT")?
+    finish_report(report, "https://gedcom.io/migrate/#non-pointer-obje-substructures")
+}

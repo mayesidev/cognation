@@ -1,7 +1,8 @@
 namespace cognation
 
 priv fn check_legacy_choices(mut report: Report, primitive: str, choices: str) fails { std.sys.IoError } {
-    for choice in choices.split(" ") {
+    let values = choices.split(" ")
+    for choice in values {
         let lower = std.text.ascii_lower_str(choice)
         let upper = std.text.ascii_upper_str(choice)
         expect_legacy_value(mut report, primitive, choice, true)?
@@ -9,7 +10,7 @@ priv fn check_legacy_choices(mut report: Report, primitive: str, choices: str) f
         if upper != choice { expect_legacy_value(mut report, primitive, upper, true)? }
         expect_legacy_value(mut report, primitive, "${choice}X", false)?
     }
-    if choices.contains(" ") { expect_legacy_value(mut report, primitive, choices.replace(" ", ","), false)? }
+    if values.len() > 1 { expect_legacy_value(mut report, primitive, "${values[0]},${values[1]}", false)? }
     expect_legacy_value(mut report, primitive, "_OTHER", false)?
 }
 
@@ -24,24 +25,9 @@ test "GEDCOM 5.5.1 pp. 42–62 controlled choices with errata on pp. 51–52 ign
     expect_legacy_value(mut report, "ADOPTED_BY_WHICH_PARENT", "neither", false)?
     expect_legacy_value(mut report, "CHILD_LINKAGE_STATUS", "unknown", false)?
     for language in ["LANGUAGE_OF_TEXT", "LANGUAGE_PREFERENCE"] {
-        check_legacy_choices(mut report, language,
-            "Afrikaans Albanian Anglo-Saxon Catalan Catalan_Spn Czech Danish Dutch English Esperanto")?
-        check_legacy_choices(mut report, language,
-            "Estonian Faroese Finnish French German Hawaiian Hungarian Icelandic Indonesian Italian")?
-        check_legacy_choices(mut report, language,
-            "Latvian Lithuanian Navaho Norwegian Polish Portuguese Romanian Serbo_Croa Slovak Slovene")?
-        check_legacy_choices(mut report, language,
-            "Spanish Swedish Turkish Wendic Amharic Arabic Armenian Assamese Belorusian Bengali Braj")?
-        check_legacy_choices(mut report, language,
-            "Bulgarian Burmese Cantonese Church-Slavic Dogri Georgian Greek Gujarati Hebrew Hindi")?
-        check_legacy_choices(mut report, language,
-            "Japanese Kannada Khmer Konkani Korean Lahnda Lao Macedonian Maithili Malayalam Mandrin")?
-        check_legacy_choices(mut report, language,
-            "Mandarin Manipuri Marathi Mewari Nepali Oriya Pahari Pali Panjabi Persian Prakrit Pusto")?
-        check_legacy_choices(mut report, language,
-            "Rajasthani Russian Sanskrit Serb Tagalog Tamil Telugu Thai Tibetan Ukrainian Urdu")?
-        check_legacy_choices(mut report, language,
-            "Vietnamese Yiddish")?
+        let names: Vec<str> = []
+        for (name, _) in language_examples_551() { names.push(name.clone()) }
+        check_legacy_choices(mut report, language, std.text.join(names, " "))?
         expect_legacy_value(mut report, language, "en-US", false)?
     }
     check_legacy_choices(mut report, "LDS_BAPTISM_DATE_STATUS",

@@ -1,0 +1,114 @@
+namespace cognation
+
+priv fn convert_endpoint(text: str) -> str {
+    let date = text.clone()
+    let prefix = ""
+    if date.starts_with("@#") {
+        let end = date.find_from("@", 2) ?? return date.clone()
+        let escape = date[2..end]
+        let calendar = match escape {
+            "DROMAN" => "_ROMAN",
+            "DUNKNOWN" => "_UNKNOWN",
+            _ => calendar_name_551(escape)
+        }
+        prefix = "$calendar "
+        date = date[end + 1..date.len()].clone().trim().clone()
+        if calendar.starts_with("_") { return "$prefix$date" }
+        if calendar == "HEBREW" {
+            let parts = date.split(" ")
+            let last = parts.len() - 1
+            if last > 0 && common_year_adar(parts[last - 1], parts[last]) {
+                parts[last - 1] = "ADS"
+                date = std.text.join(parts, " ")
+            }
+        }
+    }
+    let suffix = ""
+    if date.ends_with("B.C.") {
+        suffix = " BCE"
+        date = date[0..date.len() - 4].clone().trim().clone()
+    }
+    if date.contains("/") {
+        let parts = date.split(" ")
+        let last = parts.len() - 1
+        let year = parts[last].split("/")[0].clone()
+        let first = std.num.parse_u64(year) ?? return date.clone()
+        let later = "${first + 1}"
+        if last == 2 && parts[1] == "FEB" && (std.num.parse_u64(parts[0]) ?? 0) == 29 &&
+            day_limit("GREGORIAN", "FEB", later, false) < 29 {
+            // The default calendar is Gregorian even for dual years (5.5.1 p. 45).
+            parts[last] = move year
+        } else { parts[last] = move later }
+        date = std.text.join(parts, " ")
+    }
+    "$prefix$date$suffix"
+}
+
+priv fn migrate_date(node: Structure, i: u64, level: u64, exact: bool, mut out: Conversion) {
+    let raw = out.normalized_dates.get_cloned(node.line) ?? node.value.clone()
+    let date = std.text.ascii_upper_str(raw)
+    let phrase = ""
+    if date.starts_with("(") {
+        phrase = node.value[1..node.value.len() - 1].clone().replace("@@", "@")
+        date = ""
+    } else if date.starts_with("INT ") {
+        let start = date.find(" (") ?? date.len()
+        phrase = raw[start + 2..raw.len() - 1].clone().replace("@@", "@")
+        date = date[4..start].clone()
+        report_conversion(mut out, node.line, "Interpreted date. Check DATE against PHRASE and add a note explaining the interpretation.")
+    }
+    let custom = date.contains("@#DROMAN@") || date.contains("@#DUNKNOWN@")
+    let dual = date.contains("/") && !custom
+    let range = date.starts_with("BET ")
+    if range || (date.starts_with("FROM ") && date.contains(" TO ")) {
+        let joiner = if range { " AND " } else { " TO " }
+        let start: u64 = if range { 4 } else { 5 }
+        let pair = date[start..date.len()].clone().split(joiner)
+        if custom {
+            for bound in pair {
+                if bound.contains("/") && comparable_date_551(bound) is .Some(_) { dual = true }
+            }
+        }
+        let left = convert_endpoint(pair[0])
+        let right = convert_endpoint(pair[1])
+        let order = range_order(left, right, out.calendar_terms)
+        if range && order is .Reversed {
+            date = "BET $right AND $left"
+            report_conversion(mut out, node.line, "Reordered reversed BET bounds. Verify the earlier and later dates.")
+        } else {
+            date = "${date[0..start]}$left$joiner$right"
+            if order is .Reversed {
+                report_conversion(mut out, node.line, "The period ends before it starts. Correct FROM and TO in the original file.", true)
+            } else if order is .Uncertain {
+                report_conversion(mut out, node.line, "Date bounds overlap or cannot be compared. Check the calendars and supply more precise dates if known.")
+            }
+        }
+    } else {
+        let start: u64 = 0
+        if (try date.find(" ")) is .Ok(space) && contains_token("FROM TO BEF AFT ABT CAL EST", date[0..space]) {
+            start = space + 1
+        }
+        let value = date[start..date.len()].clone()
+        if (date.starts_with("BEF ") || date.starts_with("AFT ")) && comparable_date_551(value) is .Some(d) && d.day == 0 {
+            report_conversion(mut out, node.line, "Check the boundary of this partial BEF or AFT date. Specify a day if the intended limit is known.")
+        }
+        date = "${date[0..start]}${convert_endpoint(value)}"
+    }
+    // GEDCOM 7 §6.1 forbids epoch markers for HEBREW and FRENCH_R.
+    if (custom || date.contains(" BCE")) && !valid_date(date, false, out.calendar_terms, false) {
+        phrase = node.value.replace("@@", "@")
+        date = ""
+        report_conversion(mut out, node.line, "Date preserved in PHRASE. Verify the calendar, era and numeric date before sorting.")
+    } else if custom {
+        report_conversion(mut out, node.line, "Calendar retained as an extension. Identify the original calendar before interpreting this date.")
+    }
+    if dual && !date.is_empty() {
+        phrase = node.value.replace("@@", "@")
+        report_conversion(mut out, node.line, "Dual year. Verify the selected date $date against the calendar used by the source.")
+    }
+    emit_line(mut out, i, level, "DATE", date)
+    if !phrase.is_empty() {
+        let tag = if exact { "_ORIGINAL_DATE" } else { "PHRASE" }
+        emit_line(mut out, i, level + 1, tag, phrase)
+    }
+}
