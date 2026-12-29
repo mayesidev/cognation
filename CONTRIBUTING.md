@@ -14,16 +14,11 @@ location.
 
 ## Documentation
 
-Explain what readers can accomplish, how to interpret the result and what
-to do next.
+Write for the reader’s task. Document each topic once and link to it
+wherever else it’s needed.
 
-Document each topic in one place and link to it from other guides. When
-code or configuration already defines a value, link to its source. Leave
-exact messages, test counts and implementation details in the code and
-tests that define them.
-
-Prefer clearer names and simpler code. Reserve comments for constraints,
-decisions or public guarantees that readers cannot infer from the code.
+Make intent clear through names and structure. Comment only when the
+code cannot express why a decision is necessary.
 
 ## Testing
 
@@ -31,7 +26,7 @@ decisions or public guarantees that readers cannot infer from the code.
 
 Derive expected results from the
 [specification for the version under test](README.md#supported-gedcom-versions).
-Identify the rule in the test name, a comment or the failure report.
+Identify the rule in the test name or failure report.
 
 Generate cases from machine-readable declarations when available. This
 lets tests catch entries missing from Cognation’s tables. For rules
