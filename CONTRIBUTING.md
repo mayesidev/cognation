@@ -83,7 +83,8 @@ branch locally from the repository root, run
 
 ## Releases
 
-The largest change since the last stable tag determines the release.
+After `v0.1.0`, the largest change since the last stable tag determines
+the next version.
 
 | Commit | Version change |
 | --- | --- |
@@ -92,11 +93,6 @@ The largest change since the last stable tag determines the release.
 | `fix`, `perf`, `revert` | Patch |
 | `build`, `chore`, `ci`, `docs`, `refactor`, `style`, `test` | None |
 
-Review the proposed version and notes in the **Checks and releases**
-run summary. To publish, run that workflow on `main` with **Publish the
-release from main** selected. Leave it unchecked for a dry run.
-
-The first release is `v0.1.0`. After that, CI computes the next version
-from the latest reachable `vX.Y.Z` tag. It sets the version in the build
-copy of `package.blood` and tags the tested commit when it publishes the
-archive to GitHub Releases. Source builds are unversioned.
+Run [Checks and releases](https://github.com/mayesidev/cognation/actions/workflows/checks.yml)
+on `main` to preview the version and notes in the run summary. To publish,
+run it again with **Publish the release from main** selected.
