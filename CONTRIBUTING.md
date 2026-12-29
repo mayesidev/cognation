@@ -2,15 +2,11 @@
 
 ## Organization
 
-Group code by responsibility. Put tests in separate files beside the code
-they exercise. Production builds should succeed without test code.
+Group code by responsibility. Share helpers only when they work
+independently of the component that defines them.
 
-Place test helpers with the component they depend on. Share a helper
-only when it works independently of that component.
-
-Group variations of the same rule in one test. Use separate tests for
-distinct requirements, such as detecting an error and reporting its
-location.
+Put tests beside the code they exercise in separate files that
+production builds can omit.
 
 ## Documentation
 
@@ -21,6 +17,9 @@ Write for the reader’s task. Document each topic once and link to it
 wherever else it’s needed.
 
 ## Testing
+
+Group test cases by requirement. For example, test error detection
+separately from error reporting.
 
 ### Test GEDCOM rules
 
