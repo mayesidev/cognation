@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="cognation-logo">
+  <title id="cognation-logo">Cognation — branching veins forming the outline of a blood drop</title>
+  <path fill="#dc1f3a" d="
+    M125 9 Q128 4 131 9 C167 67 215 92 222 145
+    C200 93 155 80 129 41 C131 94 137 108 174 124
+    C201 135 219 147 219 171 C219 195 204 215 186 225
+    C216 174 204 157 133 132
+    C137 171 191 173 165 237 C171 195 143 195 129 164
+    C131 196 154 220 123 249 C143 211 106 189 112 118
+    Q85 140 86 166 C87 194 100 211 96 241
+    C87 210 64 196 71 149 Q30 174 64 223
+    C42 208 33 186 35 165 C38 128 109 120 109 53
+    Q85 88 48 110 C79 76 94 48 125 9 Z"/>
+</svg>

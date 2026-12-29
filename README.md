@@ -1,5 +1,7 @@
 # Cognation
 
+<img src="assets/cognation.svg" align="right" width="80" alt="Branching bloodlines forming a drop">
+
 A noun meaning kinship by blood or common descent.
 
 It is also a toolkit for maintaining genealogical trees, written in
