@@ -1,0 +1,8 @@
+min_version = "2026.12.19"
+
+[tools]
+blood = "0.0.25"
+clang = "23.1.7"
+
+[env]
+BLOOD_CC = "clang"

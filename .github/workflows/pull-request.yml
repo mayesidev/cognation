@@ -36,6 +36,7 @@ jobs:
       - run: blood check ${{ matrix.target }}
       - run: blood lint ${{ matrix.target }}
       - run: blood test ${{ matrix.target }}
+      - run: blood test --release --engine native ${{ matrix.target }}
 
   release:
     name: Cognation release build
