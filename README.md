@@ -13,9 +13,6 @@ Install the [Blood](https://blood-lang.org/) toolchain specified in
 
 ## Validate a GEDCOM file or GEDZIP archive
 
-Use Cognation to find problems in a family tree before sharing it or
-importing it into another application. Validation leaves your file unchanged.
-
 Run this command from the repository root, replacing `family.ged` with
 the path to your `.ged` or `.gdz` file.
 
@@ -26,13 +23,14 @@ blood run -- validate family.ged
 A file passes when Cognation finds no violations of the applicable rules.
 Cognation doesn’t verify the historical accuracy of the family tree.
 
-Validation works offline and doesn’t fetch remote media. Add `--details`
-before the filename to see warnings and checks that need more evidence.
-Neither makes the file invalid.
+Validation works offline, leaves your file unchanged and doesn’t fetch
+remote media.
 
-Use the reported locations to correct errors, then validate again. Some
-checks need a readable record or an unambiguous reference before they
-can run.
+Add `--details` before the filename to see warnings and checks that need
+more evidence. Neither makes the file invalid.
+
+Cognation reports error locations when available. Some checks need a
+readable record or an unambiguous reference before they can run.
 
 ### Supported GEDCOM versions
 
