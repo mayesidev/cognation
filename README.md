@@ -20,7 +20,11 @@ the path to your `.ged` or `.gdz` file.
 blood run -- validate family.ged
 ```
 
-A file passes when Cognation finds no violations of the applicable rules.
+Cognation checks the data against the specification for the
+[GEDCOM version declared in the file](#supported-gedcom-versions).
+For `.gdz` files, it also checks the [GEDZIP requirements](#gedzip-validation).
+
+A file passes when validation completes without errors.
 Cognation doesn’t verify the historical accuracy of the genealogical data.
 
 Validation works offline, leaves your file unchanged and doesn’t fetch
@@ -34,10 +38,10 @@ readable record or an unambiguous reference before they can run.
 
 ### Supported GEDCOM versions
 
-Cognation uses the version declared in a `.ged` file to select the
+Cognation supports
 [GEDCOM 5.5.1](https://gedcom.io/specifications/ged551-with-inline-errata.html)
-or [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
-rules. For newer 7.x minor releases, it applies the rules from the
+and [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html).
+For newer 7.x minor releases, it applies the rules from the
 [reviewed release](gedcom/v7/release.blood) and flags the version as
 unverified.
 
