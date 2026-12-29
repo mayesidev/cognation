@@ -67,9 +67,9 @@ Cognation reports the entire archive as unverified.
 
 ## Convert GEDCOM 5.5.1 to GEDCOM 7
 
-Cognation checks the [GEDCOM 5.5.1](#gedcom-551) input and converts it
-using the [FamilySearch migration guide](https://gedcom.io/migrate/).
-It validates the [GEDCOM 7](#gedcom-7) copy before saving it.
+Cognation validates the [GEDCOM 5.5.1](#gedcom-551) input, then converts it
+following FamilySearch’s guide, [Migrating v5.5.1 to v7.0](https://gedcom.io/migrate/).
+It validates the resulting [GEDCOM 7](#gedcom-7) file before saving it.
 
 ### Usage
 
