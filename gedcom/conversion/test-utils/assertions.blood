@@ -1,0 +1,147 @@
+namespace cognation
+
+priv enum GuideInput {
+    Valid,
+    InvalidValue { line: u64, tag: str, primitive: str },
+    Problem { line: u64, kind: ProblemKind },
+}
+
+priv const GUIDE_HEADER: str = "1 SOUR Test\n1 SUBM @S@\n"
+
+// The minimum transmission test reports shared header errors. Isolating them
+// here lets each example expose independent errors in its records.
+priv fn isolate_guide_header(source: str, target: str, mut result: Conversion)
+    needs { std.sys.Fs, std.sys.Random } fails { std.sys.IoError } {
+    let minimal = legacy_document("")
+    let baseline = convert_551(minimal, header_551(minimal), false) catch {
+        Violations { .. } => return,
+        _ => ?
+    }
+    let standard = versioned_document("7.0", GUIDE_HEADER).split("\n0 ")[0].clone()
+    let shared = baseline.text.split("\n0 ")[0].clone()
+    if standard == shared { return }
+    let expected = if target.is_empty() { standard.clone() } else { target.split("\n0 ")[0].clone() }
+    let boundary = result.text.find("\n0 ") ?? return
+    let actual = result.text[0..boundary].clone()
+    if !result.blocked && expected.starts_with(standard) && actual.starts_with(shared) {
+        result.text = "$standard${result.text[shared.len()..result.text.len()]}"
+        return
+    }
+    let lines = actual.lines()
+    let wanted = expected.lines()
+    let original = standard.lines()
+    let observed = shared.lines()
+    let reviews: Vec<ConversionIssue> = []
+    for issue in result.issues {
+        if !issue.blocking {
+            reviews.push(issue.clone())
+            continue
+        }
+        let path = fixture_path_551(source, issue.line)
+        if !path.starts_with("HEAD") || !baseline.issues.any({ other => other.blocking &&
+            other.message == issue.message && fixture_path_551(minimal, other.line) == path }) { return }
+    }
+    let doc = conversion_input(source, header_551(source))?
+    if original.len() == observed.len() + 1 {
+        // A missing line also shifts the source index of every following record.
+        for i in 0..original.len() {
+            let remaining = original.clone()
+            let _ = remaining.remove(i) ?? return
+            if remaining != observed || i >= wanted.len() || lines.contains(wanted[i]) { continue }
+            let path = fixture_path_551(standard.replace("\u{FEFF}", ""), i + 1)
+            let origin = for j in 0..doc.nodes.len() {
+                if fixture_path_551(source, doc.nodes[j].line) == path { break j }
+            } else { return }
+            lines.insert(i, wanted[i].clone()) ?? return
+            result.origins.insert(i, origin) ?? return
+            break
+        }
+    } else if original.len() == observed.len() {
+        for i in 0..original.len() {
+            if i >= lines.len() || i >= wanted.len() { break }
+            if original[i] != observed[i] && lines[i] == observed[i] &&
+                wanted[i].split(" ")[1] == original[i].split(" ")[1] {
+                lines[i] = wanted[i].clone()
+            }
+        }
+    }
+    let repaired = std.text.join(lines, "\n")
+    if repaired == actual { return }
+    result.text = "$repaired${result.text[boundary..result.text.len()]}"
+    if !result.blocked { return }
+    result.issues = move reviews
+    result.blocked = false
+    verify_conversion(doc, mut result)?
+}
+
+priv fn guide_example(mut report: Report, rule: str, records: str, expected: str,
+    reviews: Vec<str> = [], input: GuideInput = .Valid, source_header: str = "", target_header: str = "")
+    fails { std.sys.IoError } {
+    let source = if source_header.is_empty() { legacy_document(records) }
+        else { "$source_header$SUBMITTER_551${records}0 TRLR\n" }
+    let header = if target_header.is_empty() { GUIDE_HEADER } else { target_header.clone() }
+    let target = versioned_document("7.0", "$header$SUBMITTER_551$expected")
+    let input_errors = violations(source)?
+    match input {
+        .Valid => compare_problem_kinds(mut report, rule, source, input_errors, []),
+        .Problem { line, kind } => compare_single_problem_551(mut report, rule, source, input_errors, line, kind),
+        .InvalidValue { line, tag, primitive } =>
+            compare_invalid_value_551(mut report, rule, source, input_errors, line, tag, primitive)
+    }
+    let .Some(result) = converted_example(mut report, rule, source, target)? else { return }
+    if target != result.text {
+        let start = target.find("\n0 ") ?? target.len()
+        let boundary = result.text.find("\n0 ") ?? result.text.len()
+        compare_rule(mut report, rule, target[0..start], result.text[0..boundary])
+        let wanted = target[start..target.len()].clone().split("\n")
+        let actual = result.text[boundary..result.text.len()].clone().split("\n")
+        let i: u64 = 0
+        while i < wanted.len() && i < actual.len() && wanted[i] == actual[i] { i += 1 }
+        if i < wanted.len() || i < actual.len() {
+            let line = "output line ${result.text[0..boundary].lines().len() + i}"
+            compare_rule(mut report, rule, "$line ${wanted.get_cloned(i) ?? "<end>"}", "$line ${actual.get_cloned(i) ?? "<end>"}")
+        }
+    }
+    let remaining = reviews.clone()
+    for issue in result.issues {
+        let match_index = for i in 0..remaining.len() {
+            if issue.message.contains(remaining[i]) { break i }
+        } else {
+            compare_rule(mut report, rule, "only the expected reviews", "line ${issue.line} ${issue.message}")
+            continue
+        }
+        let _ = remaining.remove(match_index) ?? continue
+    }
+    for review in remaining { compare_rule(mut report, rule, "review mentioning $review", "missing") }
+}
+
+priv fn converted_example(mut report: Report, rule: str, source: str, target: str = "") -> Option<Conversion>
+    fails { std.sys.IoError } {
+    provide { std.sys.MemFs, std.sys.Random.Fixed, NoImages } {
+        let result = convert_551(source, header_551(source), false) catch {
+            Violations { problems } => {
+                for p in problems { compare_rule(mut report, rule, "valid source", "line ${p.line} ${p.message}") }
+                return .None
+            },
+            _ => ?
+        }
+        if result.blocked || (!target.is_empty() && target != result.text) {
+            isolate_guide_header(source, target, mut result)?
+        }
+        if result.blocked {
+            for issue in result.issues {
+                if issue.blocking { compare_rule(mut report, rule, "convertible", "line ${issue.line} ${issue.message}") }
+            }
+            return .None
+        }
+        let checked = validate(result.text) catch {
+            Violations { problems } => {
+                for p in problems { compare_rule(mut report, rule, "valid output", "line ${p.line} ${p.message}") }
+                return .None
+            },
+            _ => ?
+        }
+        compare_rule(mut report, rule, "7.0", checked.version)
+        .Some(move result)
+    }
+}

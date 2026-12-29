@@ -1,10 +1,14 @@
 namespace cognation
 
 priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Random } fails { std.sys.IoError } {
-    let usage = "Usage: cognation validate [--details] <file.ged|file.gdz>"
+    let usage = "Usage: cognation validate [--details] <file.ged|file.gdz>\n       cognation convert <input.ged> [<output.ged>]"
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
         std.sys.Stdio.write_out("$usage\n")?
         return 0
+    }
+    if (args.len() == 2 || args.len() == 3) && args[0] == "convert" {
+        let output = args.get_cloned(2) ?? default_conversion_path(args[1])
+        return convert_file(args[1], output)?
     }
     let details = args.len() == 3 && args[1] == "--details"
     let plain = args.len() == 2 && args[1] != "--details"

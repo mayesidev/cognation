@@ -21,12 +21,19 @@ priv fn check_usage(mut report: Report, args: Vec<str>, expected_status: u8)
             else { "stdout=$output stderr=$error" }
         compare_rule(mut report, "status", "$label: $expected_status", "$label: $status")
         compare_rule(mut report, "usage", "$label: $expected_stream", "$label: $stream")
+        let usage = if expected_status == 0 { output.clone() } else { error.clone() }
+        if !usage.contains("cognation convert <input.ged> [<output.ged>]") {
+            compare_rule(mut report, label, "conversion usage", usage)
+        }
     }
 }
 
 test "usage errors go to stderr" {
     let report = Report {}
-    let cases: Vec<Vec<str>> = [[], ["validate"], ["validate", "--details"], ["validate", "a.ged", "b.ged"], ["unknown", "a.ged"]]
+    let cases: Vec<Vec<str>> = [
+        [], ["convert"], ["convert", "a", "b", "c"],
+        ["validate"], ["validate", "--details"], ["validate", "a.ged", "b.ged"], ["unknown", "a.ged"]
+    ]
     for args in cases { check_usage(mut report, args, 2)? }
     finish_report(report, "invalid arguments")
 }

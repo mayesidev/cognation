@@ -10,13 +10,18 @@ priv struct CalendarDate {
     day: u64 = 0,
 }
 
-priv fn month_number(calendar: str, tag: str) -> u64 {
-    let months = match calendar {
+priv fn calendar_months(calendar: str) -> str {
+    match calendar {
         "GREGORIAN" | "JULIAN" => "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC",
         "FRENCH_R" => "VEND BRUM FRIM NIVO PLUV VENT GERM FLOR PRAI MESS THER FRUC COMP",
         "HEBREW" => "TSH CSH KSL TVT SHV ADR ADS NSN IYR SVN TMZ AAV ELL",
-        _ => return 0
+        _ => ""
     }
+}
+
+priv fn month_number(calendar: str, tag: str) -> u64 {
+    let months = calendar_months(calendar)
+    if months.is_empty() { return 0 }
     let number: u64 = 0
     for month in months.split(" ") {
         number += 1
@@ -34,6 +39,10 @@ priv fn year_remainder(year: str, period: u64) -> u64 {
 
 priv fn hebrew_leap_year(year: u64) -> bool {
     (7 * year + 1) % 19 < 7
+}
+
+priv fn common_year_adar(month: str, year: str) -> bool {
+    month == "ADR" && !hebrew_leap_year(year_remainder(year, 19))
 }
 
 // Fixed Hebrew calendar, counting from Sunday as day 0. The first new moon
