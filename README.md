@@ -24,17 +24,15 @@ Cognation checks the data against the specification for the
 [GEDCOM version declared in the file](#supported-gedcom-versions).
 For `.gdz` files, it also checks the [GEDZIP requirements](#gedzip-validation).
 
-A file passes when validation completes without errors.
+A file passes when validation completes without structural errors.
+Error reports include locations when available.
 Cognation doesn’t verify the historical accuracy of the genealogical data.
+
+Add `--details` before the filename to see warnings and unverified checks.
+These notices don’t affect the validation result.
 
 Validation works offline, leaves your file unchanged and doesn’t fetch
 remote media.
-
-Add `--details` before the filename to see warnings and checks that need
-more evidence. Neither makes the file invalid.
-
-Cognation reports error locations when available. Some checks need a
-readable record or an unambiguous reference before they can run.
 
 ### Supported GEDCOM versions
 
@@ -57,8 +55,8 @@ requires GEDCOM 7. Line numbers refer to `gedcom.ged` at the archive root.
 Media paths inside the archive are case-sensitive.
 For example, `FILE media/Jo%20Lee.jpg` refers to `media/Jo Lee.jpg`.
 
-Cognation reports the archive as unverified if it uses an unsupported
-ZIP feature or exceeds a size or entry limit.
+If an unsupported ZIP feature or an archive limit prevents validation,
+Cognation reports the entire archive as unverified.
 
 ## Contributing
 
