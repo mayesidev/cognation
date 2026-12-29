@@ -14,11 +14,11 @@ location.
 
 ## Documentation
 
-Write for the reader’s task. Document each topic once and link to it
-wherever else it’s needed.
-
 Make intent clear through names and structure. Comment only when the
 code cannot express why a decision is necessary.
+
+Write for the reader’s task. Document each topic once and link to it
+wherever else it’s needed.
 
 ## Testing
 
@@ -53,13 +53,9 @@ If a shared problem blocks several tests, report it once and exercise
 the affected rules in isolation where possible. Preserve the original
 failure even if the isolated tests pass.
 
-### Run the checks
+### Test offline
 
-After [setup](README.md#getting-started), run the
-[pull request checks](.github/workflows/pull-request.yml) for each
-affected package. The workflow lists the commands and working directories.
-
-For offline testing, run the GEDCOM tests once with internet access and
+Before going offline, run the GEDCOM tests once with internet access and
 `curl` to cache verified reference data in `gedcom/testdata/`. You can
 copy that directory from another checkout of the same revision. If
 verification fails, restore a trusted copy or rerun online. The affected
