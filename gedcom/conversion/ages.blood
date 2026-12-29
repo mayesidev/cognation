@@ -29,8 +29,7 @@ priv fn migrate_age(doc: LegacyDocument, i: u64, level: u64, mut out: Conversion
     emit_line(mut out, i, level + 1, "PHRASE", node.value)
 }
 
-// A spouse's age appears under the event, but the pointer identifying
-// that spouse belongs to the family. Either record may come first.
+// A family event can supply an age for a spouse whose record came earlier.
 priv fn index_stillbirths(doc: LegacyDocument, mut out: Conversion) {
     for i in 0..doc.nodes.len() {
         let node = doc.nodes[i]
@@ -77,8 +76,7 @@ priv fn matching_stillbirth(doc: LegacyDocument, ages: Vec<u64>, events: Vec<u64
     move target
 }
 
-// Separate accounts can disagree (5.5.1 pp. 20–21). Keep each detail with
-// the event that supplied it, after checking all accounts for conflicts.
+// Repeated events can represent conflicting accounts (5.5.1 pp. 20–21).
 priv fn plan_stillbirth(doc: LegacyDocument, person: u64, ages: Vec<u64>, tag: str, mut out: Conversion) {
     let age = ages[0]
     let events: Vec<u64> = []

@@ -3,8 +3,7 @@ namespace cognation
 @derive(Copy)
 priv enum RangeOrder { Forward, Reversed, Uncertain }
 
-// GEDCOM 7 §6.1 calendar epochs. Count civil days from Gregorian 1 JAN 1
-// (day 1). Bound cross-calendar arithmetic even for arbitrarily long years.
+// Compare the calendars in GEDCOM 7 §6.1 using Gregorian 1 JAN 1 as day 1.
 priv fn earliest_year_start(date: CalendarDate, year: u64) -> Option<i64> {
     if year > 1000000000 { return .None }
     if date.calendar == "HEBREW" {
@@ -15,7 +14,7 @@ priv fn earliest_year_start(date: CalendarDate, year: u64) -> Option<i64> {
         // may each add one more day, accounted for in civil_span.
         return .Some((654415 + (year - 1) * 365 + std.num.min(year / 4, 3)).to_i64())
     }
-    // Count complete years before CE, rounding leap counts down even for BCE.
+    // The year before 1 CE is 1 BCE. Leap counts must round down for negative years.
     let n = if date.bce { -year.to_i64() } else { year.to_i64() - 1 }
     let days = n * 365 + floor_quotient(n, 4)
     if date.calendar == "JULIAN" { return .Some(days - 1) }

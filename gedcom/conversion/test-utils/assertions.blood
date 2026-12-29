@@ -8,8 +8,8 @@ priv enum GuideInput {
 
 priv const GUIDE_HEADER: str = "1 SOUR Test\n1 SUBM @S@\n"
 
-// The minimum transmission test owns defects reproduced in the common header.
-// Repair only matching fields in the test copy so we can still check the records.
+// The minimum transmission test reports shared header errors. Isolating them
+// here lets each example expose independent errors in its records.
 priv fn isolate_guide_header(source: str, target: str, mut result: Conversion)
     needs { std.sys.Fs, std.sys.Random } fails { std.sys.IoError } {
     let minimal = legacy_document("")
@@ -74,7 +74,6 @@ priv fn isolate_guide_header(source: str, target: str, mut result: Conversion)
     verify_conversion(doc, mut result)?
 }
 
-// The guide's fragments need a header, submitter and trailer.
 priv fn guide_example(mut report: Report, rule: str, records: str, expected: str,
     reviews: Vec<str> = [], input: GuideInput = .Valid, source_header: str = "", target_header: str = "")
     fails { std.sys.IoError } {

@@ -1,7 +1,7 @@
 namespace cognation
 
-// Only conversion recognizes the guide's pre-5.5.1 INDI.WAC. Validate its
-// children with the individual endowment grammar, including required STAT.DATE.
+// The migration guide covers WAC, which predates the 5.5.1 grammar.
+// Reuse ENDL here so the standalone validator stays strict.
 priv fn conversion_input(bytes: [u8], header: Header551) -> LegacyDocument
     needs { std.sys.Random } fails { std.sys.IoError } {
     let doc = resolve_551(parse_file_551(bytes, header, true), true, LegacySchema {})?
@@ -27,7 +27,7 @@ priv fn guide_sex(value: str) -> str {
 }
 
 priv fn guide_date(value: str) -> str {
-    // Leave the original phrase untouched, even if it contains a slash.
+    // A slash inside a phrase need not indicate a dual year.
     let end = value.find(" (") ?? value.len()
     let terms = std.text.ascii_upper_str(value[0..end].clone()).split(" ")
     for term in mut terms {
@@ -46,8 +46,7 @@ priv fn guide_date(value: str) -> str {
     "${std.text.join(terms, " ")}${value[end..value.len()]}"
 }
 
-// Only a failed value check on the specified primitive can qualify. Keep all
-// placement, cardinality, encoding and pointer errors on the very same line.
+// An accepted spelling can share a line with an unrelated error.
 priv fn guide_alias(node: Structure, primitive: str, mut out: Conversion) -> bool {
     let value = node.value
     let replacement = match primitive {

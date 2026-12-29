@@ -1,7 +1,5 @@
 namespace cognation
 
-// FamilySearch's migration guide distinguishes records, pointers and inline
-// descriptions even when the original tag is the same (gedcom.io/migrate).
 priv fn migrate_structure(doc: LegacyDocument, i: u64, level: u64, mut out: Conversion) needs { std.sys.Fs } {
     let node = doc.nodes[i]
     let entry = doc.structures[i]
@@ -73,16 +71,14 @@ priv fn promote_inline(doc: LegacyDocument, i: u64, level: u64, tag: str, mut ou
             _ => migrate_structure(doc, child, level + 1, mut out)
         }
     }
-    // A source record allows one TEXT. Preserve multiple excerpts separately
-    // in the citation's DATA, whose TEXT cardinality is 0:M.
+    // GEDCOM 7 allows multiple TEXT excerpts in citation DATA but only one in SOUR.
     if text.len() > 1 {
         emit_line(mut out, i, level + 1, "DATA")
         for child in text { migrate_structure(doc, child, level + 2, mut out) }
     }
 }
 
-// GEDCOM 7 RESN applies to the enclosing structure. Follow ancestry only,
-// since a pointer to an existing record does not change its restrictions.
+// A pointer to an existing record does not change that record's restrictions.
 priv fn collect_restrictions(doc: LegacyDocument, i: u64, out: Conversion, mut codes: Vec<str>) {
     let current = i
     loop {

@@ -1,6 +1,5 @@
 namespace cognation
 
-// The input calendar and year have already passed the 5.5.1 date grammar.
 priv fn convert_endpoint(text: str) -> str {
     let date = text.clone()
     let prefix = ""

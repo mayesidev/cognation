@@ -35,8 +35,8 @@ priv fn fresh_id(mut out: Conversion) -> str {
     "@C${out.serial}@"
 }
 
-// Reserve even forward references before allocating IDs for inline records or
-// replacing 5.5.1 identifiers such as @VOID@ that have different meanings in 7.
+// Replacing IDs reserved in GEDCOM 7, such as @VOID@, must not create
+// collisions with records later in the file.
 priv fn prepare_conversion(doc: LegacyDocument, moved: bool) -> Conversion needs { std.sys.Random } fails { Violations, std.sys.IoError } {
     let out = Conversion { ids: std.SecureMap.new<str, str>()?, calendar_terms: std.SecureMap.new<str, str>()?, moved }
     check_conversion_input(doc, mut out)?

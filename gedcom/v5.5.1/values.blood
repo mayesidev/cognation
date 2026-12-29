@@ -21,7 +21,6 @@ priv fn legacy_choices(primitive: str) -> str {
     }
 }
 
-// GEDCOM 5.5.1 pp. 50–51 and GEDCOM 7 §2.9 Language (BCP 47).
 priv fn language_tag_551(value: str) -> str {
     match std.text.ascii_upper_str(value) {
         "AFRIKAANS" => "af",

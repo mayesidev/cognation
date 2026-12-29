@@ -41,7 +41,6 @@ priv fn hebrew_leap_year(year: u64) -> bool {
     (7 * year + 1) % 19 < 7
 }
 
-// GEDCOM 7 §6.1 recommends ADS for the only Adar in a common year.
 priv fn common_year_adar(month: str, year: str) -> bool {
     month == "ADR" && !hebrew_leap_year(year_remainder(year, 19))
 }

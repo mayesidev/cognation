@@ -13,8 +13,7 @@ priv fn media_format(value: str) -> str {
     }
 }
 
-// A colon in a file beside the input can resemble a URL scheme. Check only
-// that directory entry, without following links or opening media.
+// A colon in a local filename can resemble a URL scheme.
 priv fn local_media_file(directory: str, path: str) -> bool needs { std.sys.Fs } {
     if path.contains("/") { return false }
     let info = std.sys.Fs.lstat(std.path.join(directory, path)) ?? return false

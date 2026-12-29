@@ -67,22 +67,32 @@ Cognation reports the entire archive as unverified.
 
 ## Convert GEDCOM 5.5.1 to GEDCOM 7
 
+Cognation checks the [GEDCOM 5.5.1](#gedcom-551) input and converts it
+using the [FamilySearch migration guide](https://gedcom.io/migrate/).
+It validates the [GEDCOM 7](#gedcom-7) copy before saving it.
+
+### Usage
+
+Run this command from the repository root, replacing `family.ged` with
+the input path and `family-7.ged` with a path that doesn’t already exist.
+
 ```sh
 blood run -- convert family.ged family-7.ged
 ```
 
-Cognation creates a validated GEDCOM 7 copy without overwriting existing
-files. Keep both files in the same directory so relative media links
-continue to work.
+Relative media paths resolve from the new file’s directory.
 
-Conversion follows the [FamilySearch migration guide](https://gedcom.io/migrate/).
-It accepts some legacy spellings that `validate` rejects and flags them
-for review. Use the reported line numbers to check the original file.
-Before sharing, check flagged sources for private information. GEDCOM 7
-source records cannot carry access restrictions.
+### Results
 
-If validation or conversion fails, Cognation writes no file. Correct the
-reported problems and try again.
+Cognation leaves the original file unchanged. If validation or
+conversion fails, it creates no output file.
+
+Items marked `review` don’t prevent conversion. They identify lines in
+the original file that need attention, including some legacy spellings
+that `validate` rejects.
+
+GEDCOM 7 source records can’t carry access restrictions. Cognation flags
+new source records that may contain restricted information.
 
 ## Contributing
 
