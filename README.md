@@ -62,9 +62,6 @@ GEDCOM 7 specification for Cognation’s maintainers to review.
 is the archive format defined by GEDCOM 7. Line numbers refer to
 `gedcom.ged` at the archive root.
 
-Media paths inside the archive are case-sensitive.
-For example, `FILE media/Jo%20Lee.jpg` refers to `media/Jo Lee.jpg`.
-
 If an unsupported ZIP feature or an archive limit prevents validation,
 Cognation reports the entire archive as unverified.
 
