@@ -16,14 +16,41 @@ test "convert writes GEDCOM 7 UTF-8 and leaves the 5.5.1 input untouched" {
     }
 }
 
+test "convert defaults to a sibling file with a -v7 suffix" {
+    let report = Report {}
+    let source = legacy_document("0 @M@ OBJE\n1 FILE photo.jpg\n2 FORM jpg\n")
+    for (input, output) in [
+        ("family.ged", "family-v7.ged"),
+        ("trees/山田 family.1900.GED", "trees/山田 family.1900-v7.GED"),
+        ("trees/family", "trees/family-v7.ged"),
+        ("family.backup", "family.backup-v7.ged")
+    ] {
+        provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+            std.sys.Fs.make_dir_all("trees")?
+            std.sys.write_text(input, source)?
+            let status = run(["convert", input.clone()])?
+            let summary = std.sys.Stdio.Capture.stdout_text()?
+            compare_rule(mut report, input, "0", "$status")
+            compare_rule(mut report, input, "", std.sys.Stdio.Capture.stderr_text()?)
+            compare_rule(mut report, input, source, std.sys.Fs.read_text(input) ?? "missing input")
+            if !summary.starts_with("$output:") { compare_rule(mut report, input, output, summary) }
+            let converted = std.sys.Fs.read_text(output) ?? ""
+            if !converted.contains("2 VERS 7.0\n") { compare_rule(mut report, input, "GEDCOM 7 at $output", converted) }
+        }
+    }
+    finish_report(report, "default conversion path")
+}
+
 test "convert refuses to overwrite either input or existing destination" {
     let report = Report {}
-    for path in ["input.ged", "old.ged"] {
+    for path in ["input.ged", "old.ged", "input-v7.ged"] {
         provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
             std.sys.write_text("input.ged", legacy_document(""))?
-            std.sys.write_text("old.ged", "keep")?
+            if path != "input.ged" { std.sys.write_text(path, "keep")? }
             let before = std.sys.Fs.read_text(path)?
-            let status = run(["convert", "input.ged", path.clone()])?
+            let args: Vec<str> = ["convert", "input.ged"]
+            if path != "input-v7.ged" { args.push(path.clone()) }
+            let status = run(args)?
             compare_rule(mut report, path, "2", "$status")
             let message = std.sys.Stdio.Capture.stderr_text()?
             if !message.starts_with("$path: file exists") { compare_rule(mut report, path, "file exists", message) }

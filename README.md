@@ -74,18 +74,20 @@ It validates the [GEDCOM 7](#gedcom-7) copy before saving it.
 ### Usage
 
 Run this command from the repository root, replacing `family.ged` with
-the input path and `family-7.ged` with a path that doesn’t already exist.
+the path to your GEDCOM 5.5.1 file.
 
 ```sh
-blood run -- convert family.ged family-7.ged
+blood run -- convert family.ged
 ```
 
-Relative media paths resolve from the new file’s directory.
+By default, Cognation writes `family-v7.ged` beside `family.ged`.
+To choose another name or directory, add an output path after the input
+path. Relative media paths resolve from the new file’s directory.
 
 ### Results
 
-Cognation leaves the original file unchanged. If validation or
-conversion fails, it creates no output file.
+Cognation won’t overwrite existing files. If validation or conversion
+fails, it creates no output file.
 
 Items marked `review` don’t prevent conversion. They identify lines in
 the original file that need attention, including some legacy spellings
