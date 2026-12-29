@@ -17,8 +17,9 @@ location.
 Make intent clear through names and structure. Comment only when the
 code cannot express why a decision is necessary.
 
-Write for the reader’s task. Document each topic once and link to it
-wherever else it’s needed.
+Describe what Cognation does. Let readers decide when and why to use it.
+
+Document each topic once and link to it wherever else it’s needed.
 
 ## Testing
 

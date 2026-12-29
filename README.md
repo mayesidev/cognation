@@ -45,17 +45,16 @@ Cognation’s [specification drift workflow](.github/workflows/gedcom.yml)
 checks for changes to GEDCOM 7 and IANA registrations. Even when a run
 passes, its summary can list GEDCOM changes still awaiting review.
 
-### Troubleshoot a GEDZIP archive
+### GEDZIP validation
 
 [GEDZIP](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html#gedzip)
 requires GEDCOM 7. Line numbers refer to `gedcom.ged` at the archive root.
-If media is missing, check the path and capitalization inside the archive.
-For example, `FILE media/Jo%20Lee.jpg` requires an entry named
-`media/Jo Lee.jpg`.
 
-If the whole archive is unverified, validation didn’t finish. Export a
-copy without the unsupported feature, or try a smaller export if the
-archive exceeded a size or entry limit.
+Media paths inside the archive are case-sensitive.
+For example, `FILE media/Jo%20Lee.jpg` refers to `media/Jo Lee.jpg`.
+
+Cognation reports the archive as unverified if it uses an unsupported
+ZIP feature or exceeds a size or entry limit.
 
 ## Contributing
 
