@@ -7,9 +7,15 @@ It is also a toolkit for maintaining genealogical trees, written in
 
 ## Running from source
 
-Install the [Blood](https://blood-lang.org/) toolchain specified in
-[workspace.blood](workspace.blood). From the repository root, run
-`blood pkg fetch` to download the [pinned dependencies](package.lock).
+Install and activate [mise](https://mise.jdx.dev/getting-started.html)
+in your shell. From the repository root, install the Blood and Clang
+versions in [mise.toml](mise.toml) and fetch the [dependencies](package.lock).
+
+```sh
+mise trust
+mise install
+blood pkg fetch
+```
 
 ## Validate a GEDCOM file or GEDZIP archive
 
