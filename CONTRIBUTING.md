@@ -60,3 +60,20 @@ Before going offline, run the GEDCOM tests once with internet access and
 copy that directory from another checkout of the same revision. If
 verification fails, restore a trusted copy or rerun online. The affected
 rules remain untested until verification succeeds.
+
+## Releases
+
+Use Conventional Commits. A `fix:` or `perf:` triggers a patch release,
+`feat:` triggers a minor release, and `!` before the colon or a
+`BREAKING CHANGE:` footer triggers a major release. The largest change
+since the last stable tag wins. Documentation, tests and CI changes
+alone skip publication.
+
+Review the proposed version and notes in the **Checks and releases**
+run summary. To publish, run that workflow on `main` with **Publish the
+release from main** selected. Leave it unchecked for a dry run.
+
+The first release is `v0.1.0`. After that, CI computes the next version
+from the latest reachable `vX.Y.Z` tag. It sets the version in the build
+copy of `package.blood` and tags the tested commit when it publishes the
+archive to GitHub Releases. Source builds are unversioned.

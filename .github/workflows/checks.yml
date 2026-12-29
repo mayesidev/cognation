@@ -1,0 +1,107 @@
+name: Checks and releases
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release from main
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  package:
+    name: ${{ matrix.name }} checks
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Cognation
+            target: cognation
+          - name: Drift checker
+            target: tools/drift
+          - name: Registry generator
+            target: tools/iana
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - &blood
+        uses: ./.github/actions/setup-blood
+      - run: blood check ${{ matrix.target }}
+      - run: blood lint ${{ matrix.target }}
+      - run: blood test ${{ matrix.target }}
+      - run: blood test --release --engine native ${{ matrix.target }}
+
+  release:
+    name: Cognation release build
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - *blood
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - name: Preview release
+        id: plan
+        run: |
+          npm install --prefix .github/release --no-save --no-package-lock --ignore-scripts --no-audit \
+            @semantic-release/commit-analyzer@14.0.0 @semantic-release/release-notes-generator@15.0.1 \
+            conventional-changelog-conventionalcommits@10.4.3 semver@7.8.6
+          node --test .github/release/plan.test.mjs
+          node .github/release/plan.mjs
+      - run: blood build --release
+      - name: Package and test the standalone CLI
+        run: |
+          mkdir -p cognation-linux-x86_64/blood
+          cp cognation LICENSE NOTICE cognation-linux-x86_64/
+          cp "$(mise where blood)"/{LICENSE,THIRD-PARTY-NOTICES.md,UNICODE-LICENSE.txt} cognation-linux-x86_64/blood/
+          tar -czf cognation-linux-x86_64.tar.gz cognation-linux-x86_64
+          cd "$RUNNER_TEMP" || exit 1
+          tar -xzf "$GITHUB_WORKSPACE/cognation-linux-x86_64.tar.gz"
+          printf '\357\273\2770 HEAD\n1 GEDC\n2 VERS 7.0\n0 TRLR\n' > family.ged
+          PATH=/usr/bin:/bin ./cognation-linux-x86_64/cognation validate family.ged
+      - uses: actions/upload-artifact@v7
+        if: steps.plan.outputs.tag
+        with:
+          name: release
+          path: |
+            cognation-linux-x86_64.tar.gz
+            notes.md
+          if-no-files-found: error
+
+  publish:
+    needs: [package, release]
+    if: inputs.publish && github.ref == 'refs/heads/main' && needs.release.outputs.tag
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - name: Publish the verified build to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          gh release create "$TAG" cognation-linux-x86_64.tar.gz \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$TAG" --notes-file notes.md

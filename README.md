@@ -5,7 +5,21 @@ A noun meaning kinship by blood or common descent.
 It is also a toolkit for maintaining genealogical trees, written in
 [Blood](https://blood-lang.org/).
 
-## Running from source
+## Getting started
+
+On Linux with an x86-64-v3 CPU and glibc, download the archive from
+[GitHub Releases](https://github.com/mayesidev/cognation/releases).
+Until the first release is published, [build from source](#building-from-source).
+
+Run these commands in the directory containing `family.ged`.
+
+```sh
+curl -fLO https://github.com/mayesidev/cognation/releases/latest/download/cognation-linux-x86_64.tar.gz
+tar -xzf cognation-linux-x86_64.tar.gz
+./cognation-linux-x86_64/cognation validate family.ged
+```
+
+### Building from source
 
 Install and activate [mise](https://mise.jdx.dev/getting-started.html)
 in your shell. From the repository root, install the Blood and Clang
@@ -15,7 +29,11 @@ versions in [mise.toml](mise.toml) and fetch the [dependencies](package.lock).
 mise trust
 mise install
 blood pkg fetch
+blood build --release
 ```
+
+For a source build, replace `./cognation-linux-x86_64/cognation` with
+`./cognation` in the examples.
 
 ## Validate a GEDCOM file or GEDZIP archive
 
@@ -27,14 +45,8 @@ layout and media references.
 Validation runs offline and leaves your file unchanged.
 Cognation doesn’t verify the historical accuracy of the genealogical data.
 
-### Usage
-
-Run this command from the repository root, replacing `family.ged` with
-the path to your `.ged` or `.gdz` file.
-
-```sh
-blood run -- validate family.ged
-```
+In the [validation example](#getting-started), replace `family.ged`
+with the path to your `.ged` or `.gdz` file.
 
 ### Results
 
@@ -79,11 +91,10 @@ It validates the resulting [GEDCOM 7](#gedcom-7) file before saving it.
 
 ### Usage
 
-Run this command from the repository root, replacing `family.ged` with
-the path to your GEDCOM 5.5.1 file.
+Replace `family.ged` with the path to your GEDCOM 5.5.1 file.
 
 ```sh
-blood run -- convert family.ged
+./cognation-linux-x86_64/cognation convert family.ged
 ```
 
 By default, Cognation writes `family-v7.ged` beside `family.ged`.
