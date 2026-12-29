@@ -21,7 +21,7 @@ blood run -- validate family.ged
 ```
 
 A file passes when Cognation finds no violations of the applicable rules.
-Cognation doesn’t verify the historical accuracy of the family tree.
+Cognation doesn’t verify the historical accuracy of the genealogical data.
 
 Validation works offline, leaves your file unchanged and doesn’t fetch
 remote media.
