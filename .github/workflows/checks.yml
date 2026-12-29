@@ -55,18 +55,31 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - *blood
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '26.15.1'
-          package-manager-cache: false
+      - name: Verify the release tool
+        run: |
+          blood check tools/release
+          blood lint tools/release
+          blood test tools/release
+          blood test --release --engine native tools/release
+          blood build tools/release -o "$RUNNER_TEMP/release"
+      - name: Check incoming Conventional Commits
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: '"$RUNNER_TEMP/release" check "$BASE..$HEAD"'
       - name: Preview release
         id: plan
         run: |
-          npm install --prefix .github/release --no-save --no-package-lock --ignore-scripts --no-audit \
-            @semantic-release/commit-analyzer@14.0.0 @semantic-release/release-notes-generator@15.0.1 \
-            conventional-changelog-conventionalcommits@10.4.3 semver@7.8.6
-          node --test .github/release/plan.test.mjs
-          node .github/release/plan.mjs
+          tag=$("$RUNNER_TEMP/release" plan "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY")
+          if [[ -z $tag ]]; then
+            echo "No release needed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          sed -i "/^Package {$/a\    version: \"${tag#v}\"" package.blood
+          grep -Fx "    version: \"${tag#v}\"" package.blood
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
       - run: blood build --release
       - name: Package and test the standalone CLI
         run: |

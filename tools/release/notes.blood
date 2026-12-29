@@ -1,0 +1,46 @@
+namespace release
+
+priv struct Notes {
+    breaking: str = "",
+    features: str = "",
+    fixes: str = "",
+    performance: str = "",
+    reverts: str = "",
+}
+
+priv fn add(mut notes: Notes, change: Change, link: str) {
+    if !change.breaking.is_empty() {
+        notes.breaking.push("- ${change.breaking} ($link)\n")
+        return
+    }
+    let item = "- ${change.summary} ($link)\n"
+    match change.kind {
+        "feat" => notes.features.push(item),
+        "fix" => notes.fixes.push(item),
+        "perf" => notes.performance.push(item),
+        "revert" => notes.reverts.push(item),
+        _ => ()
+    }
+}
+
+priv fn next_version(notes: Notes, previous: Option<semver.Version>) -> Option<semver.Version> {
+    let major = !notes.breaking.is_empty()
+    let minor = !notes.features.is_empty()
+    if !major && !minor && notes.fixes.is_empty() && notes.performance.is_empty() && notes.reverts.is_empty() {
+        return .None
+    }
+    let .Some(v) = previous else { return .Some(semver.Version.new(0, 1, 0)) }
+    if major { return .Some(semver.Version.new(v.major + 1, 0, 0)) }
+    if minor { return .Some(semver.Version.new(v.major, v.minor + 1, 0)) }
+    .Some(semver.Version.new(v.major, v.minor, v.patch + 1))
+}
+
+priv fn render(notes: Notes, version: str) -> str {
+    let text = "## $version\n"
+    if !notes.breaking.is_empty() { text.push("\n### Breaking changes\n\n${notes.breaking}") }
+    if !notes.features.is_empty() { text.push("\n### Features\n\n${notes.features}") }
+    if !notes.fixes.is_empty() { text.push("\n### Bug fixes\n\n${notes.fixes}") }
+    if !notes.performance.is_empty() { text.push("\n### Performance improvements\n\n${notes.performance}") }
+    if !notes.reverts.is_empty() { text.push("\n### Reverts\n\n${notes.reverts}") }
+    move text
+}

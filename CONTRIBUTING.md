@@ -61,13 +61,36 @@ copy that directory from another checkout of the same revision. If
 verification fails, restore a trusted copy or rerun online. The affected
 rules remain untested until verification succeeds.
 
+## Commit messages
+
+Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
+Start with a lowercase type, an optional scope in parentheses, then a
+colon, a space and a description.
+
+```text
+feat(cli): convert GEDCOM 5.5.1 files to GEDCOM 7
+fix: reject duplicate ZIP entries
+feat(cli)!: require an output path for conversion
+```
+
+Use `!` before the colon for a breaking change or explain the change in
+a `BREAKING CHANGE:` footer after a blank line. Keep the same format
+when editing a squash commit.
+
+The release build checks incoming non-merge commits only. To check your
+branch locally from the repository root, run
+`blood run tools/release -- check origin/main..HEAD`.
+
 ## Releases
 
-Use Conventional Commits. A `fix:` or `perf:` triggers a patch release,
-`feat:` triggers a minor release, and `!` before the colon or a
-`BREAKING CHANGE:` footer triggers a major release. The largest change
-since the last stable tag wins. Documentation, tests and CI changes
-alone skip publication.
+The largest change since the last stable tag determines the release.
+
+| Commit | Version change |
+| --- | --- |
+| Breaking change of any type | Major |
+| `feat` | Minor |
+| `fix`, `perf`, `revert` | Patch |
+| `build`, `chore`, `ci`, `docs`, `refactor`, `style`, `test` | None |
 
 Review the proposed version and notes in the **Checks and releases**
 run summary. To publish, run that workflow on `main` with **Publish the

@@ -1,3 +1,3 @@
 Workspace {
-    members: [".", "tools/drift", "tools/iana"]
+    members: [".", "tools/drift", "tools/iana", "tools/release"]
 }

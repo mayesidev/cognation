@@ -1,0 +1,50 @@
+namespace release
+
+priv struct InvalidCommit { reason: str }
+
+priv struct Change {
+    kind: str,
+    summary: str,
+    breaking: str = "",
+}
+
+priv fn parse_commit(message: str) -> Change fails { InvalidCommit } {
+    let lines = message.lines()
+    if lines.is_empty() { fail InvalidCommit { reason: "empty commit message" } }
+    let header = lines[0]
+    let colon = header.find(": ") ?? fail InvalidCommit { reason: "expected a colon and space before the description" }
+    let subject = header[colon + 2..header.len()].trim()
+    if subject.is_empty() { fail InvalidCommit { reason: "missing description" } }
+
+    let bang = colon > 0 && header.byte(colon - 1) == '!'
+    let prefix = header[0..(if bang { colon - 1 } else { colon })].clone()
+    let open = prefix.find("(") ?? prefix.len()
+    let kind = prefix[0..open]
+    match kind {
+        "build" | "chore" | "ci" | "docs" | "feat" | "fix" | "perf" | "refactor" | "revert" | "style" | "test" => (),
+        _ => fail InvalidCommit { reason: "unknown commit type" }
+    }
+    let summary = subject.clone()
+    if open < prefix.len() {
+        if !prefix.ends_with(")") {
+            fail InvalidCommit { reason: "expected a closing parenthesis after the scope" }
+        }
+        let scope = prefix[open + 1..prefix.len() - 1]
+        if scope.trim().is_empty() || scope.contains("(") || scope.contains(")") {
+            fail InvalidCommit { reason: "expected a nonempty scope without nested parentheses" }
+        }
+        summary = "$scope: $subject"
+    }
+    let breaking = if bang { summary.clone() } else { "" }
+    for i in 1..lines.len() {
+        let line = lines[i]
+        if line.starts_with("BREAKING CHANGE:") || line.starts_with("BREAKING-CHANGE:") {
+            if !line.starts_with("BREAKING CHANGE: ") && !line.starts_with("BREAKING-CHANGE: ") {
+                fail InvalidCommit { reason: "expected BREAKING CHANGE followed by a colon, space and description" }
+            }
+            breaking = line["BREAKING CHANGE: ".len()..line.len()].trim().clone()
+            if breaking.is_empty() { fail InvalidCommit { reason: "missing breaking change description" } }
+        }
+    }
+    Change { kind: kind.clone(), summary: move summary, breaking: move breaking }
+}

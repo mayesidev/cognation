@@ -1,0 +1,42 @@
+namespace release
+
+test "incoming types allow an optional scope and a subject containing a colon" {
+    for kind in ["build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test"] {
+        let change = parse_commit("$kind(cli): validate: check a file")?
+        assert change.kind == kind
+        assert change.summary == "cli: validate: check a file"
+        assert change.breaking.is_empty()
+    }
+}
+
+test "invalid headers explain the commit rule that failed" {
+    let cases = [
+        ("add a feature", "colon"), ("fix:missed space", "colon"),
+        ("FIX: a file", "type"), ("other: a file", "type"),
+        ("feat(): a file", "scope"), ("feat(cli: a file", "scope"),
+        ("feat(a)(b): a file", "scope"), ("docs:   ", "description"),
+        ("fix: change\n\nBREAKING CHANGE:", "BREAKING CHANGE")
+    ]
+    let failures: Vec<str> = []
+    for (message, reason) in cases {
+        if (try parse_commit(message)) is .Err(error) && error.reason.contains(reason) { continue }
+        failures.push(message.clone())
+    }
+    assert std.text.join(failures, ", ") == ""
+}
+
+test "incoming check reports each invalid hash and exits unsuccessfully" {
+    provide { std.sys.Stdio.Capture } {
+        assert check_messages(["a111111", "missing type", "b222222", "feat: valid", "c333333", "fix: "]) == 1
+        let errors = std.sys.Stdio.Capture.stderr_text()?
+        assert errors.contains("a111111") && errors.contains("c333333") && !errors.contains("b222222")
+        assert errors.contains("CONTRIBUTING.md")
+    }
+}
+
+test "valid incoming commits pass without errors" {
+    provide { std.sys.Stdio.Capture } {
+        assert check_messages(["abc1234", "fix(cli)!: rename option", "def5678", "ci: test"]) == 0
+        assert std.sys.Stdio.Capture.stderr_text()? == ""
+    }
+}
