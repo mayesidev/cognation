@@ -40,21 +40,28 @@ These notices don’t affect the validation result.
 
 ### Supported GEDCOM versions
 
-Cognation supports
-[GEDCOM 5.5.1](https://gedcom.io/specifications/ged551-with-inline-errata.html)
-and [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html).
-For newer 7.x minor releases, it applies the rules from the
-[reviewed release](gedcom/v7/release.blood) and flags the version as
-unverified.
+#### GEDCOM 5.5.1
+
+Cognation uses the
+[specification with inline errata](https://gedcom.io/specifications/ged551-with-inline-errata.html).
+
+#### GEDCOM 7
+
+Cognation validates files against the
+[reviewed release](gedcom/v7/release.blood) of the
+[GEDCOM 7 specification](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html).
+For newer 7.x minor releases, it applies the same rules and flags the
+version as unverified.
 
 Cognation’s [specification drift workflow](.github/workflows/gedcom.yml)
 checks for changes to GEDCOM 7 and IANA registrations. Even when a run
 passes, its summary can list GEDCOM changes still awaiting review.
 
-### GEDZIP validation
+##### GEDZIP validation
 
 [GEDZIP](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html#gedzip)
-requires GEDCOM 7. Line numbers refer to `gedcom.ged` at the archive root.
+is the archive format defined by GEDCOM 7. Line numbers refer to
+`gedcom.ged` at the archive root.
 
 Media paths inside the archive are case-sensitive.
 For example, `FILE media/Jo%20Lee.jpg` refers to `media/Jo Lee.jpg`.
