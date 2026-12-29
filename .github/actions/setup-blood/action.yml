@@ -3,31 +3,21 @@ description: Install the pinned Clang and Blood toolchains, then fetch workspace
 runs:
   using: composite
   steps:
-    - name: Install the pinned Clang compiler
+    - name: Install Clang from .tool-versions
+      uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+      with:
+        version: '2026.12.19'
+    - name: Verify and select Clang for Blood
       shell: bash
       run: |
         version=$(awk '$1 == "clang" {print $2}' .tool-versions)
-        if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-          echo "::error file=.tool-versions::Expected one Clang version in major.minor.patch format."
+        compiler=$(mise which clang)
+        actual=$("$compiler" -dumpversion)
+        if [[ $actual != "$version" ]]; then
+          echo "::error file=.tool-versions::Expected Clang $version, found $actual"
           exit 1
         fi
-        major=${version%%.*}
-        source /etc/os-release
-        curl -fsSL --retry 5 --max-time 30 --proto '=https' https://apt.llvm.org/llvm-snapshot.gpg.key \
-          -o "$RUNNER_TEMP/llvm.asc"
-        echo "8b2a587ffd672c4687e7581dad4b2f6c1bb2ad6b480cd9771ba2ff48e0b8c75d  $RUNNER_TEMP/llvm.asc" | sha256sum --check
-        sudo install -m 0644 "$RUNNER_TEMP/llvm.asc" /etc/apt/keyrings/llvm.asc
-        echo "deb [signed-by=/etc/apt/keyrings/llvm.asc] https://apt.llvm.org/$VERSION_CODENAME/ llvm-toolchain-$VERSION_CODENAME-$major main" |
-          sudo tee /etc/apt/sources.list.d/llvm.list
-        sudo apt-get update -qq -o Acquire::Retries=3
-        sudo apt-get install -y --no-install-recommends "clang-$major=1:$version~*"
-
-        compiler="/usr/bin/clang-$major"
         "$compiler" --version
-        if [[ $("$compiler" -dumpversion) != "$version" ]]; then
-          echo "::error::Expected Clang $version"
-          exit 1
-        fi
         echo "BLOOD_CC=$compiler" >> "$GITHUB_ENV"
     - name: Install the pinned Blood toolchain
       shell: bash

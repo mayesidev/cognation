@@ -21,21 +21,6 @@ wherever else it’s needed.
 Group test cases by requirement. For example, test error detection
 separately from error reporting.
 
-### Run the pull request checks
-
-Follow the [source setup](README.md#running-from-source). Run these
-commands in the repository root, `tools/drift`, and `tools/iana`.
-In `tools/iana`, run `blood pkg fetch` first.
-
-```sh
-blood check
-blood lint
-blood test
-blood test --release --engine native
-```
-
-Run `blood build --release` in the repository root to build the CLI.
-
 ### Derive tests from the GEDCOM specification
 
 Use the [specification for the version under test](README.md#supported-gedcom-versions)

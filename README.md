@@ -7,21 +7,14 @@ It is also a toolkit for maintaining genealogical trees, written in
 
 ## Running from source
 
-Install the [Blood](https://blood-lang.org/) version in
-[workspace.blood](workspace.blood) and the [Clang](https://github.com/llvm/llvm-project/releases)
-version in [.tool-versions](.tool-versions).
-
-If mise doesn't offer the pinned version yet, use
-`mise link clang@<version> <llvm-directory>` to register an LLVM release
-containing `bin/clang`.
-
-From the repository root, select the compiler and fetch the
-[pinned dependencies](package.lock). If your compiler has a versioned
-name, replace `clang` with that name.
+Install [mise](https://mise.jdx.dev/getting-started.html) and the
+[Blood](https://blood-lang.org/) version in [workspace.blood](workspace.blood).
+From the repository root, install the [pinned Clang version](.tool-versions),
+select it for Blood, and fetch the [pinned dependencies](package.lock).
 
 ```sh
-export BLOOD_CC="$(command -v clang)"
-"$BLOOD_CC" -dumpversion
+mise install
+export BLOOD_CC="$(mise which clang)"
 blood pkg fetch
 ```
 
