@@ -31,8 +31,7 @@ Cognation doesn’t verify the historical accuracy of the genealogical data.
 Add `--details` before the filename to see warnings and unverified checks.
 These notices don’t affect the validation result.
 
-Validation works offline, leaves your file unchanged and doesn’t fetch
-remote media.
+Validation runs offline and leaves your file unchanged.
 
 ### Supported GEDCOM versions
 
