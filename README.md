@@ -53,9 +53,8 @@ Cognation validates files against the
 For newer 7.x minor releases, it applies the same rules and flags the
 version as unverified.
 
-Cognation’s [specification drift workflow](.github/workflows/gedcom.yml)
-checks for changes to GEDCOM 7 and IANA registrations. Even when a run
-passes, its summary can list GEDCOM changes still awaiting review.
+An [automated check](.github/workflows/gedcom.yml) flags changes to the
+GEDCOM 7 specification for Cognation’s maintainers to review.
 
 ##### GEDZIP validation
 
