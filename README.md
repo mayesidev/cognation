@@ -8,7 +8,7 @@ It is also a toolkit for maintaining genealogical trees, written in
 ## Running from source
 
 Install the [Blood](https://blood-lang.org/) toolchain specified in
-[package.blood](package.blood). From the repository root, run
+[workspace.blood](workspace.blood). From the repository root, run
 `blood pkg fetch` to download the [pinned dependencies](package.lock).
 
 ## Validate a GEDCOM file or GEDZIP archive
