@@ -23,8 +23,7 @@ jobs:
       - &blood
         uses: ./.github/actions/setup-blood
       - name: Test change detection offline
-        working-directory: tools/drift
-        run: blood test
+        run: blood test tools/drift
       - name: Compare the published specification and release assets
         id: compare
         shell: bash
@@ -74,11 +73,9 @@ jobs:
     steps:
       - *checkout
       - *blood
+      - run: blood test tools/iana
       - name: Refresh IANA registrations
         working-directory: tools/iana
-        run: |
-          blood pkg fetch
-          blood test
-          blood run
+        run: blood run
       - name: Check for new registrations
         run: git diff --exit-code -- gedcom/v7/iana.blood
