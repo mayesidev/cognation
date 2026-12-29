@@ -31,11 +31,14 @@ Use the reported locations to correct errors, then validate again. Some
 checks need a readable record or an unambiguous reference before they
 can run.
 
+### Supported GEDCOM versions
+
 Cognation uses the version declared in a `.ged` file to select the
 [GEDCOM 5.5.1](https://gedcom.io/specifications/ged551-with-inline-errata.html)
 or [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html)
-rules. For newer 7.x minor releases, it applies the rules it knows and
-flags the version as unverified.
+rules. For newer 7.x minor releases, it applies the rules from the
+[reviewed release](gedcom/v7/release.blood) and flags the version as
+unverified.
 
 ### Troubleshoot a GEDZIP archive
 
@@ -51,6 +54,4 @@ archive exceeded a size or entry limit.
 
 ## Contributing
 
-If you’re changing Cognation, the [contributor guide](CONTRIBUTING.md)
-explains how to run the project’s test suite and write tests against the
-GEDCOM specification.
+See the [contributor guide](CONTRIBUTING.md).

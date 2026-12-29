@@ -1,109 +1,78 @@
 # Contributing to Cognation
 
-## Development
+## Organization
 
-Use Blood’s built-in guides for the version you have installed.
+Group code by responsibility. Put tests in separate files beside the code
+they exercise. Production builds should succeed without test code.
 
-- `blood guide` introduces the language and its core rules.
-- `blood guide std` shows function signatures for common standard library APIs.
-- `blood guide list` lists all available topics.
+Place test helpers with the component they depend on. Share a helper
+only when it works independently of that component.
 
-### File organization
-
-Group code by responsibility. Keep tests in separate files beside the
-code they exercise.
-
-Keep test helpers with the component they depend on. Share them only
-when they work independently of that component. Production builds should
-succeed without any test code.
-
-## Testing
-
-### Run the tests
-
-After [setup](README.md#getting-started), run `blood check`, `blood lint`
-and `blood test` in each affected package’s directory. If dependencies
-are missing, repeat the fetch step in that directory first.
-
-If a [pull request check](.github/workflows/pull-request.yml) fails, open
-the job log and rerun the failing command in the affected package. To
-verify that Cognation builds without test code, run `blood build --release`
-from the repository root.
-
-### Work offline
-
-Before working offline, run the GEDCOM tests once with internet access
-and `curl`. This caches verified GEDCOM declarations locally. For another
-offline checkout of the same revision, copy `gedcom/testdata/` to the
-same location. Keep downloaded declarations out of version control.
-
-If the tests cannot verify the declarations, restore a trusted copy or
-rerun with internet access. A failure to obtain the reference data leaves
-the affected rules untested.
-
-### Test against the GEDCOM specification
-
-**The specification determines the expected result.** Test each rule
-through the entry point responsible for enforcing it. A helper can
-apply a rule correctly even when the validator never calls it.
-
-Use the [GEDCOM 5.5.1 specification with errata](https://gedcom.io/specifications/ged551-with-inline-errata.html).
-For [GEDCOM 7](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html),
-use the [reviewed release](gedcom/v7/release.blood).
-
-Identify the rule in the test name, a comment or the failure report so
-another contributor can verify the expectation.
-
-- When a machine-readable declaration exists, derive cases directly from
-  it. Choosing cases solely from Cognation’s own tables would hide missing
-  entries.
-- For rules expressed in prose, cite the relevant section. Use small
-  examples that differ only in the condition under test.
-
-For example, if a declaration requires one or more child structures,
-an otherwise valid record must fail with none and pass with one or two.
-The expected results stay the same even if Cognation mistakenly treats
-the child as optional.
-
-Treat a mandatory violation as an error. Keep recommendations separate
-from errors, and report missing evidence when a check depends on data
-that is unavailable.
-
-Use the [upstream workflow](.github/workflows/gedcom.yml) to review GEDCOM 7
-changes or refresh IANA registrations. A new GEDCOM change fails the run
-once. Later runs can pass while the change still needs review. Read the
-run summary before updating the release pin.
-
-### Keep failures independent
-
-- Group variations of the same rule together. Add a separate test when it
-  covers a distinct requirement, such as helping a user locate an error.
-- Check that invalid input fails for the intended reason. A malformed
-  header could otherwise make a test for a broken reference pass.
-- Exercise every variation even when an earlier case fails. Report the
-  affected rule once and retain enough detail to reproduce each failure.
-- If a shared problem blocks several tests, report it once and exercise
-  the affected rules in isolation where possible. Keep the original
-  failure visible even if the isolated tests pass.
-- If you're unsure whether a test would catch a defect, try temporarily
-  skipping or misapplying the rule. Confirm that the intended test fails
-  and unrelated tests still pass, then undo the temporary change.
+Group variations of the same rule in one test. Use separate tests for
+distinct requirements, such as detecting an error and reporting its
+location.
 
 ## Documentation
 
-### Code comments
-
-Prefer clearer names and simpler code. Reserve comments for constraints,
-decisions or public guarantees that readers cannot infer from the code.
-
-### Describe outcomes
-
 Explain what readers can accomplish, how to interpret the result and what
 to do next.
-
-### Keep one source of truth
 
 Document each topic in one place and link to it from other guides. When
 code or configuration already defines a value, link to its source. Leave
 exact messages, test counts and implementation details in the code and
 tests that define them.
+
+Prefer clearer names and simpler code. Reserve comments for constraints,
+decisions or public guarantees that readers cannot infer from the code.
+
+## Testing
+
+### Test GEDCOM rules
+
+Derive expected results from the
+[specification for the version under test](README.md#supported-gedcom-versions).
+Identify the rule in the test name, a comment or the failure report.
+
+Generate cases from machine-readable declarations when available. This
+lets tests catch entries missing from Cognation’s tables. For rules
+expressed in prose, cite the relevant section and use small examples
+that differ only in the condition under test.
+
+### Verify what the test catches
+
+Exercise the entry point responsible for enforcing the rule. A helper
+can work correctly even when the validator never calls it.
+
+Check that invalid input fails for the intended reason. A test for a
+broken reference should fail if the only error is a malformed header.
+
+If in doubt, temporarily disable the rule. Confirm that the intended
+test fails and unrelated tests still pass, then undo the change.
+
+### Report failures
+
+Run every variation even if an earlier case fails. Report each failed
+rule once and include enough detail to reproduce each failing case.
+
+If a shared problem blocks several tests, report it once and exercise
+the affected rules in isolation where possible. Preserve the original
+failure even if the isolated tests pass.
+
+### Run the checks
+
+After [setup](README.md#getting-started), run the
+[pull request checks](.github/workflows/pull-request.yml) for each
+affected package. The workflow lists the commands and working directories.
+
+For offline testing, run the GEDCOM tests once with internet access and
+`curl` to cache verified reference data in `gedcom/testdata/`. You can
+copy that directory from another checkout of the same revision. If
+verification fails, restore a trusted copy or rerun online. The affected
+rules remain untested until verification succeeds.
+
+### Review changes to reference data
+
+Cognation’s [GEDCOM specification drift workflow](.github/workflows/gedcom.yml)
+checks for changes to GEDCOM 7 and IANA registrations. Read the run
+summary before updating the [release pin](gedcom/v7/release.blood).
+A passing run can still list previously reported changes that need review.
