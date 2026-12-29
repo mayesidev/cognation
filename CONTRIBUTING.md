@@ -27,10 +27,11 @@ Derive expected results from the
 [specification for the version under test](README.md#supported-gedcom-versions).
 Identify the rule in the test name or failure report.
 
-Generate cases from machine-readable declarations when available. This
-lets tests catch entries missing from Cognation’s tables. For rules
-expressed in prose, cite the relevant section and use small examples
-that differ only in the condition under test.
+When the specification provides machine-readable declarations, generate
+test cases from them to catch rules Cognation fails to enforce.
+
+For rules expressed in prose, cite the relevant section and use small
+examples that differ only in the condition under test.
 
 ### Verify what the test catches
 
