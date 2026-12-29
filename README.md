@@ -1,6 +1,9 @@
-**Cognation** is kinship by blood.
+# Cognation
 
-It’s also a toolkit for validating and visualizing family tree data in GEDCOM format. Written in [Blood](https://blood-lang.org/).
+A noun meaning kinship by blood or common descent.
+
+It is also a toolkit for maintaining genealogical trees, written in
+[Blood](https://blood-lang.org/).
 
 ## Running from source
 
