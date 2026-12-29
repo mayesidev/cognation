@@ -21,17 +21,17 @@ wherever else it’s needed.
 Group test cases by requirement. For example, test error detection
 separately from error reporting.
 
-### Test GEDCOM rules
+### Derive tests from the GEDCOM specification
 
-Derive expected results from the
-[specification for the version under test](README.md#supported-gedcom-versions).
+Use the [specification for the version under test](README.md#supported-gedcom-versions)
+to choose test cases and determine expected results. Tests based on
+Cognation’s implementation can repeat its mistakes.
+
+Generate cases directly from machine-readable declarations when available.
+For rules expressed in prose, cite the relevant section and vary only
+the condition under test.
+
 Identify the rule in the test name or failure report.
-
-When the specification provides machine-readable declarations, generate
-test cases from them to catch rules Cognation fails to enforce.
-
-For rules expressed in prose, cite the relevant section and use small
-examples that differ only in the condition under test.
 
 ### Verify what the test catches
 
