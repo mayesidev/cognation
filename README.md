@@ -13,6 +13,16 @@ Install the [Blood](https://blood-lang.org/) toolchain specified in
 
 ## Validate a GEDCOM file or GEDZIP archive
 
+Cognation checks a file’s structure against the specification for its
+[declared GEDCOM version](#supported-gedcom-versions).
+For [GEDZIP archives](#gedzip-validation), it also checks the archive
+layout and media references.
+
+Validation runs offline and leaves your file unchanged.
+Cognation doesn’t verify the historical accuracy of the genealogical data.
+
+### Usage
+
 Run this command from the repository root, replacing `family.ged` with
 the path to your `.ged` or `.gdz` file.
 
@@ -20,18 +30,13 @@ the path to your `.ged` or `.gdz` file.
 blood run -- validate family.ged
 ```
 
-Cognation checks the data against the specification for the
-[GEDCOM version declared in the file](#supported-gedcom-versions).
-For `.gdz` files, it also checks the [GEDZIP requirements](#gedzip-validation).
+### Results
 
 A file passes when validation completes without structural errors.
 Error reports include locations when available.
-Cognation doesn’t verify the historical accuracy of the genealogical data.
 
 Add `--details` before the filename to see warnings and unverified checks.
 These notices don’t affect the validation result.
-
-Validation runs offline and leaves your file unchanged.
 
 ### Supported GEDCOM versions
 
