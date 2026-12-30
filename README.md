@@ -12,8 +12,8 @@ release is published, [build from source](#building-from-source).
 
 | Platform | Download |
 | --- | --- |
-| Linux x86-64-v3 with glibc | [Linux x86-64](https://github.com/mayesidev/cognation/releases/latest/download/cognation-linux-x86_64.tar.gz) |
-| Linux ARM64 with glibc | [Linux ARM64](https://github.com/mayesidev/cognation/releases/latest/download/cognation-linux-arm64.tar.gz) |
+| Linux x86-64 with glibc 2.34+ | [Linux x86-64](https://github.com/mayesidev/cognation/releases/latest/download/cognation-linux-x86_64.tar.gz) |
+| Linux ARM64 with glibc 2.34+ | [Linux ARM64](https://github.com/mayesidev/cognation/releases/latest/download/cognation-linux-arm64.tar.gz) |
 | macOS on Apple silicon | [macOS ARM64](https://github.com/mayesidev/cognation/releases/latest/download/cognation-macos-arm64.tar.gz) |
 | Windows 10 or 11 on x86-64 (experimental) | [Windows ZIP](https://github.com/mayesidev/cognation/releases/latest/download/cognation-windows-x86_64.zip) |
 

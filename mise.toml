@@ -5,4 +5,7 @@ blood = "0.0.26"
 clang = "23.1.7"
 
 [env]
-BLOOD_CC = "clang"
+BLOOD_CC = "{% if os() == 'linux' %}{{ config_root }}/tools/clang-linux{% else %}clang{% endif %}"
+# Keep downloads usable on older CPUs and glibc versions before 2.36.
+BLOOD_CPU = "generic"
+BLOOD_NO_RELR = "1"
