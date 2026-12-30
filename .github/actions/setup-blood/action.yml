@@ -17,11 +17,26 @@ runs:
       uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
       with:
         version: ${{ steps.mise.outputs.version }}
+    - name: Select the Windows SDK and native compiler
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+        Enter-VsDevShell -VsInstallPath $vs -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+        foreach ($key in 'INCLUDE','LIB','LIBPATH','WindowsSdkDir','WindowsSDKVersion','VCToolsInstallDir') {
+          "$key=$([Environment]::GetEnvironmentVariable($key))" >> $env:GITHUB_ENV
+        }
+        (Get-Command lld-link.exe).Source | Split-Path >> $env:GITHUB_PATH
+        # Blood invokes clang.exe directly, bypassing mise's Windows batch launcher.
+        $clang = Join-Path (mise where clang) 'Library/bin/clang.exe'
+        "BLOOD_CC=$($clang.Replace('\', '/'))" >> $env:GITHUB_ENV
     - name: Verify Clang for Blood
       shell: bash
       run: |
-        version=$(mise current clang)
-        actual=$("$BLOOD_CC" -dumpversion)
+        version=$(mise current clang | tr -d '\r')
+        actual=$("$BLOOD_CC" -dumpversion | tr -d '\r')
         if [[ $actual != "$version" ]]; then
           echo "::error file=mise.toml::Expected Clang $version, found $actual"
           exit 1

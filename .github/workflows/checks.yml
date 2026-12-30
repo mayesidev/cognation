@@ -33,7 +33,8 @@ jobs:
           - name: Registry generator
             target: tools/iana
     steps:
-      - uses: actions/checkout@v7
+      - &checkout
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - &blood
@@ -42,8 +43,8 @@ jobs:
       - run: blood lint ${{ matrix.target }}
       - run: blood test --release --engine native ${{ matrix.target }}
 
-  release:
-    name: Cognation release build
+  plan:
+    name: Release plan
     runs-on: ubuntu-slim
     timeout-minutes: 10
     outputs:
@@ -74,33 +75,81 @@ jobs:
             echo "No release needed." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          sed -i "/^Package {$/a\    version: \"${tag#v}\"" package.blood
-          grep -Fx "    version: \"${tag#v}\"" package.blood
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
-      - run: blood build --release
-      - name: Package and test the standalone CLI
-        run: |
-          mkdir -p cognation-linux-x86_64/blood
-          cp cognation LICENSE NOTICE cognation-linux-x86_64/
-          cp "$(mise where blood)"/{LICENSE,THIRD-PARTY-NOTICES.md,UNICODE-LICENSE.txt} cognation-linux-x86_64/blood/
-          tar -czf cognation-linux-x86_64.tar.gz cognation-linux-x86_64
-          cd "$RUNNER_TEMP" || exit 1
-          tar -xzf "$GITHUB_WORKSPACE/cognation-linux-x86_64.tar.gz"
-          printf '\357\273\2770 HEAD\n1 GEDC\n2 VERS 7.0\n0 TRLR\n' > family.ged
-          PATH=/usr/bin:/bin ./cognation-linux-x86_64/cognation validate family.ged
       - uses: actions/upload-artifact@v7
         if: steps.plan.outputs.tag
         with:
+          name: preview-notes
+          path: notes.md
+          if-no-files-found: error
+          retention-days: 1
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-24.04
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+          - target: macos-arm64
+            runner: macos-15
+          - target: windows-x86_64
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *blood
+      - name: Build, package and test the standalone CLI
+        shell: bash
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+          TARGET: ${{ matrix.target }}
+        run: bash .github/package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: preview-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Cognation release build
+    needs: [plan, build]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Require the release plan and every platform build
+        run: test "${{ needs.plan.result }}" = success && test "${{ needs.build.result }}" = success
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: preview-*
+          merge-multiple: true
+      - name: Verify the release bundle and generate checksums
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          if [[ -n $TAG ]]; then test -s notes.md; fi
+          sha256sum cognation-{linux-x86_64,linux-arm64,macos-arm64}.tar.gz cognation-windows-x86_64.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
           name: release
           path: |
-            cognation-linux-x86_64.tar.gz
+            cognation-*.tar.gz
+            cognation-*.zip
+            SHA256SUMS
             notes.md
           if-no-files-found: error
 
   publish:
-    needs: [package, release]
-    if: inputs.publish && github.ref == 'refs/heads/main' && needs.release.outputs.tag
+    needs: [package, plan, release]
+    if: inputs.publish && github.ref == 'refs/heads/main' && needs.plan.outputs.tag
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -111,8 +160,9 @@ jobs:
       - name: Publish the verified build to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release.outputs.tag }}
+          TAG: ${{ needs.plan.outputs.tag }}
         run: |
-          gh release create "$TAG" cognation-linux-x86_64.tar.gz \
+          sha256sum --check SHA256SUMS
+          gh release create "$TAG" cognation-*.tar.gz cognation-*.zip SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "$TAG" --notes-file notes.md

@@ -7,16 +7,22 @@ It is also a toolkit for maintaining genealogical trees, written in
 
 ## Getting started
 
-On Linux with an x86-64-v3 CPU and glibc, download the archive from
-[GitHub Releases](https://github.com/mayesidev/cognation/releases).
-Until the first release is published, [build from source](#building-from-source).
+Download and extract the archive for your computer. Until the first
+release is published, [build from source](#building-from-source).
 
-Run these commands in the directory containing `family.ged`.
+| Platform | Download |
+| --- | --- |
+| Linux x86-64-v3 with glibc | [Linux x86-64](https://github.com/mayesidev/cognation/releases/latest/download/cognation-linux-x86_64.tar.gz) |
+| Linux ARM64 with glibc | [Linux ARM64](https://github.com/mayesidev/cognation/releases/latest/download/cognation-linux-arm64.tar.gz) |
+| macOS on Apple silicon | [macOS ARM64](https://github.com/mayesidev/cognation/releases/latest/download/cognation-macos-arm64.tar.gz) |
+| Windows 10 or 11 on x86-64 (experimental) | [Windows ZIP](https://github.com/mayesidev/cognation/releases/latest/download/cognation-windows-x86_64.zip) |
+
+Open a terminal in the extracted folder. Replace `family.ged` with the
+path to your file. On Windows, use `.\cognation.exe` in PowerShell
+where the examples use `./cognation`.
 
 ```sh
-curl -fLO https://github.com/mayesidev/cognation/releases/latest/download/cognation-linux-x86_64.tar.gz
-tar -xzf cognation-linux-x86_64.tar.gz
-./cognation-linux-x86_64/cognation validate family.ged
+./cognation validate family.ged
 ```
 
 ### Building from source
@@ -32,9 +38,6 @@ blood pkg fetch
 blood build --release
 ```
 
-For a source build, replace `./cognation-linux-x86_64/cognation` with
-`./cognation` in the examples.
-
 ## Validate a GEDCOM file or GEDZIP archive
 
 Cognation checks a file’s structure against the specification for its
@@ -45,8 +48,7 @@ layout and media references.
 Validation runs offline and leaves your file unchanged.
 Cognation doesn’t verify the historical accuracy of the genealogical data.
 
-In the [validation example](#getting-started), replace `family.ged`
-with the path to your `.ged` or `.gdz` file.
+The [validation command](#getting-started) accepts both `.ged` and `.gdz` files.
 
 ### Results
 
@@ -94,7 +96,7 @@ It validates the resulting [GEDCOM 7](#gedcom-7) file before saving it.
 Replace `family.ged` with the path to your GEDCOM 5.5.1 file.
 
 ```sh
-./cognation-linux-x86_64/cognation convert family.ged
+./cognation convert family.ged
 ```
 
 By default, Cognation writes `family-v7.ged` beside `family.ged`.
