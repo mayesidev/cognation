@@ -40,7 +40,6 @@ jobs:
         uses: ./.github/actions/setup-blood
       - run: blood check ${{ matrix.target }}
       - run: blood lint ${{ matrix.target }}
-      - run: blood test ${{ matrix.target }}
       - run: blood test --release --engine native ${{ matrix.target }}
 
   release:
@@ -59,7 +58,6 @@ jobs:
         run: |
           blood check tools/release
           blood lint tools/release
-          blood test tools/release
           blood test --release --engine native tools/release
           blood build tools/release -o "$RUNNER_TEMP/release"
       - name: Check incoming Conventional Commits

@@ -22,8 +22,6 @@ jobs:
           persist-credentials: false
       - &blood
         uses: ./.github/actions/setup-blood
-      - name: Test change detection offline
-        run: blood test tools/drift
       - name: Compare the published specification and release assets
         id: compare
         shell: bash
@@ -73,7 +71,6 @@ jobs:
     steps:
       - *checkout
       - *blood
-      - run: blood test tools/iana
       - name: Refresh IANA registrations
         working-directory: tools/iana
         run: blood run
