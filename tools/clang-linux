@@ -1,3 +1,0 @@
-#!/bin/sh
-# Blood's explicit --target skips the Conda configuration that sets Clang's sysroot.
-exec clang --config="$(clang -dumpmachine).cfg" "$@"

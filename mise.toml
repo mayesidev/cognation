@@ -2,10 +2,10 @@ min_version = "2026.12.19"
 
 [tools]
 blood = "0.0.26"
-clang = "23.1.7"
+"conda:clang-23" = "23.1.7"
 
 [env]
-BLOOD_CC = "{% if os() == 'linux' %}{{ config_root }}/tools/clang-linux{% else %}clang{% endif %}"
+BLOOD_CC = "clang-23"
 # Keep downloads usable on older CPUs and glibc versions before 2.36.
 BLOOD_CPU = "generic"
 BLOOD_NO_RELR = "1"

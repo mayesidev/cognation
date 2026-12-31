@@ -29,13 +29,16 @@ runs:
           "$key=$([Environment]::GetEnvironmentVariable($key))" >> $env:GITHUB_ENV
         }
         (Get-Command lld-link.exe).Source | Split-Path >> $env:GITHUB_PATH
-        # Blood invokes clang.exe directly, bypassing mise's Windows batch launcher.
-        $clang = Join-Path (mise where clang) 'Library/bin/clang.exe'
-        "BLOOD_CC=$($clang.Replace('\', '/'))" >> $env:GITHUB_ENV
     - name: Verify Clang for Blood
       shell: bash
       run: |
-        version=$(mise current clang | tr -d '\r')
+        version=$(mise current "conda:$BLOOD_CC" | tr -d '\r')
+        if [[ $RUNNER_OS == Windows ]]; then
+          # Blood needs the executable path to bypass mise's batch launcher.
+          prefix=$(mise where "conda:$BLOOD_CC" | tr -d '\r')
+          BLOOD_CC="$(cygpath -m "$prefix")/Library/bin/$BLOOD_CC.exe"
+          echo "BLOOD_CC=$BLOOD_CC" >> "$GITHUB_ENV"
+        fi
         actual=$("$BLOOD_CC" -dumpversion | tr -d '\r')
         if [[ $actual != "$version" ]]; then
           echo "::error file=mise.toml::Expected Clang $version, found $actual"

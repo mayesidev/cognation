@@ -32,8 +32,10 @@ report `dev`.
 
 ### Building from source
 
-Install and activate [mise](https://mise.jdx.dev/getting-started.html)
-in your shell. From the repository root, install the Blood and Clang
+On Linux, install the system build tools and glibc development files
+(`build-essential` on Debian and Ubuntu). Install and activate
+[mise](https://mise.jdx.dev/getting-started.html) in your shell.
+From the repository root, install the Blood and Clang
 versions in [mise.toml](mise.toml) and fetch the [dependencies](package.lock).
 
 ```sh
