@@ -74,21 +74,21 @@ feat(cli)!: require an output path for conversion
 ```
 
 Use `!` before the colon for a breaking change or explain the change in
-a `BREAKING CHANGE:` footer after a blank line. Keep the same format
-when editing a squash commit.
+a `BREAKING CHANGE:` footer after a blank line.
 
-The release build checks incoming non-merge commits only. To check your
-branch locally from the repository root, run
-`blood run tools/release -- check origin/main..HEAD`.
+CI checks incoming non-merge commits and the PR title. Match the title
+to the [largest change](#releases), using `!` for any breaking change.
+Keep that title when squashing. To check both locally, run
+`blood run tools/release -- check origin/main..HEAD "feat: your title"`.
 
 ## Releases
 
-After `v0.1.0`, the largest change since the last stable tag determines
-the next version.
+After `v0.1.0`, the largest change since the highest published stable
+release on this branch determines the next version.
 
 | Commit | Version change |
 | --- | --- |
-| Breaking change of any type | Major |
+| Breaking change of any type | Minor before 1.0, major thereafter |
 | `feat` | Minor |
 | `fix`, `perf`, `revert` | Patch |
 | `build`, `chore`, `ci`, `docs`, `refactor`, `style`, `test` | None |
@@ -96,3 +96,7 @@ the next version.
 Run [Checks and releases](https://github.com/mayesidev/cognation/actions/workflows/checks.yml)
 on `main` to preview the version and notes in the run summary. To publish,
 run it again with **Publish the release from main** selected.
+
+If publication stops midway, rerun the original workflow at the same
+commit. It can resume its own draft and reuse a matching tag. It refuses
+to move a tag or replace a published release.

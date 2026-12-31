@@ -2,7 +2,7 @@ name: Checks and releases
 on:
   pull_request:
     branches: [main]
-    types: [opened, reopened, synchronize]
+    types: [opened, reopened, synchronize, edited]
   workflow_dispatch:
     inputs:
       publish:
@@ -45,7 +45,7 @@ jobs:
 
   plan:
     name: Release plan
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
@@ -66,11 +66,16 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: '"$RUNNER_TEMP/release" check "$BASE..$HEAD"'
+          TITLE: ${{ github.event.pull_request.title }}
+        run: '"$RUNNER_TEMP/release" check "$BASE..$HEAD" "$TITLE"'
       - name: Preview release
         id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$("$RUNNER_TEMP/release" plan "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY")
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
+          tag=$("$RUNNER_TEMP/release" plan "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$published")
           if [[ -z $tag ]]; then
             echo "No release needed." >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -167,10 +172,28 @@ jobs:
         with:
           subject-checksums: SHA256SUMS
       - name: Publish the verified build to GitHub Releases
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
-          gh release create "$TAG" cognation-*.tar.gz cognation-*.zip SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "$TAG" --notes-file notes.md
+          repo="repos/$GH_REPO"
+          target=$(gh api "$repo/git/matching-refs/tags/$TAG" |
+            jq -r --arg tag "$TAG" '.[] | select(.ref == ("refs/tags/" + $tag)) | .object.sha')
+          if [[ -n $target && $target != "$GITHUB_SHA" ]]; then
+            echo "::error::$TAG already points elsewhere. Retry the original release run."
+            exit 1
+          fi
+
+          release=$(gh api --paginate "$repo/releases?per_page=100" |
+            jq -c --arg tag "$TAG" '.[] | select(.tag_name == $tag)')
+          if [[ -z $release ]]; then
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md
+          elif ! jq -se --arg sha "$GITHUB_SHA" \
+            'length == 1 and (.[0] | .draft and .target_commitish == $sha and .author.login == "github-actions[bot]")' <<< "$release"; then
+            echo "::error::Refusing to replace an existing release or unrelated draft for $TAG."
+            exit 1
+          fi
+          gh release upload "$TAG" cognation-*.tar.gz cognation-*.zip SHA256SUMS --clobber
+          gh release edit "$TAG" --draft=false --title "$TAG" --notes-file notes.md

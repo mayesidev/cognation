@@ -7,9 +7,11 @@ priv fn git(move args: Vec<str>) -> str needs { std.sys.Process } fails { std.sy
     move output.stdout
 }
 
-priv fn latest(tags: str) -> Option<semver.Version> {
+priv fn latest(tags: str, published: Option<str>) -> Option<semver.Version> {
     let result: Option<semver.Version> = .None
+    let releases = (published ?? "").lines()
     for tag in tags.lines() {
+        if published is .Some(_) && !releases.contains(tag) { continue }
         if !tag.starts_with("v") || tag.contains("-") || tag.contains("+") { continue }
         let version = semver.Version.parse(tag[1..tag.len()].clone()) ?? continue
         if result is .Some(current) && version.cmp_precedence(current) != .Greater { continue }
@@ -23,45 +25,58 @@ priv fn history(range: str) -> Vec<str> needs { std.sys.Process } fails { std.sy
     log.split("\u{0}")
 }
 
-priv fn check_messages(fields: Vec<str>) -> u8 needs { std.sys.Stdio } {
-    let status: u8 = 0
+priv fn collect(fields: Vec<str>, repo: str) -> Option<Notes> needs { std.sys.Stdio } {
+    let notes = Notes {}
+    let valid = true
     let i: u64 = 0
     while i + 1 < fields.len() {
         let hash = fields[i]
-        if (try parse_commit(fields[i + 1])) is .Err(error) {
-            std.sys.Stdio.eprintln("$hash: ${error.reason}. Expected type(scope): description, e.g. fix(cli): handle missing files. See CONTRIBUTING.md.")
-            status = 1
+        match try checked_commit(fields[i + 1]) {
+            .Ok(change) => add(mut notes, change, "[${hash[0..7]}]($repo/commit/$hash)")
+            .Err(error) => {
+                std.sys.Stdio.eprintln("$hash: ${error.reason}. Expected type(scope): description, e.g. fix(cli): handle missing files. See CONTRIBUTING.md.")
+                valid = false
+            }
         }
         i += 2
     }
-    status
+    if valid { .Some(move notes) } else { .None }
 }
 
-priv fn collect(fields: Vec<str>, repo: str) -> Notes {
-    let notes = Notes {}
-    let i: u64 = 0
-    while i + 1 < fields.len() {
-        let hash = fields[i]
-        if (try parse_commit(fields[i + 1])) is .Ok(change) {
-            add(mut notes, change, "[${hash[0..7]}]($repo/commit/$hash)")
+priv fn check_messages(fields: Vec<str>, title: Option<str>) -> u8 needs { std.sys.Stdio } {
+    let .Some(notes) = collect(fields, "") else { return 1 }
+    let .Some(header) = title else { return 0 }
+    let squash = Notes {}
+    match try parse_commit(header) {
+        .Ok(change) => add(mut squash, change, "")
+        .Err(error) => {
+            std.sys.Stdio.eprintln("PR title: ${error.reason}. Expected type(scope): description. See CONTRIBUTING.md.")
+            return 1
         }
-        i += 2
     }
-    move notes
+    if impact(squash) == impact(notes) { return 0 }
+    let expected = match impact(notes) {
+        .Breaking => "a breaking change marked with !"
+        .Feature => "a feat"
+        .Patch => "a fix, perf or revert"
+        .None => "a non-releasing type such as ci or docs"
+    }
+    std.sys.Stdio.eprintln("PR title must describe $expected to preserve the release impact when squashing.")
+    1
 }
 
 pub fn main() -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env }
     fails { std.sys.IoError, std.sys.Nonzero } {
     let args = std.os.args()
-    if args.len() != 2 || (args[0] != "check" && args[0] != "plan") {
-        std.sys.Stdio.eprintln("Usage: release check BASE..HEAD | release plan REPOSITORY_URL")
+    if args.len() < 2 || args.len() > 3 || (args[0] != "check" && args[0] != "plan") {
+        std.sys.Stdio.eprintln("Usage: release check BASE..HEAD [PR_TITLE] | release plan REPOSITORY_URL [PUBLISHED_TAGS]")
         return 2
     }
-    if args[0] == "check" { return check_messages(history(args[1])?) }
+    if args[0] == "check" { return check_messages(history(args[1])?, args.get_cloned(2)) }
 
-    let previous = latest(git(["tag", "--merged", "HEAD"])?)
+    let previous = latest(git(["tag", "--merged", "HEAD"])?, args.get_cloned(2))
     let range = if previous is .Some(v) { "refs/tags/v${v.to_str()}..HEAD" } else { "HEAD" }
-    let notes = collect(history(range)?, args[1])
+    let .Some(notes) = collect(history(range)?, args[1]) else { return 1 }
     let .Some(next) = next_version(notes, previous) else { return 0 }
     let version = next.to_str()
     std.sys.write_text("notes.md", render(notes, version))?

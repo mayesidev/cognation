@@ -23,16 +23,23 @@ priv fn add(mut notes: Notes, change: Change, link: str) {
     }
 }
 
+@derive(Eq, Copy)
+priv enum Impact { None, Patch, Feature, Breaking }
+
+priv fn impact(notes: Notes) -> Impact {
+    if !notes.breaking.is_empty() { return .Breaking }
+    if !notes.features.is_empty() { return .Feature }
+    if !notes.fixes.is_empty() || !notes.performance.is_empty() || !notes.reverts.is_empty() { return .Patch }
+    .None
+}
+
 priv fn next_version(notes: Notes, previous: Option<semver.Version>) -> Option<semver.Version> {
-    let major = !notes.breaking.is_empty()
-    let minor = !notes.features.is_empty()
-    if !major && !minor && notes.fixes.is_empty() && notes.performance.is_empty() && notes.reverts.is_empty() {
-        return .None
-    }
+    let change = impact(notes)
+    if change is .None { return .None }
     let .Some(v) = previous else { return .Some(semver.Version.new(0, 1, 0)) }
-    if major { return .Some(semver.Version.new(v.major + 1, 0, 0)) }
-    if minor { return .Some(semver.Version.new(v.major, v.minor + 1, 0)) }
-    .Some(semver.Version.new(v.major, v.minor, v.patch + 1))
+    if change is .Breaking && v.major > 0 { return .Some(semver.Version.new(v.major + 1, 0, 0)) }
+    if change is .Patch { return .Some(semver.Version.new(v.major, v.minor, v.patch + 1)) }
+    .Some(semver.Version.new(v.major, v.minor + 1, 0))
 }
 
 priv fn render(notes: Notes, version: str) -> str {
