@@ -52,6 +52,21 @@ test "valid incoming commits pass without errors" {
     }
 }
 
+test "Conventional Commits §§6 and 8 require a blank line before a breaking footer" {
+    let header = "fix: update CLI"
+    let footer = "BREAKING CHANGE: remove --legacy"
+    let failures: Vec<str> = []
+    provide { std.sys.Stdio.Capture } {
+        let status = check_messages(["abc1234", "$header\n$footer"], .Some(header.clone()))
+        let error = std.sys.Stdio.Capture.stderr_text()?
+        if status != 1 || !error.contains("abc1234") || !error.contains("blank line") {
+            failures.push("Expected a blank line error for abc1234, got status $status $error")
+        }
+    }
+    check_versions(["$header\n\n$footer"], .Some(semver.Version.new(1, 0, 0)), "2.0.0", "remove --legacy")
+    assert_no_failures(failures)
+}
+
 test "documentation examples in paragraphs and Markdown lists do not affect the title or release" {
     let messages: Vec<str> = [
         "docs: give an example\n\nFor example:\nBREAKING CHANGE: drop a field\nis a breaking change footer.",

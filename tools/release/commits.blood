@@ -35,6 +35,9 @@ priv fn parse_commit(message: str) -> Change fails { InvalidCommit } {
         }
         summary = "$scope: $subject"
     }
+    if lines.len() > 1 && !lines[1].is_empty() {
+        fail InvalidCommit { reason: "a blank line is required after the header (Conventional Commits §§6 and 8)" }
+    }
     let breaking = breaking_footers(lines)?
     if bang && breaking.is_empty() { breaking.push(summary.clone()) }
     Change { kind: kind.clone(), summary: move summary, breaking: move breaking }
