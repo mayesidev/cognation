@@ -83,7 +83,6 @@ version on this branch determines the next release.
 | `fix`, `perf`, `revert` | Patch |
 | `build`, `chore`, `ci`, `docs`, `refactor`, `style`, `test` | None |
 
-Run [Checks and releases](https://github.com/mayesidev/cognation/actions/workflows/checks.yml)
-on `main` to preview the version and notes. Select **Publish the release
-from main** to publish. If publication stops midway, retry the original
-run at the same commit.
+Use [Checks and releases](https://github.com/mayesidev/cognation/actions/workflows/checks.yml)
+on `main` to preview or publish. To resume an interrupted release,
+retry the original run at the same commit.

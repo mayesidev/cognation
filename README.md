@@ -7,34 +7,21 @@ It is also a toolkit for maintaining genealogical trees, written in
 
 ## Getting started
 
-Download the archive for your computer. Until the first release is
-published, [build from source](#building-from-source).
+Download the archive for your platform from the
+[latest release](https://github.com/mayesidev/cognation/releases/latest).
+If no release is available, [build from source](#building-from-source).
 
-| Platform | Download |
-| --- | --- |
-| Linux x86-64 with glibc 2.34+ | [Linux x86-64](https://github.com/mayesidev/cognation/releases/latest/download/cognation-linux-x86_64.tar.gz) |
-| Linux ARM64 with glibc 2.34+ | [Linux ARM64](https://github.com/mayesidev/cognation/releases/latest/download/cognation-linux-arm64.tar.gz) |
-| macOS 15+ on Apple silicon | [macOS ARM64](https://github.com/mayesidev/cognation/releases/latest/download/cognation-macos-arm64.tar.gz) |
-| Windows 10 or 11 on x86-64 (experimental) | [Windows ZIP](https://github.com/mayesidev/cognation/releases/latest/download/cognation-windows-x86_64.zip) |
+- Linux on x86-64 or ARM64 with glibc 2.34 or later
+- macOS 15 or later on Apple silicon
+- Windows 10 or 11 on x86-64 (experimental). If `VCRUNTIME140.dll` is
+  missing, install the [x64 Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
 
-<details>
-<summary>Verify your download (optional)</summary>
-
-Use the [GitHub CLI](https://cli.github.com/) to check that Cognation’s
-release workflow built the archive from `main`. Replace the filename
-with the one you downloaded.
-
-```sh
-gh attestation verify cognation-linux-x86_64.tar.gz --repo mayesidev/cognation --signer-workflow mayesidev/cognation/.github/workflows/checks.yml --source-ref refs/heads/main
-```
-
-</details>
+You can [verify the archive](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations#verifying-an-artifact-attestation-for-binaries)
+against `mayesidev/cognation` before extracting it.
 
 Extract the archive and open a terminal in the extracted folder.
-In the examples, replace `family.ged` with your file’s path. On Windows, use
-`.\cognation.exe` in PowerShell where the examples use `./cognation`.
-If Windows reports a missing `VCRUNTIME140.dll`, install Microsoft's
-[x64 Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
+Replace `family.ged` with your file’s path. In Windows PowerShell,
+use `.\cognation.exe` in place of `./cognation`.
 
 ```sh
 ./cognation validate family.ged
