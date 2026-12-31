@@ -63,28 +63,18 @@ rules remain untested until verification succeeds.
 
 ## Commit messages
 
-Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
-Start with a lowercase type, an optional scope in parentheses, then a
-colon, a space and a description.
+Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#examples)
+with the [lowercase types below](#releases). Match the PR title to the
+largest change, using `!` for breaking changes. Keep the title when squashing.
 
-```text
-feat(cli): convert GEDCOM 5.5.1 files to GEDCOM 7
-fix: reject duplicate ZIP entries
-feat(cli)!: require an output path for conversion
-```
-
-Use `!` before the colon for a breaking change or explain the change in
-a `BREAKING CHANGE:` footer after a blank line.
-
-CI checks incoming non-merge commits and the PR title. Match the title
-to the [largest change](#releases), using `!` for any breaking change.
-Keep that title when squashing. To check both locally, run
-`blood run tools/release -- check origin/main..HEAD "feat: your title"`.
+Check incoming non-merge commits and the PR title locally with
+`blood run tools/release -- check origin/main..HEAD "<PR title>"`.
 
 ## Releases
 
-After `v0.1.0`, the largest change since the highest published stable
-release on this branch determines the next version.
+Cognation follows [Semantic Versioning](https://semver.org/), starting
+at `v0.1.0`. The largest change since the highest published stable
+version on this branch determines the next release.
 
 | Commit | Version change |
 | --- | --- |
@@ -94,9 +84,6 @@ release on this branch determines the next version.
 | `build`, `chore`, `ci`, `docs`, `refactor`, `style`, `test` | None |
 
 Run [Checks and releases](https://github.com/mayesidev/cognation/actions/workflows/checks.yml)
-on `main` to preview the version and notes in the run summary. To publish,
-run it again with **Publish the release from main** selected.
-
-If publication stops midway, rerun the original workflow at the same
-commit. It can resume its own draft and reuse a matching tag. It refuses
-to move a tag or replace a published release.
+on `main` to preview the version and notes. Select **Publish the release
+from main** to publish. If publication stops midway, retry the original
+run at the same commit.

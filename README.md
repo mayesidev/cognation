@@ -31,7 +31,7 @@ gh attestation verify cognation-linux-x86_64.tar.gz --repo mayesidev/cognation -
 </details>
 
 Extract the archive and open a terminal in the extracted folder.
-Replace `family.ged` with the path to your file. On Windows, use
+In the examples, replace `family.ged` with your file’s path. On Windows, use
 `.\cognation.exe` in PowerShell where the examples use `./cognation`.
 If Windows reports a missing `VCRUNTIME140.dll`, install Microsoft's
 [x64 Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
@@ -110,8 +110,6 @@ following FamilySearch’s guide, [Migrating v5.5.1 to v7.0](https://gedcom.io/m
 It validates the resulting [GEDCOM 7](#gedcom-7) file before saving it.
 
 ### Usage
-
-Replace `family.ged` with the path to your GEDCOM 5.5.1 file.
 
 ```sh
 ./cognation convert family.ged
