@@ -136,7 +136,7 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
           if [[ -n $TAG ]]; then test -s notes.md; fi
-          sha256sum cognation-{linux-x86_64,linux-arm64,macos-arm64}.tar.gz cognation-windows-x86_64.zip > SHA256SUMS
+          sha256sum cognation-{linux-arm64,linux-x86_64,macos-arm64}.tar.gz cognation-windows-x86_64.zip > SHA256SUMS
       - uses: actions/upload-artifact@v7
         with:
           name: release
@@ -153,16 +153,24 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
+      - name: Verify the exact set of archives before attesting
+        shell: bash
+        run: sha256sum cognation-*.tar.gz cognation-*.zip | diff -u SHA256SUMS -
+      - name: Attest release archive provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: SHA256SUMS
       - name: Publish the verified build to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
-          sha256sum --check SHA256SUMS
           gh release create "$TAG" cognation-*.tar.gz cognation-*.zip SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "$TAG" --notes-file notes.md

@@ -7,8 +7,8 @@ It is also a toolkit for maintaining genealogical trees, written in
 
 ## Getting started
 
-Download and extract the archive for your computer. Until the first
-release is published, [build from source](#building-from-source).
+Download the archive for your computer. Until the first release is
+published, [build from source](#building-from-source).
 
 | Platform | Download |
 | --- | --- |
@@ -17,9 +17,22 @@ release is published, [build from source](#building-from-source).
 | macOS on Apple silicon | [macOS ARM64](https://github.com/mayesidev/cognation/releases/latest/download/cognation-macos-arm64.tar.gz) |
 | Windows 10 or 11 on x86-64 (experimental) | [Windows ZIP](https://github.com/mayesidev/cognation/releases/latest/download/cognation-windows-x86_64.zip) |
 
-Open a terminal in the extracted folder. Replace `family.ged` with the
-path to your file. On Windows, use `.\cognation.exe` in PowerShell
-where the examples use `./cognation`.
+<details>
+<summary>Verify your download (optional)</summary>
+
+Use the [GitHub CLI](https://cli.github.com/) to check that Cognation’s
+release workflow built the archive from `main`. Replace the filename
+with the one you downloaded.
+
+```sh
+gh attestation verify cognation-linux-x86_64.tar.gz --repo mayesidev/cognation --signer-workflow mayesidev/cognation/.github/workflows/checks.yml --source-ref refs/heads/main
+```
+
+</details>
+
+Extract the archive and open a terminal in the extracted folder.
+Replace `family.ged` with the path to your file. On Windows, use
+`.\cognation.exe` in PowerShell where the examples use `./cognation`.
 
 ```sh
 ./cognation validate family.ged
