@@ -25,14 +25,14 @@ priv fn history(range: str) -> Vec<str> needs { std.sys.Process } fails { std.sy
     log.split("\u{0}")
 }
 
-priv fn collect(fields: Vec<str>, repo: str) -> Option<Notes> needs { std.sys.Stdio } {
-    let notes = Notes {}
+priv fn collect(fields: Vec<str>) -> Option<Vec<(str, Change)>> needs { std.sys.Stdio } {
+    let commits: Vec<(str, Change)> = []
     let valid = true
     let i: u64 = 0
     while i + 1 < fields.len() {
         let hash = fields[i]
-        match try checked_commit(fields[i + 1]) {
-            .Ok(change) => add(mut notes, change, "[${hash[0..7]}]($repo/commit/$hash)")
+        match try parse_commit(fields[i + 1]) {
+            .Ok(change) => commits.push((hash.clone(), move change))
             .Err(error) => {
                 std.sys.Stdio.eprintln("$hash: ${error.reason}. Expected type(scope): description, e.g. fix(cli): handle missing files. See CONTRIBUTING.md.")
                 valid = false
@@ -40,22 +40,22 @@ priv fn collect(fields: Vec<str>, repo: str) -> Option<Notes> needs { std.sys.St
         }
         i += 2
     }
-    if valid { .Some(move notes) } else { .None }
+    if valid { .Some(move commits) } else { .None }
 }
 
 priv fn check_messages(fields: Vec<str>, title: Option<str>) -> u8 needs { std.sys.Stdio } {
-    let .Some(notes) = collect(fields, "") else { return 1 }
+    let .Some(commits) = collect(fields) else { return 1 }
     let .Some(header) = title else { return 0 }
-    let squash = Notes {}
-    match try parse_commit(header) {
-        .Ok(change) => add(mut squash, change, "")
+    let squash = match try parse_commit(header) {
+        .Ok(change) => impact(change)
         .Err(error) => {
             std.sys.Stdio.eprintln("PR title: ${error.reason}. Expected type(scope): description. See CONTRIBUTING.md.")
             return 1
         }
     }
-    if impact(squash) == impact(notes) { return 0 }
-    let expected = match impact(notes) {
+    let incoming = largest_impact(commits)
+    if squash == incoming { return 0 }
+    let expected = match incoming {
         .Breaking => "a breaking change marked with !"
         .Feature => "a feat"
         .Patch => "a fix, perf or revert"
@@ -76,10 +76,10 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.
 
     let previous = latest(git(["tag", "--merged", "HEAD"])?, args.get_cloned(2))
     let range = if previous is .Some(v) { "refs/tags/v${v.to_str()}..HEAD" } else { "HEAD" }
-    let .Some(notes) = collect(history(range)?, args[1]) else { return 1 }
-    let .Some(next) = next_version(notes, previous) else { return 0 }
+    let .Some(commits) = collect(history(range)?) else { return 1 }
+    let .Some(next) = next_version(largest_impact(commits), previous) else { return 0 }
     let version = next.to_str()
-    std.sys.write_text("notes.md", render(notes, version))?
+    std.sys.write_text("notes.md", render(commits, args[1], version))?
     std.sys.Stdio.write_out("v$version\n")?
     0
 }

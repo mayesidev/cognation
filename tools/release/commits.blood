@@ -5,29 +5,7 @@ priv struct InvalidCommit { reason: str }
 priv struct Change {
     kind: str,
     summary: str,
-    breaking: str = "",
-}
-
-priv fn checked_commit(message: str) -> Change fails { InvalidCommit } {
-    let change = parse_commit(message)?
-    let lines = message.lines()
-    if lines.len() >= 3 && lines[0].contains(" (#") && lines[2].starts_with("* ") {
-        check_squash_impact(change, lines)?
-    }
-    move change
-}
-
-priv fn check_squash_impact(title: Change, lines: Vec<str>) fails { InvalidCommit } {
-    let notes = Notes {}
-    add(mut notes, title, "")
-    let declared = impact(notes)
-    for line in lines {
-        if !line.starts_with("* ") { continue }
-        if (try parse_commit(line[2..line.len()])) is .Ok(part) { add(mut notes, part, "") }
-    }
-    if impact(notes) != declared {
-        fail InvalidCommit { reason: "squash title understates the changes listed in its body" }
-    }
+    breaking: Vec<str>,
 }
 
 priv fn parse_commit(message: str) -> Change fails { InvalidCommit } {
@@ -57,16 +35,47 @@ priv fn parse_commit(message: str) -> Change fails { InvalidCommit } {
         }
         summary = "$scope: $subject"
     }
-    let breaking = if bang { summary.clone() } else { "" }
-    for i in 1..lines.len() {
-        let line = lines[i]
-        if line.starts_with("BREAKING CHANGE:") || line.starts_with("BREAKING-CHANGE:") {
-            if !line.starts_with("BREAKING CHANGE: ") && !line.starts_with("BREAKING-CHANGE: ") {
-                fail InvalidCommit { reason: "expected BREAKING CHANGE followed by a colon, space and description" }
-            }
-            breaking = line["BREAKING CHANGE: ".len()..line.len()].trim().clone()
-            if breaking.is_empty() { fail InvalidCommit { reason: "missing breaking change description" } }
-        }
-    }
+    let breaking = breaking_footers(lines)?
+    if bang && breaking.is_empty() { breaking.push(summary.clone()) }
     Change { kind: kind.clone(), summary: move summary, breaking: move breaking }
+}
+
+priv fn breaking_token(line: str) -> bool {
+    line.starts_with("BREAKING CHANGE:") || line.starts_with("BREAKING-CHANGE:")
+}
+
+priv fn footer_start(line: str) -> bool {
+    if breaking_token(line) { return true }
+    for i in 0..line.len() {
+        let c = line.byte(i)
+        if std.text.is_ascii_alnum(c) || c == '-' || c == '_' { continue }
+        if i == 0 || i + 1 >= line.len() { return false }
+        let next = line.byte(i + 1)
+        return (c == ':' && next == ' ') || (c == ' ' && next == '#')
+    }
+    false
+}
+
+// Conventional Commits 1.0.0 §§8–10 allow multiline values until the next footer.
+priv fn breaking_footers(lines: Vec<str>) -> Vec<str> fails { InvalidCommit } {
+    let descriptions: Vec<str> = []
+    let i: u64 = 2
+    while i < lines.len() && !(lines[i - 1].trim().is_empty() && footer_start(lines[i])) { i += 1 }
+    while i < lines.len() {
+        let line = lines[i]
+        i += 1
+        if !breaking_token(line) { continue }
+        if !line.starts_with("BREAKING CHANGE: ") && !line.starts_with("BREAKING-CHANGE: ") {
+            fail InvalidCommit { reason: "expected BREAKING CHANGE followed by a colon, space and description" }
+        }
+        let description = line["BREAKING CHANGE: ".len()..line.len()].clone()
+        while i < lines.len() && !footer_start(lines[i]) {
+            description.push("\n")
+            description.push(lines[i])
+            i += 1
+        }
+        if description.trim().is_empty() { fail InvalidCommit { reason: "missing breaking change description" } }
+        descriptions.push(description.trim().clone())
+    }
+    move descriptions
 }

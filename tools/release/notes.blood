@@ -8,33 +8,28 @@ priv struct Notes {
     reverts: str = "",
 }
 
-priv fn add(mut notes: Notes, change: Change, link: str) {
-    if !change.breaking.is_empty() {
-        notes.breaking.push("- ${change.breaking} ($link)\n")
-        return
-    }
-    let item = "- ${change.summary} ($link)\n"
-    match change.kind {
-        "feat" => notes.features.push(item),
-        "fix" => notes.fixes.push(item),
-        "perf" => notes.performance.push(item),
-        "revert" => notes.reverts.push(item),
-        _ => ()
-    }
-}
-
-@derive(Eq, Copy)
+@derive(Eq, Ord, Copy)
 priv enum Impact { None, Patch, Feature, Breaking }
 
-priv fn impact(notes: Notes) -> Impact {
-    if !notes.breaking.is_empty() { return .Breaking }
-    if !notes.features.is_empty() { return .Feature }
-    if !notes.fixes.is_empty() || !notes.performance.is_empty() || !notes.reverts.is_empty() { return .Patch }
-    .None
+priv fn impact(change: Change) -> Impact {
+    if !change.breaking.is_empty() { return .Breaking }
+    match change.kind {
+        "feat" => .Feature
+        "fix" | "perf" | "revert" => .Patch
+        _ => .None
+    }
 }
 
-priv fn next_version(notes: Notes, previous: Option<semver.Version>) -> Option<semver.Version> {
-    let change = impact(notes)
+priv fn largest_impact(commits: Vec<(str, Change)>) -> Impact {
+    let largest: Impact = .None
+    for (_, change) in commits {
+        let current = impact(change)
+        if current > largest { largest = current }
+    }
+    largest
+}
+
+priv fn next_version(change: Impact, previous: Option<semver.Version>) -> Option<semver.Version> {
     if change is .None { return .None }
     let .Some(v) = previous else { return .Some(semver.Version.new(0, 1, 0)) }
     if change is .Breaking && v.major > 0 { return .Some(semver.Version.new(v.major + 1, 0, 0)) }
@@ -42,7 +37,27 @@ priv fn next_version(notes: Notes, previous: Option<semver.Version>) -> Option<s
     .Some(semver.Version.new(v.major, v.minor + 1, 0))
 }
 
-priv fn render(notes: Notes, version: str) -> str {
+priv fn render(commits: Vec<(str, Change)>, repo: str, version: str) -> str {
+    let notes = Notes {}
+    for (hash, change) in commits {
+        let link = "[${hash[0..7]}]($repo/commit/$hash)"
+        if !change.breaking.is_empty() {
+            for description in change.breaking {
+                let text = description.replace("\n", "\n  ")
+                notes.breaking.push("- $text ($link)\n")
+            }
+            continue
+        }
+        let item = "- ${change.summary} ($link)\n"
+        match change.kind {
+            "feat" => notes.features.push(item)
+            "fix" => notes.fixes.push(item)
+            "perf" => notes.performance.push(item)
+            "revert" => notes.reverts.push(item)
+            _ => ()
+        }
+    }
+
     let text = "## $version\n"
     if !notes.breaking.is_empty() { text.push("\n### Breaking changes\n\n${notes.breaking}") }
     if !notes.features.is_empty() { text.push("\n### Features\n\n${notes.features}") }
