@@ -10,6 +10,9 @@ unset GH_TOKEN GITHUB_TOKEN
 # shellcheck disable=SC2329 # The publication script runs this exported function in a child shell.
 gh() {
   local repo="repos/$GH_REPO" file
+  if [[ $1 == api && " $* " == *" -F body=@notes.md "* ]]; then
+    cp notes.md release-body
+  fi
   case "$*" in
     "api $repo/git/matching-refs/tags/$TAG") cat refs ;;
     "api --paginate $repo/releases?per_page=100") cat releases ;;
@@ -51,8 +54,11 @@ test_publication() {
   local expected="unrelated draft"
   mkdir "$work/$scenario"
   cd "$work/$scenario"
-  mkdir assets
-  touch notes.md SHA256SUMS cognation-{linux-arm64,linux-x86_64,macos-arm64}.tar.gz cognation-windows-x86_64.zip writes
+  mkdir assets expected-assets
+  touch SHA256SUMS cognation-{linux-arm64,linux-x86_64,macos-arm64}.tar.gz cognation-windows-x86_64.zip
+  cp SHA256SUMS cognation-* expected-assets/
+  printf '## 0.1.0\n\n- Validate GEDZIP archives.\n' > notes.md
+  touch release-body writes
   echo '[]' > refs
   echo '[{"id":42,"tag_name":"v0.1.0","draft":true,"target_commitish":"abc123","author":{"login":"github-actions[bot]"}}]' > draft
   cp draft releases
@@ -62,10 +68,15 @@ test_publication() {
       if bash "$publish"; then return 1; fi
       [[ $(cat writes) == $'create\nupload' ]]
       [[ -f assets/cognation-linux-arm64.tar.gz && ! -e assets/SHA256SUMS ]]
+      local mismatches=0
+      diff -u --label "expected release notes" --label "draft release notes" notes.md release-body || mismatches=1
+      printf '%s\n' '- Convert GEDCOM 5.5.1 to GEDCOM 7.' >> notes.md
       echo '[{"ref":"refs/tags/v0.1.0","object":{"sha":"abc123"}}]' > refs
       bash "$publish"
       [[ $(cat writes) == $'create\nupload\nupload\npublish' ]]
-      return
+      diff -ru expected-assets assets || mismatches=1
+      diff -u --label "expected release notes" --label "published release notes" notes.md release-body || mismatches=1
+      return "$mismatches"
       ;;
     extra) touch assets/obsolete.zip; expected=obsolete.zip ;;
     missing) expected=SHA256SUMS ;;
