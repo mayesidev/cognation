@@ -8,14 +8,18 @@ priv struct Change {
     breaking: str = "",
 }
 
-// GitHub lets the merger edit a checked title. Its default squash body
-// preserves the original commit subjects as a list.
 priv fn checked_commit(message: str) -> Change fails { InvalidCommit } {
     let change = parse_commit(message)?
     let lines = message.lines()
-    if lines.len() < 3 || !lines[0].contains(" (#") || !lines[2].starts_with("* ") { return move change }
+    if lines.len() >= 3 && lines[0].contains(" (#") && lines[2].starts_with("* ") {
+        check_squash_impact(change, lines)?
+    }
+    move change
+}
+
+priv fn check_squash_impact(title: Change, lines: Vec<str>) fails { InvalidCommit } {
     let notes = Notes {}
-    add(mut notes, change, "")
+    add(mut notes, title, "")
     let declared = impact(notes)
     for line in lines {
         if !line.starts_with("* ") { continue }
@@ -24,7 +28,6 @@ priv fn checked_commit(message: str) -> Change fails { InvalidCommit } {
     if impact(notes) != declared {
         fail InvalidCommit { reason: "squash title understates the changes listed in its body" }
     }
-    move change
 }
 
 priv fn parse_commit(message: str) -> Change fails { InvalidCommit } {
