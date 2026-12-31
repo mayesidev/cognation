@@ -90,7 +90,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  build:
+  linux:
     name: Build ${{ matrix.target }}
     needs: plan
     strategy:
@@ -101,13 +101,9 @@ jobs:
             runner: ubuntu-24.04
           - target: linux-arm64
             runner: ubuntu-24.04-arm
-          - target: macos-arm64
-            runner: macos-15
-          - target: windows-x86_64
-            runner: windows-2025
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
-    steps:
+    steps: &build_steps
       - *checkout
       - *blood
       - name: Build, package and test the standalone CLI
@@ -123,15 +119,38 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  macos_windows:
+    name: Build ${{ matrix.target }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: macos-arm64
+            runner: macos-15
+          - target: windows-x86_64
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps: *build_steps
+
+  # Branch protection requires this check. Only the bundle waits for all platforms.
   release:
     name: Cognation release build
-    needs: [plan, build]
-    if: ${{ !cancelled() }}
+    needs: [plan, linux]
+    if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
-      - name: Require the release plan and every platform build
-        run: test "${{ needs.plan.result }}" = success && test "${{ needs.build.result }}" = success
+      - name: Require the release plan and both Linux builds
+        run: test "${{ needs.plan.result }}" = success && test "${{ needs.linux.result }}" = success
+
+  bundle:
+    name: Assemble all release archives
+    needs: [plan, release, macos_windows]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
       - uses: actions/download-artifact@v8
         with:
           pattern: preview-*
@@ -153,7 +172,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [package, plan, release]
+    needs: [package, plan, bundle]
     if: inputs.publish && github.ref == 'refs/heads/main' && needs.plan.outputs.tag
     runs-on: ubuntu-24.04
     permissions:
