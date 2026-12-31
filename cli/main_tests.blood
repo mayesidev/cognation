@@ -1,5 +1,13 @@
 namespace cognation
 
+test "version identifies the build without a file" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        assert run(["--version"])? == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "cognation $CLI_VERSION\n"
+        assert std.sys.Stdio.Capture.stderr_text()?.is_empty()
+    }
+}
+
 test "validate distinguishes unreadable input from invalid data" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
         assert run(["validate", "missing.ged"])? == 2
@@ -31,7 +39,7 @@ priv fn check_usage(mut report: Report, args: Vec<str>, expected_status: u8)
 test "usage errors go to stderr" {
     let report = Report {}
     let cases: Vec<Vec<str>> = [
-        [], ["convert"], ["convert", "a", "b", "c"],
+        [], ["--version", "extra"], ["convert"], ["convert", "a", "b", "c"],
         ["validate"], ["validate", "--details"], ["validate", "a.ged", "b.ged"], ["unknown", "a.ged"]
     ]
     for args in cases { check_usage(mut report, args, 2)? }

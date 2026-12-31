@@ -1,7 +1,13 @@
 namespace cognation
 
+priv const CLI_VERSION: str = "dev"
+
 priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Random } fails { std.sys.IoError } {
-    let usage = "Usage: cognation validate [--details] <file.ged|file.gdz>\n       cognation convert <input.ged> [<output.ged>]"
+    let usage = "Usage: cognation validate [--details] <file.ged|file.gdz>\n       cognation convert <input.ged> [<output.ged>]\n       cognation --version"
+    if args.len() == 1 && args[0] == "--version" {
+        std.sys.Stdio.write_out("cognation $CLI_VERSION\n")?
+        return 0
+    }
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
         std.sys.Stdio.write_out("$usage\n")?
         return 0

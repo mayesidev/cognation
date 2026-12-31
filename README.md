@@ -14,7 +14,7 @@ published, [build from source](#building-from-source).
 | --- | --- |
 | Linux x86-64 with glibc 2.34+ | [Linux x86-64](https://github.com/mayesidev/cognation/releases/latest/download/cognation-linux-x86_64.tar.gz) |
 | Linux ARM64 with glibc 2.34+ | [Linux ARM64](https://github.com/mayesidev/cognation/releases/latest/download/cognation-linux-arm64.tar.gz) |
-| macOS on Apple silicon | [macOS ARM64](https://github.com/mayesidev/cognation/releases/latest/download/cognation-macos-arm64.tar.gz) |
+| macOS 15+ on Apple silicon | [macOS ARM64](https://github.com/mayesidev/cognation/releases/latest/download/cognation-macos-arm64.tar.gz) |
 | Windows 10 or 11 on x86-64 (experimental) | [Windows ZIP](https://github.com/mayesidev/cognation/releases/latest/download/cognation-windows-x86_64.zip) |
 
 <details>
@@ -33,10 +33,15 @@ gh attestation verify cognation-linux-x86_64.tar.gz --repo mayesidev/cognation -
 Extract the archive and open a terminal in the extracted folder.
 Replace `family.ged` with the path to your file. On Windows, use
 `.\cognation.exe` in PowerShell where the examples use `./cognation`.
+If Windows reports a missing `VCRUNTIME140.dll`, install Microsoft's
+[x64 Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
 
 ```sh
 ./cognation validate family.ged
 ```
+
+Run `./cognation --version` to identify a release. Local source builds
+report `dev`.
 
 ### Building from source
 
