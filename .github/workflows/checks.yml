@@ -45,7 +45,7 @@ jobs:
 
   plan:
     name: Release plan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
@@ -100,9 +100,9 @@ jobs:
       matrix:
         include:
           - target: linux-x86_64
-            runner: ubuntu-24.04
+            runner: ubuntu-26.04
           - target: linux-arm64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps: &build_steps
@@ -118,6 +118,7 @@ jobs:
         with:
           name: preview-${{ matrix.target }}
           path: dist/*
+          compression-level: 0
           if-no-files-found: error
           retention-days: 1
 
@@ -166,6 +167,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: release
+          compression-level: 0
           path: |
             cognation-*.tar.gz
             cognation-*.zip
@@ -176,7 +178,8 @@ jobs:
   publish:
     needs: [package, plan, bundle]
     if: inputs.publish && github.ref == 'refs/heads/main' && needs.plan.outputs.tag
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
     permissions:
       contents: write
       id-token: write
