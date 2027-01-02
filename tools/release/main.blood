@@ -33,34 +33,47 @@ priv fn collect(fields: Vec<str>) -> Option<Vec<(str, Change)>> needs { std.sys.
         match try parse_commit(fields[i + 1]) {
             .Ok(change) => commits.push((hash.clone(), move change))
             .Err(error) => {
-                std.sys.Stdio.eprintln("$hash: ${error.reason}. Expected type(scope): description, e.g. fix(cli): handle missing files. See CONTRIBUTING.md.")
+                std.sys.Stdio.eprintln("$hash: ${error.reason}.")
                 valid = false
             }
         }
         i += 2
     }
-    if valid { .Some(move commits) } else { .None }
+    if valid { return .Some(move commits) }
+    std.sys.Stdio.eprintln("See CONTRIBUTING.md for the local check.")
+    .None
+}
+
+priv fn impact_label(value: Impact) -> str {
+    match value {
+        .Breaking => "a breaking change"
+        .Feature => "a feature"
+        .Patch => "a patch release"
+        .None => "no release"
+    }
 }
 
 priv fn check_messages(fields: Vec<str>, title: Option<str>) -> u8 needs { std.sys.Stdio } {
-    let .Some(commits) = collect(fields) else { return 1 }
-    let .Some(header) = title else { return 0 }
+    let parsed = collect(fields)
+    let .Some(header) = title else { return if parsed is .Some(_) { 0 } else { 1 } }
     let squash = match try parse_commit(header) {
         .Ok(change) => impact(change)
         .Err(error) => {
-            std.sys.Stdio.eprintln("PR title: ${error.reason}. Expected type(scope): description. See CONTRIBUTING.md.")
+            std.sys.Stdio.eprintln("PR title: ${error.reason}.")
             return 1
         }
     }
+    let .Some(commits) = parsed else { return 1 }
     let incoming = largest_impact(commits)
     if squash == incoming { return 0 }
-    let expected = match incoming {
-        .Breaking => "a breaking change marked with !"
-        .Feature => "a feat"
-        .Patch => "a fix, perf or revert"
-        .None => "a non-releasing type such as ci or docs"
+    let hint = match incoming {
+        .Breaking => "Add ! immediately before the colon."
+        .Feature => "Use feat."
+        .Patch => "Use fix, perf or revert."
+        .None => "Use a non-releasing type such as ci or docs."
     }
-    std.sys.Stdio.eprintln("PR title must describe $expected to preserve the release impact when squashing.")
+    let remove = if squash == .Breaking { "Remove ! from the title. " } else { "" }
+    std.sys.Stdio.eprintln("PR title indicates ${impact_label(squash)}. Incoming commits indicate ${impact_label(incoming)}. $remove$hint")
     1
 }
 

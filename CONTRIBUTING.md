@@ -64,14 +64,12 @@ rules remain untested until verification succeeds.
 ## Commits and releases
 
 Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#examples)
-with a [supported lowercase type](tools/release/commits.blood). Match the PR
-title to the largest [SemVer](https://semver.org/) change, mark breaking
-changes with `!`, and keep the title when squashing.
-
-Before 1.0, breaking changes bump the minor version. Nonbreaking `perf`
-and `revert` commits trigger patch releases.
+for commits and PR titles. Keep the title when squashing.
 
 Check locally with `blood run tools/release -- check origin/main..HEAD "<PR title>"`.
+
+Cognation follows [SemVer](https://semver.org/). Before 1.0, breaking
+changes bump the minor version.
 
 [Preview or publish](https://github.com/mayesidev/cognation/actions/workflows/checks.yml)
 from `main`. If interrupted, retry the original run.

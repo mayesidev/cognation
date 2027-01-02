@@ -8,22 +8,32 @@ priv struct Change {
     breaking: Vec<str>,
 }
 
+priv fn check_type(kind: str) fails { InvalidCommit } {
+    let types: Vec<str> = ["build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test"]
+    if types.contains(kind) { return }
+    let lower = std.text.ascii_lower_str(kind)
+    if types.contains(lower) {
+        fail InvalidCommit { reason: "commit type \"$kind\" must be lowercase. Use \"$lower\"" }
+    }
+    let allowed = std.text.join(types, ", ")
+    fail InvalidCommit { reason: "unknown commit type ${std.json.encode(kind)}. Use one of these lowercase types — $allowed" }
+}
+
 priv fn parse_commit(message: str) -> Change fails { InvalidCommit } {
     let lines = message.lines()
     if lines.is_empty() { fail InvalidCommit { reason: "empty commit message" } }
     let header = lines[0]
-    let colon = header.find(": ") ?? fail InvalidCommit { reason: "expected a colon and space before the description" }
+    let colon = header.find(": ") ?? fail InvalidCommit {
+        reason: "expected a colon and space before the description, e.g. fix(cli): handle missing files"
+    }
     let subject = header[colon + 2..header.len()].trim()
     if subject.is_empty() { fail InvalidCommit { reason: "missing description" } }
 
     let bang = colon > 0 && header.byte(colon - 1) == '!'
     let prefix = header[0..(if bang { colon - 1 } else { colon })].clone()
     let open = prefix.find("(") ?? prefix.len()
-    let kind = prefix[0..open]
-    match kind {
-        "build" | "chore" | "ci" | "docs" | "feat" | "fix" | "perf" | "refactor" | "revert" | "style" | "test" => (),
-        _ => fail InvalidCommit { reason: "unknown commit type" }
-    }
+    let kind = prefix[0..open].clone()
+    check_type(kind)?
     let summary = subject.clone()
     if open < prefix.len() {
         if !prefix.ends_with(")") {
@@ -40,7 +50,7 @@ priv fn parse_commit(message: str) -> Change fails { InvalidCommit } {
     }
     let breaking = breaking_footers(lines)?
     if bang && breaking.is_empty() { breaking.push(summary.clone()) }
-    Change { kind: kind.clone(), summary: move summary, breaking: move breaking }
+    Change { kind: move kind, summary: move summary, breaking: move breaking }
 }
 
 priv fn breaking_token(line: str) -> bool {

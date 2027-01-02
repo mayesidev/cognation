@@ -20,7 +20,7 @@ test "incoming types allow an optional scope and a subject containing a colon" {
 test "invalid headers explain the commit rule that failed" {
     let cases = [
         ("add a feature", "colon"), ("fix:missed space", "colon"),
-        ("FIX: a file", "type"), ("other: a file", "type"),
+        ("FIX: a file", "lowercase"), ("other: a file", "unknown commit type"),
         ("feat(): a file", "scope"), ("feat(cli: a file", "scope"),
         ("feat(a)(b): a file", "scope"), ("docs:   ", "description"),
         ("fix: change\n\nBREAKING CHANGE:", "BREAKING CHANGE")
@@ -36,6 +36,24 @@ test "invalid headers explain the commit rule that failed" {
     assert_no_failures(failures)
 }
 
+test "commit and title errors suggest the lowercase spelling or list supported types" {
+    let failures: Vec<str> = []
+    for (message, expected) in [
+        ("FIX: correct typo", "commit type \"FIX\" must be lowercase. Use \"fix\""),
+        ("FeAt(CLI)!: replace API", "commit type \"FeAt\" must be lowercase. Use \"feat\""),
+        ("other: change", "unknown commit type \"other\". Use one of these lowercase types — build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test")
+    ] {
+        provide { std.sys.Stdio.Capture } {
+            let status = check_messages(["a111111", message.clone()], .Some(message.clone()))
+            let errors = std.sys.Stdio.Capture.stderr_text()?
+            if status != 1 || !errors.contains("a111111: $expected") || !errors.contains("PR title: $expected") {
+                failures.push("$message: expected $expected for both commit and title, got $status $errors")
+            }
+        }
+    }
+    assert_no_failures(failures)
+}
+
 test "incoming check reports each invalid hash and exits unsuccessfully" {
     provide { std.sys.Stdio.Capture } {
         assert check_messages(["a111111", "missing type", "b222222", "feat: valid", "c333333", "fix: "], .None) == 1
@@ -47,9 +65,24 @@ test "incoming check reports each invalid hash and exits unsuccessfully" {
 
 test "valid incoming commits pass without errors" {
     provide { std.sys.Stdio.Capture } {
-        assert check_messages(["abc1234", "fix(cli)!: rename option", "def5678", "ci: test"], .None) == 0
+        assert check_messages(["abc1234", "fix(CLI)!: rename API", "def5678", "ci: test"], .None) == 0
         assert std.sys.Stdio.Capture.stderr_text()? == ""
     }
+}
+
+test "squash mismatch explains patch releases for performance improvements and reverts" {
+    let failures: Vec<str> = []
+    for (kind, title, expected) in [("perf", "docs: update CLI", "no release"), ("revert", "fix!: restore CLI", "Remove !")] {
+        provide { std.sys.Stdio.Capture } {
+            let status = check_messages(["a111111", "$kind: change CLI"], .Some(title.clone()))
+            let error = std.sys.Stdio.Capture.stderr_text()?
+            if status != 1 || !error.contains(expected) || !error.contains("patch release") ||
+                !error.contains("fix, perf or revert") {
+                failures.push("$kind: expected a patch release hint, got $status $error")
+            }
+        }
+    }
+    assert_no_failures(failures)
 }
 
 test "Conventional Commits §§6 and 8 require a blank line before a breaking footer" {
