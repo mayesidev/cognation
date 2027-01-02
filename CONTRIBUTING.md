@@ -64,12 +64,12 @@ rules remain untested until verification succeeds.
 ## Commits and releases
 
 Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#examples)
-with lowercase types. Match the PR title to the largest [SemVer](https://semver.org/)
-change in the PR and keep it when squashing.
+with a [supported lowercase type](tools/release/commits.blood). Match the PR
+title to the largest [SemVer](https://semver.org/) change, mark breaking
+changes with `!`, and keep the title when squashing.
 
-- Breaking changes (`!` in the title) bump the minor version before 1.0 and the major version thereafter.
-- `feat` bumps the minor version. `fix`, `perf` and `revert` bump the patch version.
-- Nonbreaking `build`, `chore`, `ci`, `docs`, `refactor`, `style` and `test` commits leave the version unchanged.
+Before 1.0, breaking changes bump the minor version. Nonbreaking `perf`
+and `revert` commits trigger patch releases.
 
 Check locally with `blood run tools/release -- check origin/main..HEAD "<PR title>"`.
 
