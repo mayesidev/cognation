@@ -1,10 +1,10 @@
 namespace release
 
-priv fn git(move args: Vec<str>) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
-    let cmd = std.sys.command("git")
-    cmd.args = move args
-    let output = std.sys.Process.run(cmd)?
-    move output.stdout
+priv struct ReleaseError { reason: str }
+
+priv fn stable_version(tag: str) -> Option<semver.Version> {
+    if !tag.starts_with("v") || tag.contains("-") || tag.contains("+") { return .None }
+    .Some(semver.Version.parse(tag[1..tag.len()].clone()) ?? return .None)
 }
 
 priv fn latest(tags: str, published: Option<str>) -> Option<semver.Version> {
@@ -12,16 +12,15 @@ priv fn latest(tags: str, published: Option<str>) -> Option<semver.Version> {
     let releases = (published ?? "").lines()
     for tag in tags.lines() {
         if published is .Some(_) && !releases.contains(tag) { continue }
-        if !tag.starts_with("v") || tag.contains("-") || tag.contains("+") { continue }
-        let version = semver.Version.parse(tag[1..tag.len()].clone()) ?? continue
+        let .Some(version) = stable_version(tag) else { continue }
         if result is .Some(current) && version.cmp_precedence(current) != .Greater { continue }
         result = .Some(move version)
     }
     move result
 }
 
-priv fn history(range: str) -> Vec<str> needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
-    let log = git(["log", "--no-merges", "-z", "--format=%H%x00%B", "--end-of-options", range.clone(), "--"])?
+priv fn history(range: str) -> Vec<str> needs { std.sys.Process } fails { ReleaseError } {
+    let log = command("git", ["log", "--no-merges", "-z", "--format=%H%x00%B", "--end-of-options", range.clone(), "--"])?
     log.split("\u{0}")
 }
 
@@ -65,16 +64,34 @@ priv fn check_messages(fields: Vec<str>, title: Option<str>) -> u8 needs { std.s
     1
 }
 
-pub fn main() -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env }
-    fails { std.sys.IoError, std.sys.Nonzero } {
-    let args = std.os.args()
+priv fn run(args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env }
+    fails { ReleaseError, std.sys.IoError, std.Malformed } {
+    if args.len() == 4 && args[0] == "publish" {
+        if stable_version(args[2]) is .None { fail ReleaseError { reason: "Expected a stable vX.Y.Z tag" } }
+        provide { GitHubCli } {
+            publish(args[1], args[2], args[3]) catch {
+                std.json.Bad { .. } => fail ReleaseError { reason: "Invalid GitHub API response" }
+                _ => ?
+            }
+        }
+        return 0
+    }
+    if args.len() == 3 && args[0] == "package" {
+        let version = stable_version(args[1]) ?? fail ReleaseError { reason: "Expected a stable vX.Y.Z tag" }
+        package_cli(version.to_str(), args[2])?
+        return 0
+    }
+    if args.len() == 1 && args[0] == "build" {
+        build_checkout()?
+        return 0
+    }
     if args.len() < 2 || args.len() > 3 || (args[0] != "check" && args[0] != "plan") {
-        std.sys.Stdio.eprintln("Usage: release check BASE..HEAD [PR_TITLE] | release plan REPOSITORY_URL [PUBLISHED_TAGS]")
+        std.sys.Stdio.eprintln("Usage: release check BASE..HEAD [PR_TITLE] | release plan REPOSITORY_URL [PUBLISHED_TAGS] | build | package TAG TARGET | publish REPO TAG SHA")
         return 2
     }
     if args[0] == "check" { return check_messages(history(args[1])?, args.get_cloned(2)) }
 
-    let previous = latest(git(["tag", "--merged", "HEAD"])?, args.get_cloned(2))
+    let previous = latest(command("git", ["tag", "--merged", "HEAD"])?, args.get_cloned(2))
     let range = if previous is .Some(v) { "refs/tags/v${v.to_str()}..HEAD" } else { "HEAD" }
     let .Some(commits) = collect(history(range)?) else { return 1 }
     let .Some(next) = next_version(largest_impact(commits), previous) else { return 0 }
@@ -82,4 +99,15 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.
     std.sys.write_text("notes.md", render(commits, args[1], version))?
     std.sys.Stdio.write_out("v$version\n")?
     0
+}
+
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env }
+    fails { std.sys.IoError, std.Malformed } {
+    run(std.os.args()) catch {
+        ReleaseError { reason } => {
+            std.sys.Stdio.eprintln(reason)
+            1
+        }
+        _ => ?
+    }
 }

@@ -27,8 +27,7 @@ use `.\cognation.exe` in place of `./cognation`.
 ./cognation validate family.ged
 ```
 
-Run `./cognation --version` to identify a release. Local source builds
-report `dev`.
+Run `./cognation --version` to identify a release.
 
 ### Building from source
 
@@ -44,6 +43,9 @@ mise install
 blood pkg fetch
 blood build --release
 ```
+
+Development builds report `dev`. To build from a clean release tag with
+its version embedded, use `blood run tools/release -- build` for the last step.
 
 ## Validate a GEDCOM file or GEDZIP archive
 

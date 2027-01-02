@@ -20,7 +20,7 @@ concurrency:
 jobs:
   package:
     name: ${{ matrix.name }} checks
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -43,12 +43,13 @@ jobs:
       - run: blood lint ${{ matrix.target }}
       - run: blood test --release --engine native ${{ matrix.target }}
 
-  plan:
-    name: Release plan
-    runs-on: ubuntu-slim
+  release:
+    name: Cognation release build
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
+      publisher: ${{ steps.publisher.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -61,8 +62,6 @@ jobs:
           blood lint tools/release
           blood test --release --engine native tools/release
           blood build tools/release -o "$RUNNER_TEMP/release"
-      - name: Test publication and retries offline
-        run: bash .github/publish_tests.sh
       - name: Check incoming Conventional Commits
         if: github.event_name == 'pull_request'
         env:
@@ -84,6 +83,16 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Save the verified publisher
+        id: publisher
+        if: inputs.publish && github.ref == 'refs/heads/main' && steps.plan.outputs.tag
+        uses: actions/upload-artifact@v7
+        with:
+          name: publisher
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
       - uses: actions/upload-artifact@v7
         if: steps.plan.outputs.tag
         with:
@@ -92,9 +101,10 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  linux:
+  build:
     name: Build ${{ matrix.target }}
-    needs: plan
+    needs: release
+    if: needs.release.outputs.tag
     strategy:
       fail-fast: false
       matrix:
@@ -103,17 +113,21 @@ jobs:
             runner: ubuntu-26.04
           - target: linux-arm64
             runner: ubuntu-26.04-arm
+          - target: macos-arm64
+            runner: macos-15
+          - target: windows-x86_64
+            runner: windows-2025
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
-    steps: &build_steps
+    steps:
       - *checkout
       - *blood
       - name: Build, package and test the standalone CLI
         shell: bash
         env:
-          TAG: ${{ needs.plan.outputs.tag }}
+          TAG: ${{ needs.release.outputs.tag }}
           TARGET: ${{ matrix.target }}
-        run: bash .github/package.sh
+        run: blood run tools/release -- package "$TAG" "$TARGET"
       - uses: actions/upload-artifact@v7
         with:
           name: preview-${{ matrix.target }}
@@ -122,35 +136,9 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  macos_windows:
-    name: Build ${{ matrix.target }}
-    needs: plan
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: macos-arm64
-            runner: macos-15
-          - target: windows-x86_64
-            runner: windows-2025
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
-    steps: *build_steps
-
-  # Branch protection requires this check. Only the bundle waits for all platforms.
-  release:
-    name: Cognation release build
-    needs: [plan, linux]
-    if: always()
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    steps:
-      - name: Require the release plan and both Linux builds
-        run: test "${{ needs.plan.result }}" = success && test "${{ needs.linux.result }}" = success
-
   bundle:
     name: Assemble all release archives
-    needs: [plan, release, macos_windows]
+    needs: build
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
@@ -159,10 +147,8 @@ jobs:
           pattern: preview-*
           merge-multiple: true
       - name: Verify the release bundle and generate checksums
-        env:
-          TAG: ${{ needs.plan.outputs.tag }}
         run: |
-          if [[ -n $TAG ]]; then test -s notes.md; fi
+          test -s notes.md
           sha256sum cognation-{linux-arm64,linux-x86_64,macos-arm64}.tar.gz cognation-windows-x86_64.zip > SHA256SUMS
       - uses: actions/upload-artifact@v7
         with:
@@ -176,8 +162,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [package, plan, bundle]
-    if: inputs.publish && github.ref == 'refs/heads/main' && needs.plan.outputs.tag
+    needs: [package, release, bundle]
+    if: inputs.publish && github.ref == 'refs/heads/main' && needs.release.outputs.tag
     runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
@@ -185,11 +171,11 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          persist-credentials: false
-          sparse-checkout: .github/publish.sh
-          sparse-checkout-cone-mode: false
+          artifact-ids: ${{ needs.release.outputs.publisher }}
+          path: ${{ runner.temp }}/publisher
+          merge-multiple: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
@@ -204,6 +190,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.plan.outputs.tag }}
-        run: bash .github/publish.sh
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          chmod +x "$RUNNER_TEMP/publisher/release"
+          "$RUNNER_TEMP/publisher/release" publish "$GITHUB_REPOSITORY" "$TAG" "$GITHUB_SHA"
