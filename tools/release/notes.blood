@@ -12,7 +12,7 @@ priv struct Notes {
 priv enum Impact { None, Patch, Feature, Breaking }
 
 priv fn impact(change: Change) -> Impact {
-    if !change.breaking.is_empty() { return .Breaking }
+    if change.marked_breaking || !change.breaking.is_empty() { return .Breaking }
     match change.kind {
         "feat" => .Feature
         "fix" | "perf" | "revert" => .Patch
@@ -49,6 +49,7 @@ priv fn render(commits: Vec<(str, Change)>, repo: str, version: str) -> str {
             continue
         }
         let item = "- ${change.summary} ($link)\n"
+        if change.marked_breaking { notes.breaking.push(item); continue }
         match change.kind {
             "feat" => notes.features.push(item)
             "fix" => notes.fixes.push(item)

@@ -5,6 +5,7 @@ priv struct InvalidCommit { reason: str }
 priv struct Change {
     kind: str,
     summary: str,
+    marked_breaking: bool,
     breaking: Vec<str>,
 }
 
@@ -49,8 +50,7 @@ priv fn parse_commit(message: str) -> Change fails { InvalidCommit } {
         fail InvalidCommit { reason: "a blank line is required after the header (Conventional Commits §§6 and 8)" }
     }
     let breaking = breaking_footers(lines)?
-    if bang && breaking.is_empty() { breaking.push(summary.clone()) }
-    Change { kind: move kind, summary: move summary, breaking: move breaking }
+    Change { kind: move kind, summary: move summary, marked_breaking: bang, breaking: move breaking }
 }
 
 priv fn breaking_token(line: str) -> bool {
@@ -88,7 +88,7 @@ priv fn breaking_footers(lines: Vec<str>) -> Vec<str> fails { InvalidCommit } {
             i += 1
         }
         if description.trim().is_empty() { fail InvalidCommit { reason: "missing breaking change description" } }
-        descriptions.push(description.trim().clone())
+        if !descriptions.contains(description.trim()) { descriptions.push(description.trim().clone()) }
     }
     move descriptions
 }
