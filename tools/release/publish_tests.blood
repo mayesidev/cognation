@@ -15,33 +15,51 @@ priv struct Fixture {
         {"name":"SHA256SUMS","state":"uploaded"}]]"#,
 }
 
-priv layer FakeGitHub(move fixture: Fixture): GitHub needs { std.sys.Stdio } {
-    fn gh(move args: Vec<str>) -> str fails { ReleaseError } {
-        let request = std.text.join(args, " ")
-        match request {
-            "api repos/example/cognation/git/matching-refs/tags/v0.1.0" => {
-                if fixture.target.is_empty() { return "[]" }
-                return r#"[{"ref":"refs/tags/v0.1.0","object":{"sha":"SHA"}}]"#.replace("SHA", fixture.target)
-            }
-            "api --paginate --slurp repos/example/cognation/releases?per_page=100" => return "[[],[${fixture.draft}]]"
-            "api --paginate --slurp repos/example/cognation/releases/42/assets?per_page=100" => return fixture.assets.clone()
-            _ => ()
+priv fn simulate_gh(fixture: Fixture, request: str) -> str needs { std.sys.Stdio } fails { ReleaseError } {
+    match request {
+        "api repos/example/cognation/git/matching-refs/tags/v0.1.0" => {
+            if fixture.target.is_empty() { return "[]" }
+            return r#"[{"ref":"refs/tags/v0.1.0","object":{"sha":"SHA"}}]"#.replace("SHA", fixture.target)
         }
-        std.sys.Stdio.write_out("$request\n") ?? fail ReleaseError { reason: "Cannot capture request" }
-        if request == CREATE { return DRAFT.clone() }
-        if request == UPLOAD && fixture.draft.is_empty() { fail ReleaseError { reason: "interrupted" } }
-        if request == UPLOAD || request == PUBLISH { return "" }
-        fail ReleaseError { reason: "Unexpected request: $request" }
+        "api --paginate --slurp repos/example/cognation/releases?per_page=100" => return "[[],[${fixture.draft}]]"
+        "api --paginate --slurp repos/example/cognation/releases/42/assets?per_page=100" => return fixture.assets.clone()
+        _ => ()
     }
+    std.sys.Stdio.write_out("$request\n") ?? fail ReleaseError { reason: "Cannot capture request" }
+    if request == CREATE { return DRAFT.clone() }
+    if request == UPLOAD && fixture.draft.is_empty() { fail ReleaseError { reason: "interrupted" } }
+    if request == UPLOAD || request == PUBLISH { return "" }
+    fail ReleaseError { reason: "Unexpected request: $request" }
 }
 
-priv fn attempt(expected: str, writes: str, mut failures: Vec<str>) needs { GitHub, std.sys.Stdio.CaptureControl } {
+priv layer FakeGitHub(move fixture: Fixture): std.sys.Process needs { std.sys.Stdio } {
+    fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError } {
+        if cmd.program != "gh" {
+            return std.sys.Output { status: .Code { code: 1 }, stdout: "", stderr: "Unexpected program: ${cmd.program}" }
+        }
+        match try simulate_gh(fixture, std.text.join(cmd.args, " ")) {
+            .Ok(output) => std.sys.Output { status: .Code { code: 0 }, stdout: move output, stderr: "" }
+            .Err(error) => std.sys.Output { status: .Code { code: 1 }, stdout: "", stderr: error.reason.clone() }
+        }
+    }
+    fn self_path() -> str fails { std.sys.IoError } { "" }
+    fn pid() -> u32 { 1 }
+    fn kill(pid: u64, sig: i32) fails { std.os.Errno } {}
+    fn ignore_sigpipe() {}
+    fn exit(code: u8) {}
+}
+
+priv fn attempt(expected: str, writes: str, mut failures: Vec<str>)
+    needs { std.sys.Process, std.sys.Stdio, std.sys.Stdio.CaptureControl } {
     let actual = try {
-        publish("example/cognation", "v0.1.0", "abc123")?
-        "published"
+        provide { std.sys.MemFs, std.sys.Env.Empty } {
+            let status = run(["publish", "example/cognation", "v0.1.0", "abc123"])?
+            if status == 0 { "published" } else { "exit $status" }
+        }
     } catch {
         ReleaseError { reason } => reason.clone()
-        std.json.Bad { .. } => "invalid response"
+        std.sys.IoError { kind, path } => "$path: ${kind.message()}"
+        std.Malformed { at } => "malformed data at $at"
     }
     let log = std.sys.Stdio.Capture.stdout_text() ?? "unreadable log"
     if !actual.contains(expected) || writes != log {
