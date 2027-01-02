@@ -14,11 +14,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.event.pull_request.number || github.ref }}
+  # Metadata edits must not cancel checks for the same commit.
+  group: >-
+    checks-${{ github.event.action == 'edited' && !github.event.changes.base
+      && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   package:
+    if: &code github.event.action != 'edited' || github.event.changes.base != null
     name: ${{ matrix.name }} checks
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -43,8 +47,38 @@ jobs:
       - run: blood lint ${{ matrix.target }}
       - run: blood test --release --engine native ${{ matrix.target }}
 
+  # Skipped jobs count as passing, so edits must not reuse a required check's name.
+  title:
+    if: >-
+      github.event_name == 'pull_request' &&
+      (github.event.action != 'edited' || github.event.changes.base != null || github.event.changes.title != null)
+    name: >-
+      ${{ github.event_name == 'pull_request' &&
+        (github.event.action != 'edited' || github.event.changes.base || github.event.changes.title)
+        && 'Squash title' || 'No title change' }}
+    concurrency:
+      group: squash-title-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - *blood
+      - name: Check incoming Conventional Commits and squash title
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: blood run tools/release -- check "$BASE..$HEAD" "$TITLE"
+
   release:
-    name: Cognation release build
+    if: *code
+    name: >-
+      ${{ github.event.action == 'edited' && !github.event.changes.base
+        && 'No build needed' || 'Cognation release build' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
@@ -53,7 +87,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
           persist-credentials: false
       - *blood
       - name: Verify the release tool
@@ -61,17 +95,12 @@ jobs:
           blood check tools/release
           blood lint tools/release
           blood test --release --engine native tools/release
-          blood build tools/release -o "$RUNNER_TEMP/release"
-      - name: Check incoming Conventional Commits
-        if: github.event_name == 'pull_request'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-          TITLE: ${{ github.event.pull_request.title }}
-        run: '"$RUNNER_TEMP/release" check "$BASE..$HEAD" "$TITLE"'
       - name: Compile the standalone CLI
         if: github.event_name == 'pull_request'
         run: blood build --release
+      - name: Build the release tool
+        if: github.event_name == 'workflow_dispatch'
+        run: blood build tools/release -o "$RUNNER_TEMP/release"
       - name: Preview release
         if: github.event_name == 'workflow_dispatch'
         id: plan
