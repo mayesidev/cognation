@@ -72,4 +72,4 @@ Cognation follows [SemVer](https://semver.org/). Before 1.0, breaking
 changes bump the minor version.
 
 [Preview or publish](https://github.com/mayesidev/cognation/actions/workflows/checks.yml)
-from `main`. If interrupted, retry the original run.
+from `main`.

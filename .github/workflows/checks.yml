@@ -238,3 +238,6 @@ jobs:
         run: |
           chmod +x "$RUNNER_TEMP/publisher/release"
           "$RUNNER_TEMP/publisher/release" publish "$GITHUB_REPOSITORY" "$TAG" "$GITHUB_SHA"
+      - name: Show how to resume an interrupted release
+        if: failure() || cancelled()
+        run: echo 'To resume a draft at the same commit, re-run the workflow that created it.' >> "$GITHUB_STEP_SUMMARY"

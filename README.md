@@ -7,13 +7,15 @@ It is also a toolkit for maintaining genealogical trees, written in
 
 ## Getting started
 
-Download and extract the [latest release](https://github.com/mayesidev/cognation/releases/latest)
+Extract the archive for your platform from [GitHub Releases](https://github.com/mayesidev/cognation/releases)
 or [build from source](#building-from-source). In the Cognation folder,
 replace `family.ged` with the path to your `.ged` or `.gdz` file.
 
 ```sh
 ./cognation validate family.ged
 ```
+
+Run `./cognation --help` for command options.
 
 - Linux x86-64 or ARM64 with glibc 2.34 or later
 - macOS 15 or later on Apple silicon
@@ -24,17 +26,14 @@ replace `family.ged` with the path to your `.ged` or `.gdz` file.
 
 Activate [mise](https://mise.jdx.dev/getting-started.html). On Linux, install
 the build tools and glibc headers (`build-essential` on Debian and Ubuntu).
-Run these commands from the repository root.
+Run these commands from the root of a Git checkout.
 
 ```sh
 mise trust
 mise install
 blood pkg fetch
-blood build --release
+blood run tools/release -- build
 ```
-
-For a clean checkout of a release tag, replace the last command with
-`blood run tools/release -- build` to embed the version.
 
 ## Validate a GEDCOM file or GEDZIP archive
 
@@ -51,8 +50,7 @@ Cognation doesn’t verify the historical accuracy of the genealogical data.
 A file passes when validation completes without structural errors.
 Error reports include locations when available.
 
-Add `--details` before the filename to see warnings and unverified checks.
-These notices don’t affect the validation result.
+`--details` shows warnings and unverified checks without changing the result.
 
 ### Supported GEDCOM versions
 
@@ -87,15 +85,12 @@ Cognation validates the [GEDCOM 5.5.1](#gedcom-551) input, then converts it
 following FamilySearch’s guide, [Migrating v5.5.1 to v7.0](https://gedcom.io/migrate/).
 It validates the resulting [GEDCOM 7](#gedcom-7) file before saving it.
 
-### Usage
-
 ```sh
 ./cognation convert family.ged
 ```
 
 By default, Cognation writes `family-v7.ged` beside `family.ged`.
-To choose another name or directory, add an output path after the input
-path. Relative media paths resolve from the new file’s directory.
+Relative media paths resolve from the output file’s directory.
 
 ### Results
 
