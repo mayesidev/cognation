@@ -69,11 +69,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           TITLE: ${{ github.event.pull_request.title }}
         run: '"$RUNNER_TEMP/release" check "$BASE..$HEAD" "$TITLE"'
-      - name: Compile the standalone CLI
-        if: github.event_name == 'pull_request'
-        run: blood build --release
       - name: Preview release
-        if: github.event_name == 'workflow_dispatch'
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
@@ -123,15 +119,26 @@ jobs:
             runner: windows-2025
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      TARGET: ${{ matrix.target }}
     steps:
       - *checkout
       - *blood
       - name: Build, package and test the standalone CLI
         shell: bash
-        env:
-          TAG: ${{ needs.release.outputs.tag }}
-          TARGET: ${{ matrix.target }}
-        run: blood run tools/release -- package "$TAG" "$TARGET"
+        run: |
+          blood build tools/release -o release
+          ./release package "$TAG" "$TARGET"
+      - name: Test the packaged CLI on glibc 2.34
+        if: runner.os == 'Linux'
+        run: |
+          tar -xzf "dist/cognation-$TARGET.tar.gz" -C "$RUNNER_TEMP"
+          docker run --rm --network none --read-only --tmpfs /tmp \
+            -v "$PWD/release:/release:ro" \
+            -v "$RUNNER_TEMP/cognation-$TARGET/cognation:/cognation:ro" \
+            docker.io/rockylinux/rockylinux:9-minimal@sha256:96aef88435673089451d3ca68780d3f68936f19a03b15b685bff54e55b6ef3a5 \
+            /release test-linux "$TAG" /cognation
       - uses: actions/upload-artifact@v7
         with:
           name: preview-${{ matrix.target }}

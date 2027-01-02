@@ -76,9 +76,16 @@ priv fn run(args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Stdio, std.sy
         }
         return 0
     }
-    if args.len() == 3 && args[0] == "package" {
+    if args.len() == 3 && (args[0] == "package" || args[0] == "test-linux") {
         let version = stable_version(args[1]) ?? fail ReleaseError { reason: "Expected a stable vX.Y.Z tag" }
-        package_cli(version.to_str(), args[2])?
+        if args[0] == "package" {
+            package_cli(version.to_str(), args[2])?
+            return 0
+        }
+        let libc = command("getconf", ["GNU_LIBC_VERSION"])?
+        if libc.trim() != "glibc 2.34" { fail ReleaseError { reason: "Expected glibc 2.34, got $libc" } }
+        smoke_test(args[2], version.to_str())?
+        std.sys.Stdio.write_out("Cognation ${version.to_str()} passed smoke tests on $libc")?
         return 0
     }
     if args.len() == 1 && args[0] == "build" {
@@ -86,7 +93,7 @@ priv fn run(args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Stdio, std.sy
         return 0
     }
     if args.len() < 2 || args.len() > 3 || (args[0] != "check" && args[0] != "plan") {
-        std.sys.Stdio.eprintln("Usage: release check BASE..HEAD [PR_TITLE] | release plan REPOSITORY_URL [PUBLISHED_TAGS] | build | package TAG TARGET | publish REPO TAG SHA")
+        std.sys.Stdio.eprintln("Usage: release check BASE..HEAD [PR_TITLE] | plan REPOSITORY_URL [PUBLISHED_TAGS] | build | package TAG TARGET | test-linux TAG CLI | publish REPO TAG SHA")
         return 2
     }
     if args[0] == "check" { return check_messages(history(args[1])?, args.get_cloned(2)) }

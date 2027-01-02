@@ -13,8 +13,9 @@ If no release is available, [build from source](#building-from-source).
 
 - Linux on x86-64 or ARM64 with glibc 2.34 or later
 - macOS 15 or later on Apple silicon
-- Windows 10 or 11 on x86-64 (experimental). If `VCRUNTIME140.dll` is
-  missing, install the [x64 Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
+- Windows x86-64 (experimental). Tested on Windows Server 2025.
+  Windows 10 and 11 remain unverified. If `VCRUNTIME140.dll` is missing,
+  install the [x64 Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
 
 You can [verify the archive](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations#verifying-an-artifact-attestation-for-binaries)
 against `mayesidev/cognation` before extracting it.

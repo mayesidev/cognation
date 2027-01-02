@@ -8,9 +8,11 @@ priv fn archive_name(target: str) -> str fails { ReleaseError } {
     }
 }
 
-priv fn smoke_test(root: str, name: str, version: str)
+priv fn smoke_test(cli: str, version: str)
     needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { ReleaseError, std.sys.IoError } {
-    let cli = "$root/$name/${executable()}"
+    let work = std.r#test.TempDir.with_prefix("cognation-smoke")?
+    defer work.close_quiet()
+    let root = work.path()
     let reported = command(cli, ["--version"], root, true)?
     if reported.trim() != "cognation $version" {
         fail ReleaseError { reason: "Expected cognation $version, got $reported" }
@@ -20,12 +22,11 @@ priv fn smoke_test(root: str, name: str, version: str)
     let _ = command(cli, ["validate", "family.ged"], root, true)?
     let _ = command(cli, ["convert", "family.ged", "gedcom.ged"], root, true)?
     let _ = command(cli, ["validate", "gedcom.ged"], root, true)?
-    if std.sys.host_is_windows() {
-        let _ = command(archiver(), ["-acf", "family.zip", "gedcom.ged"], root)?
-        let _ = std.sys.Fs.copy_file("$root/family.zip", "$root/family.gdz")?
-    } else {
-        let _ = command("zip", ["-q", "family.gdz", "gedcom.ged"], root)?
-    }
+    let archive = zip.Archive.new()
+    let gedcom = std.sys.Fs.read("$root/gedcom.ged")?
+    archive.put("gedcom.ged", gedcom.view_of(), .Deflated) ??
+        fail ReleaseError { reason: "Cannot create the GEDZIP smoke test" }
+    std.sys.Fs.write("$root/family.gdz", archive.to_bytes())?
     let _ = command(cli, ["validate", "family.gdz"], root, true)?
 }
 
@@ -51,7 +52,7 @@ priv fn package_cli(version: str, target: str)
     let _ = command(archiver(), [flags, archive.clone(), name.clone()], root)?
     std.sys.Fs.create_dir("$root/smoke")?
     let _ = command(archiver(), ["-xf", archive.clone(), "-C", "smoke"], root)?
-    smoke_test("$root/smoke", name, version)?
+    smoke_test("$root/smoke/$name/${executable()}", version)?
     std.sys.Fs.make_dir_all("dist")?
     let _ = std.sys.Fs.copy_file("$root/$archive", "dist/$archive")?
 }
