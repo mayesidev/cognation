@@ -61,28 +61,17 @@ copy that directory from another checkout of the same revision. If
 verification fails, restore a trusted copy or rerun online. The affected
 rules remain untested until verification succeeds.
 
-## Commit messages
+## Commits and releases
 
 Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#examples)
-with the [lowercase types below](#releases). Match the PR title to the
-largest change, using `!` for breaking changes. Keep the title when squashing.
+with lowercase types. Match the PR title to the largest [SemVer](https://semver.org/)
+change in the PR and keep it when squashing.
 
-Check incoming non-merge commits and the PR title locally with
-`blood run tools/release -- check origin/main..HEAD "<PR title>"`.
+- Breaking changes (`!` in the title) bump the minor version before 1.0 and the major version thereafter.
+- `feat` bumps the minor version. `fix`, `perf` and `revert` bump the patch version.
+- Nonbreaking `build`, `chore`, `ci`, `docs`, `refactor`, `style` and `test` commits leave the version unchanged.
 
-## Releases
+Check locally with `blood run tools/release -- check origin/main..HEAD "<PR title>"`.
 
-Cognation follows [Semantic Versioning](https://semver.org/), starting
-at `v0.1.0`. The largest change since the highest published stable
-version on this branch determines the next release.
-
-| Commit | Version change |
-| --- | --- |
-| Breaking change of any type | Minor before 1.0, major thereafter |
-| `feat` | Minor |
-| `fix`, `perf`, `revert` | Patch |
-| `build`, `chore`, `ci`, `docs`, `refactor`, `style`, `test` | None |
-
-Use [Checks and releases](https://github.com/mayesidev/cognation/actions/workflows/checks.yml)
-on `main` to preview or publish. To resume an interrupted release,
-retry the original run at the same commit.
+[Preview or publish](https://github.com/mayesidev/cognation/actions/workflows/checks.yml)
+from `main`. If interrupted, retry the original run.

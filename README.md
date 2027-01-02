@@ -7,36 +7,24 @@ It is also a toolkit for maintaining genealogical trees, written in
 
 ## Getting started
 
-Download the archive for your platform from the
-[latest release](https://github.com/mayesidev/cognation/releases/latest).
-If no release is available, [build from source](#building-from-source).
-
-- Linux on x86-64 or ARM64 with glibc 2.34 or later
-- macOS 15 or later on Apple silicon
-- Windows x86-64 (experimental). Tested on Windows Server 2025.
-  Windows 10 and 11 remain unverified. If `VCRUNTIME140.dll` is missing,
-  install the [x64 Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
-
-You can [verify the archive](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations#verifying-an-artifact-attestation-for-binaries)
-against `mayesidev/cognation` before extracting it.
-
-Extract the archive and open a terminal in the extracted folder.
-Replace `family.ged` with your file’s path. In Windows PowerShell,
-use `.\cognation.exe` in place of `./cognation`.
+Download and extract the [latest release](https://github.com/mayesidev/cognation/releases/latest)
+or [build from source](#building-from-source). In the Cognation folder,
+replace `family.ged` with the path to your `.ged` or `.gdz` file.
 
 ```sh
 ./cognation validate family.ged
 ```
 
-Run `./cognation --version` to identify a release.
+- Linux x86-64 or ARM64 with glibc 2.34 or later
+- macOS 15 or later on Apple silicon
+- Windows x86-64 (experimental, tested only on Server 2025). If `VCRUNTIME140.dll`
+  is missing, install the [x64 Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
 
 ### Building from source
 
-On Linux, install the system build tools and glibc development files
-(`build-essential` on Debian and Ubuntu). Install and activate
-[mise](https://mise.jdx.dev/getting-started.html) in your shell.
-From the repository root, install the Blood and Clang
-versions in [mise.toml](mise.toml) and fetch the [dependencies](package.lock).
+Activate [mise](https://mise.jdx.dev/getting-started.html). On Linux, install
+the build tools and glibc headers (`build-essential` on Debian and Ubuntu).
+Run these commands from the repository root.
 
 ```sh
 mise trust
@@ -45,8 +33,8 @@ blood pkg fetch
 blood build --release
 ```
 
-Development builds report `dev`. To build from a clean release tag with
-its version embedded, use `blood run tools/release -- build` for the last step.
+For a clean checkout of a release tag, replace the last command with
+`blood run tools/release -- build` to embed the version.
 
 ## Validate a GEDCOM file or GEDZIP archive
 
@@ -57,8 +45,6 @@ layout and media references.
 
 Validation runs offline and leaves your file unchanged.
 Cognation doesn’t verify the historical accuracy of the genealogical data.
-
-The [validation command](#getting-started) accepts both `.ged` and `.gdz` files.
 
 ### Results
 
