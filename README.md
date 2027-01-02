@@ -8,11 +8,13 @@ It is also a toolkit for maintaining genealogical trees, written in
 ## Getting started
 
 Extract the archive for your platform from [GitHub Releases](https://github.com/mayesidev/cognation/releases)
-or [build from source](#building-from-source). In the Cognation folder,
-replace `family.ged` with the path to your `.ged` or `.gdz` file.
+or [build from source](#building-from-source).
+
+Open a terminal in the directory containing the executable. Leave your
+`.ged` or `.gdz` file where it is and pass its path to Cognation.
 
 ```sh
-./cognation validate family.ged
+./cognation validate ~/Documents/family.ged
 ```
 
 Run `./cognation --help` for command options.
@@ -86,7 +88,7 @@ following FamilySearch’s guide, [Migrating v5.5.1 to v7.0](https://gedcom.io/m
 It validates the resulting [GEDCOM 7](#gedcom-7) file before saving it.
 
 ```sh
-./cognation convert family.ged
+./cognation convert ~/Documents/family.ged
 ```
 
 By default, Cognation writes `family-v7.ged` beside `family.ged`.
