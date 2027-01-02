@@ -69,7 +69,11 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           TITLE: ${{ github.event.pull_request.title }}
         run: '"$RUNNER_TEMP/release" check "$BASE..$HEAD" "$TITLE"'
+      - name: Compile the standalone CLI
+        if: github.event_name == 'pull_request'
+        run: blood build --release
       - name: Preview release
+        if: github.event_name == 'workflow_dispatch'
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
