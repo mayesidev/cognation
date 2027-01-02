@@ -10,6 +10,11 @@ It is also a toolkit for maintaining genealogical trees, written in
 Extract the archive for your platform from [GitHub Releases](https://github.com/mayesidev/cognation/releases)
 or [build from source](#building-from-source).
 
+Linux builds require glibc 2.34 or later. Mac builds require macOS 15 or later.
+Windows support is experimental and tested only on Windows Server 2025.
+If `VCRUNTIME140.dll` is missing, install the
+[Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
+
 Open a terminal in the directory containing the executable. Leave your
 `.ged` or `.gdz` file where it is and pass its path to Cognation.
 
@@ -18,11 +23,6 @@ Open a terminal in the directory containing the executable. Leave your
 ```
 
 Run `./cognation --help` for command options.
-
-- Linux x86-64 or ARM64 with glibc 2.34 or later
-- macOS 15 or later on Apple silicon
-- Windows x86-64 (experimental, tested only on Server 2025). If `VCRUNTIME140.dll`
-  is missing, install the [x64 Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
 
 ### Building from source
 
@@ -88,10 +88,11 @@ following FamilySearch’s guide, [Migrating v5.5.1 to v7.0](https://gedcom.io/m
 It validates the resulting [GEDCOM 7](#gedcom-7) file before saving it.
 
 ```sh
-./cognation convert ~/Documents/family.ged
+./cognation convert ~/Documents/family.ged ~/tree.ged
 ```
 
-By default, Cognation writes `family-v7.ged` beside `family.ged`.
+The second path sets the output filename and directory. Omit it to
+save `family-v7.ged` beside `family.ged`.
 Relative media paths resolve from the output file’s directory.
 
 ### Results
