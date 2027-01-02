@@ -1,0 +1,246 @@
+name: Checks and releases
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release from main
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # Metadata edits must not cancel checks for the same commit.
+  group: >-
+    checks-${{ github.event.action == 'edited' && !github.event.changes.base
+      && github.run_id || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  package:
+    if: &code github.event.action != 'edited' || github.event.changes.base != null
+    name: ${{ matrix.name }} checks
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Cognation
+            target: cognation
+          - name: Drift checker
+            target: tools/drift
+          - name: Registry generator
+            target: tools/iana
+    steps:
+      - &checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - &blood
+        uses: ./.github/actions/setup-blood
+      - run: blood check ${{ matrix.target }}
+      - run: blood lint ${{ matrix.target }}
+      - run: blood test --release --engine native ${{ matrix.target }}
+
+  # Skipped jobs count as passing, so edits must not reuse a required check's name.
+  title:
+    if: >-
+      github.event_name == 'pull_request' &&
+      (github.event.action != 'edited' || github.event.changes.base != null || github.event.changes.title != null)
+    name: >-
+      ${{ github.event_name == 'pull_request' &&
+        (github.event.action != 'edited' || github.event.changes.base || github.event.changes.title)
+        && 'Squash title' || 'No title change' }}
+    concurrency:
+      group: squash-title-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - *blood
+      - name: Check incoming Conventional Commits and squash title
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: blood run tools/release -- check "$BASE..$HEAD" "$TITLE"
+
+  release:
+    permissions:
+      contents: read
+      pull-requests: read
+    if: *code
+    name: >-
+      ${{ github.event.action == 'edited' && !github.event.changes.base
+        && 'No build needed' || 'Cognation release build' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      publisher: ${{ steps.publisher.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
+          persist-credentials: false
+      - *blood
+      - name: Verify the release tool
+        run: |
+          blood check tools/release
+          blood lint tools/release
+          blood test --release --engine native tools/release
+      - name: Compile the standalone CLI
+        if: github.event_name == 'pull_request'
+        run: blood build --release
+      - name: Build the release tool
+        if: github.event_name == 'workflow_dispatch'
+        run: blood build tools/release -o "$RUNNER_TEMP/release"
+      - name: Preview release
+        if: github.event_name == 'workflow_dispatch'
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
+          tag=$("$RUNNER_TEMP/release" plan "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$published")
+          if [[ -z $tag ]]; then
+            echo "No release needed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Save the verified publisher
+        id: publisher
+        if: inputs.publish && github.ref == 'refs/heads/main' && steps.plan.outputs.tag
+        uses: actions/upload-artifact@v7
+        with:
+          name: publisher
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        if: steps.plan.outputs.tag
+        with:
+          name: preview-notes
+          path: notes.md
+          if-no-files-found: error
+          retention-days: 1
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: release
+    if: needs.release.outputs.tag
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-26.04
+          - target: linux-arm64
+            runner: ubuntu-26.04-arm
+          - target: macos-arm64
+            runner: macos-15
+          - target: windows-x86_64
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - *checkout
+      - *blood
+      - name: Build, package and test the standalone CLI
+        shell: bash
+        run: |
+          blood build tools/release -o release
+          ./release package "$TAG" "$TARGET"
+      - name: Test the packaged CLI on glibc 2.34
+        if: runner.os == 'Linux'
+        run: |
+          tar -xzf "dist/cognation-$TARGET.tar.gz" -C "$RUNNER_TEMP"
+          docker run --rm --network none --read-only --tmpfs /tmp \
+            -v "$PWD/release:/release:ro" \
+            -v "$RUNNER_TEMP/cognation-$TARGET/cognation:/cognation:ro" \
+            docker.io/rockylinux/rockylinux:9-minimal@sha256:96aef88435673089451d3ca68780d3f68936f19a03b15b685bff54e55b6ef3a5 \
+            /release test-linux "$TAG" /cognation
+      - uses: actions/upload-artifact@v7
+        with:
+          name: preview-${{ matrix.target }}
+          path: dist/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  bundle:
+    name: Assemble all release archives
+    needs: build
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: preview-*
+          merge-multiple: true
+      - name: Verify the release bundle and generate checksums
+        run: |
+          test -s notes.md
+          sha256sum cognation-{linux-arm64,linux-x86_64,macos-arm64}.tar.gz cognation-windows-x86_64.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          compression-level: 0
+          path: |
+            cognation-*.tar.gz
+            cognation-*.zip
+            SHA256SUMS
+            notes.md
+          if-no-files-found: error
+
+  publish:
+    needs: [package, release, bundle]
+    if: inputs.publish && github.ref == 'refs/heads/main' && needs.release.outputs.tag
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.release.outputs.publisher }}
+          path: ${{ runner.temp }}/publisher
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - name: Verify the exact set of archives before attesting
+        shell: bash
+        run: sha256sum cognation-*.tar.gz cognation-*.zip | diff -u SHA256SUMS -
+      - name: Attest release archive provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: SHA256SUMS
+      - name: Publish the verified build to GitHub Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          chmod +x "$RUNNER_TEMP/publisher/release"
+          "$RUNNER_TEMP/publisher/release" publish "$GITHUB_REPOSITORY" "$TAG" "$GITHUB_SHA"
+      - name: Show how to resume an interrupted release
+        if: failure() || cancelled()
+        run: echo 'To resume a draft at the same commit, re-run the workflow that created it.' >> "$GITHUB_STEP_SUMMARY"

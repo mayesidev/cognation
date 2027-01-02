@@ -1,0 +1,71 @@
+namespace release
+
+@derive(std.Json)
+priv struct TagRef { ref: str, object: GitObject }
+
+@derive(std.Json)
+priv struct Author { login: str }
+
+@derive(std.Json)
+priv struct Release {
+    id: u64,
+    tag_name: str,
+    target_commitish: str,
+    draft: bool,
+    author: Author,
+}
+
+@derive(std.Json)
+priv struct Asset { name: str, state: str }
+
+priv fn draft_id(repo: str, tag: str, sha: str) -> u64 needs { GitHub } fails { ReleaseError, std.json.Bad } {
+    let refs = GitHub.gh(["api", "$repo/git/matching-refs/tags/$tag"])?
+    for item in std.json.decode<Vec<TagRef>>(refs)? {
+        if item.ref == "refs/tags/$tag" && item.object.sha != sha {
+            fail ReleaseError { reason: "$tag already points elsewhere. Retry the original release run." }
+        }
+    }
+    let releases = GitHub.gh(["api", "--paginate", "--slurp", "$repo/releases?per_page=100"])?
+    let existing: Option<u64> = .None
+    for page in std.json.decode<Vec<Vec<Release>>>(releases)? {
+        for item in page {
+            if item.tag_name != tag { continue }
+            if existing is .Some(_) || !item.draft || item.target_commitish != sha || item.author.login != "github-actions[bot]" {
+                fail ReleaseError { reason: "Refusing to replace an existing release or unrelated draft for $tag." }
+            }
+            existing = .Some(item.id)
+        }
+    }
+    if existing is .Some(id) { return id }
+    let created = GitHub.gh(["api", "$repo/releases", "-f", "tag_name=$tag", "-f", "target_commitish=$sha",
+        "-f", "name=$tag", "-F", "body=@notes.md", "-F", "draft=true"])?
+    std.json.Cursor.new(created).field("id")?.as_u64()?
+}
+
+priv fn publish(repository: str, tag: str, sha: str) needs { GitHub } fails { ReleaseError, std.json.Bad } {
+    let repo = "repos/$repository"
+    let id = draft_id(repo, tag, sha)?
+    let assets: Vec<str> = ["SHA256SUMS"]
+    for target in ["linux-arm64", "linux-x86_64", "macos-arm64", "windows-x86_64"] {
+        assets.push(archive_name(target)?)
+    }
+    let upload: Vec<str> = ["release", "upload", tag.clone(), "--repo", repository.clone(), "--clobber"]
+    for name in assets { upload.push(name.clone()) }
+    let _ = GitHub.gh(move upload)?
+
+    // A retry replaces matching uploads but leaves stale assets on the draft.
+    let response = GitHub.gh(["api", "--paginate", "--slurp", "$repo/releases/$id/assets?per_page=100"])?
+    let uploaded = Set.new<str>()
+    for page in std.json.decode<Vec<Vec<Asset>>>(response)? {
+        for file in page {
+            if file.state != "uploaded" || !assets.contains(file.name) || !uploaded.insert(file.name.clone()) {
+                fail ReleaseError { reason: "Unexpected draft asset: ${file.name} (${file.state})" }
+            }
+        }
+    }
+    for name in assets {
+        if !uploaded.contains(name) { fail ReleaseError { reason: "Missing draft asset: $name" } }
+    }
+    let _ = GitHub.gh(["api", "--method", "PATCH", "$repo/releases/$id", "-F", "draft=false",
+        "-f", "name=$tag", "-F", "body=@notes.md", "--silent"])?
+}

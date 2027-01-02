@@ -1,0 +1,84 @@
+namespace release
+
+// Earlier main history was rewritten and no longer matches GitHub's merge SHAs.
+priv const BEFORE_SQUASH_RULE: str = "b660c24aa6d0c32ca457c9168608ef61d592e4f9"
+
+@derive(std.Json)
+priv struct PullBase { ref: str }
+
+@derive(std.Json)
+priv struct Pull {
+    number: u64,
+    merge_commit_sha: Option<str>,
+    merged_at: Option<str>,
+    base: PullBase,
+    head: GitObject,
+}
+
+priv fn merged_pull(hash: str) -> Pull needs { GitHub } fails { ReleaseError } {
+    let response = GitHub.gh(["api", "--paginate", "--slurp", "repos/{owner}/{repo}/commits/$hash/pulls?per_page=100"])?
+    let pages = std.json.decode<Vec<Vec<Pull>>>(response) ??
+        fail ReleaseError { reason: "$hash: invalid pull request response from GitHub" }
+    let found: Option<Pull> = .None
+    for page in pages {
+        for pr in page {
+            if pr.base.ref != "main" || pr.merged_at is .None || pr.merge_commit_sha != .Some(hash.clone()) { continue }
+            if found is .Some(_) { fail ReleaseError { reason: "$hash: multiple matching pull requests" } }
+            found = .Some(pr.clone())
+        }
+    }
+    found ?? fail ReleaseError { reason: "$hash: no matching pull request merged into main" }
+}
+
+priv fn verify_impact(hash: str, number: u64, mut squash: Change, fields: Vec<str>)
+    needs { std.sys.Stdio, std.sys.Fs } fails { ReleaseError, std.sys.IoError, std.Malformed } {
+    let .Some(commits) = collect(fields) else {
+        fail ReleaseError { reason: "$hash: invalid commits in PR #$number" }
+    }
+    if commits.is_empty() { fail ReleaseError { reason: "$hash: no commits to verify for PR #$number" } }
+    let incoming = largest_impact(commits)
+    if impact(squash) != incoming {
+        let path = "tools/release/corrections/$hash.txt"
+        let expected = "PR #$number contains ${impact_label(incoming)}"
+        if !std.sys.Fs.exists(path)? {
+            let mismatch = "$hash indicates ${impact_label(impact(squash))} but $expected."
+            fail ReleaseError { reason: "$mismatch Submit the corrected Conventional Commit message in $path via PR. After merging, start a new release run on main." }
+        }
+        let message = std.sys.Fs.read_text(path)?
+        let correction = parse_commit(message) catch {
+            InvalidCommit { reason } => fail ReleaseError { reason: "$path: $reason" }
+        }
+        if impact(correction) != incoming {
+            fail ReleaseError { reason: "$path indicates ${impact_label(impact(correction))} but $expected. Update the correction to match." }
+        }
+        squash = move correction
+    }
+    if squash.marked_breaking && squash.breaking.is_empty() {
+        for (_, change) in commits {
+            for footer in change.breaking {
+                if !squash.breaking.contains(footer) { squash.breaking.push(footer.clone()) }
+            }
+        }
+    }
+}
+
+priv fn verify_squashes(mut commits: Vec<(str, Change)>, previous: Option<semver.Version>)
+    needs { GitHub, std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Fs }
+    fails { ReleaseError, std.sys.IoError, std.Malformed } {
+    let tip = if std.sys.Env.var("GITHUB_REF") is .Some(branch) && branch != "refs/heads/main" {
+        command("git", ["merge-base", "HEAD", "origin/main"])?.trim().clone()
+    } else { "HEAD" }
+    let revisions: Vec<str> = ["rev-list", "--first-parent", tip.clone(), "^$BEFORE_SQUASH_RULE"]
+    if previous is .Some(v) { revisions.push("^refs/tags/v${v.to_str()}") }
+    let pending = Set.new<str>()
+    for hash in command("git", revisions)?.lines() { let _ = pending.insert(hash.clone()) }
+    for (hash, change) in mut commits {
+        if !pending.remove(hash) { continue }
+        let pr = merged_pull(hash)?
+        let head = pr.head.sha
+        let _ = command("git", ["fetch", "--no-tags", "--no-write-fetch-head", "origin", head.clone()])?
+        let original = history("$hash^..$head")?
+        verify_impact(hash.clone(), pr.number, mut change, original)?
+    }
+    if !pending.is_empty() { fail ReleaseError { reason: "Unverified merge in main history" } }
+}

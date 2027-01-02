@@ -1,0 +1,146 @@
+namespace release
+
+test "incoming types allow an optional scope and a subject containing a colon" {
+    let failures: Vec<str> = []
+    for kind in ["build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test"] {
+        let message = "$kind(cli): validate: check a file"
+        match try parse_commit(message) {
+            .Err(error) => failures.push("$message: expected valid header, got ${error.reason}")
+            .Ok(change) => {
+                if change.kind != kind || change.summary != "cli: validate: check a file" || !change.breaking.is_empty() {
+                    let breaking = std.text.join(change.breaking, ", ")
+                    failures.push("$message: expected $kind, cli: validate: check a file, no breaking change, got ${change.kind}, ${change.summary}, breaking=[$breaking]")
+                }
+            }
+        }
+    }
+    assert_no_failures(failures)
+}
+
+test "invalid headers explain the commit rule that failed" {
+    let cases = [
+        ("add a feature", "colon"), ("fix:missed space", "colon"),
+        ("FIX: a file", "lowercase"), ("other: a file", "unknown commit type"),
+        ("feat(): a file", "scope"), ("feat(cli: a file", "scope"),
+        ("feat(a)(b): a file", "scope"), ("docs:   ", "description"),
+        ("fix: change\n\nBREAKING CHANGE:", "BREAKING CHANGE")
+    ]
+    let failures: Vec<str> = []
+    for (message, reason) in cases {
+        let actual = match try parse_commit(message) {
+            .Err(error) => error.reason.clone()
+            .Ok(_) => "accepted"
+        }
+        if !actual.contains(reason) { failures.push("$message: expected $reason, got $actual") }
+    }
+    assert_no_failures(failures)
+}
+
+test "commit and title errors suggest the lowercase spelling or list supported types" {
+    let failures: Vec<str> = []
+    for (message, expected) in [
+        ("FIX: correct typo", "commit type \"FIX\" must be lowercase. Use \"fix\""),
+        ("FeAt(CLI)!: replace API", "commit type \"FeAt\" must be lowercase. Use \"feat\""),
+        ("other: change", "unknown commit type \"other\". Use one of these lowercase types — build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test")
+    ] {
+        provide { std.sys.Stdio.Capture } {
+            let status = check_messages(["a111111", message.clone()], .Some(message.clone()))
+            let errors = std.sys.Stdio.Capture.stderr_text()?
+            if status != 1 || !errors.contains("a111111: $expected") || !errors.contains("PR title: $expected") {
+                failures.push("$message: expected $expected for both commit and title, got $status $errors")
+            }
+        }
+    }
+    assert_no_failures(failures)
+}
+
+test "incoming check reports each invalid hash and exits unsuccessfully" {
+    provide { std.sys.Stdio.Capture } {
+        assert check_messages(["a111111", "missing type", "b222222", "feat: valid", "c333333", "fix: "], .None) == 1
+        let errors = std.sys.Stdio.Capture.stderr_text()?
+        assert errors.contains("a111111") && errors.contains("c333333") && !errors.contains("b222222")
+        assert errors.contains("CONTRIBUTING.md")
+    }
+}
+
+test "valid incoming commits pass without errors" {
+    provide { std.sys.Stdio.Capture } {
+        assert check_messages(["abc1234", "fix(CLI)!: rename API", "def5678", "ci: test"], .None) == 0
+        assert std.sys.Stdio.Capture.stderr_text()? == ""
+    }
+}
+
+test "squash mismatch explains patch releases for performance improvements and reverts" {
+    let failures: Vec<str> = []
+    for (kind, title, expected) in [("perf", "docs: update CLI", "no release"), ("revert", "fix!: restore CLI", "Remove !")] {
+        provide { std.sys.Stdio.Capture } {
+            let status = check_messages(["a111111", "$kind: change CLI"], .Some(title.clone()))
+            let error = std.sys.Stdio.Capture.stderr_text()?
+            if status != 1 || !error.contains(expected) || !error.contains("patch release") ||
+                !error.contains("fix, perf or revert") {
+                failures.push("$kind: expected a patch release hint, got $status $error")
+            }
+        }
+    }
+    assert_no_failures(failures)
+}
+
+test "Conventional Commits §§6 and 8 require a blank line before a breaking footer" {
+    let header = "fix: update CLI"
+    let footer = "BREAKING CHANGE: remove --legacy"
+    let failures: Vec<str> = []
+    provide { std.sys.Stdio.Capture } {
+        let status = check_messages(["abc1234", "$header\n$footer"], .Some(header.clone()))
+        let error = std.sys.Stdio.Capture.stderr_text()?
+        if status != 1 || !error.contains("abc1234") || !error.contains("blank line") {
+            failures.push("Expected a blank line error for abc1234, got status $status $error")
+        }
+    }
+    check_versions(["$header\n\n$footer"], .Some(semver.Version.new(1, 0, 0)), "2.0.0", "remove --legacy")
+    assert_no_failures(failures)
+}
+
+test "documentation examples in paragraphs and Markdown lists do not affect the title or release" {
+    let messages: Vec<str> = [
+        "docs: give an example\n\nFor example:\nBREAKING CHANGE: drop a field\nis a breaking change footer.",
+        "docs: first changes (#43)\n\n* docs: add conventional commit examples\n\n* feat: show a feature\n* fix: show a patch"
+    ]
+    let failures: Vec<str> = []
+    for message in messages {
+        provide { std.sys.Stdio.Capture } {
+            let status = check_messages(["12345678", message.clone()], .Some("docs: examples"))
+            if status != 0 {
+                let diagnostic = std.sys.Stdio.Capture.stderr_text()?
+                failures.push("$message: expected docs title to pass, got $status $diagnostic")
+            }
+        }
+    }
+    assert_no_failures(failures)
+    check_versions(messages, .Some(semver.Version.new(1, 0, 0)), "no release")
+}
+
+test "squash title preserves the largest incoming change including breaking footers" {
+    let cases = [
+        ("feat: convert", "docs: change CLI", "feat(cli): convert"),
+        ("feat: convert", "fix: change CLI", "feat: change CLI"),
+        ("fix!: drop option", "feat: convert", "feat!: change CLI"),
+        ("refactor: clean up\n\nBREAKING CHANGE: drop option", "fix: change", "refactor!: remove"),
+        ("perf: parse faster", "docs: update", "fix: reduce overhead"),
+        ("ci: check", "fix: typo", "docs: update"),
+        ("feat: convert", "missing prefix", "feat: convert")
+    ]
+    let failures: Vec<str> = []
+    for (message, wrong, right) in cases {
+        let fields: Vec<str> = ["abcdef12", "docs: update", "12345678", message.clone()]
+        for (title, expected) in [(wrong.clone(), 1u8), (right.clone(), 0u8)] {
+            provide { std.sys.Stdio.Capture } {
+                let actual = check_messages(fields, .Some(title.clone()))
+                let error = std.sys.Stdio.Capture.stderr_text()?
+                if actual != expected || (expected == 1 && !error.contains("PR title")) {
+                    failures.push("$message with $title: expected status $expected, got $actual $error")
+                }
+            }
+        }
+    }
+    assert_no_failures(failures)
+}

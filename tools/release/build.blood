@@ -1,0 +1,66 @@
+namespace release
+
+priv fn command(program: str, move args: Vec<str>, cwd: str = "", standalone: bool = false) -> str
+    needs { std.sys.Process } fails { ReleaseError } {
+    let cmd = std.sys.command(program)
+    cmd.args = move args
+    cmd.cwd = cwd.clone()
+    if standalone {
+        cmd.env = if std.os.target() is .Windows { .Some(["SystemRoot=C:\\Windows", "PATH=C:\\Windows\\System32"]) }
+            else { .Some(["PATH=/usr/bin:/bin"]) }
+    }
+    let output = std.sys.Process.run(cmd) catch {
+        std.sys.IoError { kind, path } => fail ReleaseError { reason: "$program: $path: ${kind.message()}" }
+        std.sys.Nonzero { output } => fail ReleaseError { reason: "$program: ${output.stderr}${output.stdout}" }
+    }
+    move output.stdout
+}
+
+priv fn executable() -> str needs { std.sys.Env } {
+    if std.sys.host_is_windows() { "cognation.exe" } else { "cognation" }
+}
+
+priv fn archiver() -> str needs { std.sys.Env } {
+    if std.sys.host_is_windows() { "C:/Windows/System32/tar.exe" } else { "tar" }
+}
+
+priv fn stamp(root: str, version: str) needs { std.sys.Fs }
+    fails { std.sys.IoError, std.Malformed, ReleaseError } {
+    let manifest = "$root/package.blood"
+    let package = std.sys.Fs.read_text(manifest)?
+    let cli = "$root/cli/main.blood"
+    let source = std.sys.Fs.read_text(cli)?
+    let marker = "priv const CLI_VERSION: str = \"dev\""
+    if !package.starts_with("Package {\n") || package.contains("    version:") || !source.contains(marker) {
+        fail ReleaseError { reason: "Unexpected package or CLI version declaration" }
+    }
+    std.sys.write_text(manifest, package.replace("Package {\n", "Package {\n    version: \"$version\"\n"))?
+    std.sys.write_text(cli, source.replace(marker, "priv const CLI_VERSION: str = \"$version\""))?
+}
+
+// Stamp an isolated snapshot so interruptions cannot leave a version in the checkout.
+priv fn build_version(version: str, destination: str)
+    needs { std.sys.Process, std.sys.Env, std.sys.Fs } fails { ReleaseError, std.sys.IoError, std.Malformed } {
+    let work = std.r#test.TempDir.with_prefix("cognation-build")?
+    defer work.close_quiet()
+    let root = work.path()
+    let _ = command("git", ["archive", "--format=tar", "-o", "$root/source.tar", "HEAD"])?
+    let _ = command(archiver(), ["-xf", "source.tar"], root)?
+    stamp(root, version)?
+    let binary = executable()
+    let _ = command("blood", ["build", "--release", "-o", binary.clone()], root)?
+    let _ = std.sys.Fs.copy_file("$root/$binary", destination)?
+}
+
+priv fn build_checkout() needs { std.sys.Process, std.sys.Env, std.sys.Fs }
+    fails { ReleaseError, std.sys.IoError, std.Malformed } {
+    let tags = command("git", ["tag", "--points-at", "HEAD"])?
+    if latest(tags, .None) is .Some(version) {
+        if !command("git", ["status", "--porcelain"])?.is_empty() {
+            fail ReleaseError { reason: "Building a release tag requires a clean checkout" }
+        }
+        build_version(version.to_str(), executable())?
+    } else {
+        let _ = command("blood", ["build", "--release"])?
+    }
+}

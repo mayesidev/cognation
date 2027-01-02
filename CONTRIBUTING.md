@@ -60,3 +60,16 @@ Before going offline, run the GEDCOM tests once with internet access and
 copy that directory from another checkout of the same revision. If
 verification fails, restore a trusted copy or rerun online. The affected
 rules remain untested until verification succeeds.
+
+## Commits and releases
+
+Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#examples)
+for commits and PR titles.
+
+Check locally with `blood run tools/release -- check origin/main..HEAD "<PR title>"`.
+
+Cognation follows [SemVer](https://semver.org/). Before 1.0, breaking
+changes bump the minor version.
+
+[Preview or publish](https://github.com/mayesidev/cognation/actions/workflows/checks.yml)
+from `main`.

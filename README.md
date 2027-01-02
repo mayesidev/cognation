@@ -5,16 +5,36 @@ A noun meaning kinship by blood or common descent.
 It is also a toolkit for maintaining genealogical trees, written in
 [Blood](https://blood-lang.org/).
 
-## Running from source
+## Getting started
 
-Install and activate [mise](https://mise.jdx.dev/getting-started.html)
-in your shell. From the repository root, install the Blood and Clang
-versions in [mise.toml](mise.toml) and fetch the [dependencies](package.lock).
+Extract the archive for your platform from [GitHub Releases](https://github.com/mayesidev/cognation/releases)
+or [build from source](#building-from-source).
+
+Linux builds require glibc 2.34 or later. Mac builds require macOS 15 or later.
+Windows support is experimental and tested only on Windows Server 2025.
+If `VCRUNTIME140.dll` is missing, install the
+[Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
+
+Open a terminal in the directory containing the executable. Leave your
+`.ged` or `.gdz` file where it is and pass its path to Cognation.
+
+```sh
+./cognation validate ~/Documents/family.ged
+```
+
+Run `./cognation --help` for command options.
+
+### Building from source
+
+Activate [mise](https://mise.jdx.dev/getting-started.html). On Linux, install
+the build tools and glibc headers (`build-essential` on Debian and Ubuntu).
+Run these commands from the root of a Git checkout.
 
 ```sh
 mise trust
 mise install
 blood pkg fetch
+blood run tools/release -- build
 ```
 
 ## Validate a GEDCOM file or GEDZIP archive
@@ -27,22 +47,12 @@ layout and media references.
 Validation runs offline and leaves your file unchanged.
 Cognation doesn’t verify the historical accuracy of the genealogical data.
 
-### Usage
-
-Run this command from the repository root, replacing `family.ged` with
-the path to your `.ged` or `.gdz` file.
-
-```sh
-blood run -- validate family.ged
-```
-
 ### Results
 
 A file passes when validation completes without structural errors.
 Error reports include locations when available.
 
-Add `--details` before the filename to see warnings and unverified checks.
-These notices don’t affect the validation result.
+`--details` shows warnings and unverified checks without changing the result.
 
 ### Supported GEDCOM versions
 
@@ -77,18 +87,13 @@ Cognation validates the [GEDCOM 5.5.1](#gedcom-551) input, then converts it
 following FamilySearch’s guide, [Migrating v5.5.1 to v7.0](https://gedcom.io/migrate/).
 It validates the resulting [GEDCOM 7](#gedcom-7) file before saving it.
 
-### Usage
-
-Run this command from the repository root, replacing `family.ged` with
-the path to your GEDCOM 5.5.1 file.
-
 ```sh
-blood run -- convert family.ged
+./cognation convert ~/Documents/family.ged ~/tree.ged
 ```
 
-By default, Cognation writes `family-v7.ged` beside `family.ged`.
-To choose another name or directory, add an output path after the input
-path. Relative media paths resolve from the new file’s directory.
+The second path sets the output filename and directory. Omit it to
+save `family-v7.ged` beside `family.ged`.
+Relative media paths resolve from the output file’s directory.
 
 ### Results
 

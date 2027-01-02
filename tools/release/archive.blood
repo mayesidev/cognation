@@ -1,0 +1,58 @@
+namespace release
+
+priv fn archive_name(target: str) -> str fails { ReleaseError } {
+    match target {
+        "linux-x86_64" | "linux-arm64" | "macos-arm64" => "cognation-$target.tar.gz"
+        "windows-x86_64" => "cognation-$target.zip"
+        _ => fail ReleaseError { reason: "Unknown release target: $target" }
+    }
+}
+
+priv fn smoke_test(cli: str, version: str)
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { ReleaseError, std.sys.IoError } {
+    let work = std.r#test.TempDir.with_prefix("cognation-smoke")?
+    defer work.close_quiet()
+    let root = work.path()
+    let reported = command(cli, ["--version"], root, true)?
+    if reported.trim() != "cognation $version" {
+        fail ReleaseError { reason: "Expected cognation $version, got $reported" }
+    }
+    let family = "0 HEAD\n1 SOUR Test\n1 SUBM @S@\n1 GEDC\n2 VERS 5.5.1\n2 FORM LINEAGE-LINKED\n1 CHAR UTF-8\n0 @S@ SUBM\n1 NAME Jo\n0 TRLR\n"
+    std.sys.write_text("$root/family.ged", family)?
+    let _ = command(cli, ["validate", "family.ged"], root, true)?
+    let _ = command(cli, ["convert", "family.ged", "gedcom.ged"], root, true)?
+    let _ = command(cli, ["validate", "gedcom.ged"], root, true)?
+    let archive = zip.Archive.new()
+    let gedcom = std.sys.Fs.read("$root/gedcom.ged")?
+    archive.put("gedcom.ged", gedcom.view_of(), .Deflated) ??
+        fail ReleaseError { reason: "Cannot create the GEDZIP smoke test" }
+    std.sys.Fs.write("$root/family.gdz", archive.to_bytes())?
+    let _ = command(cli, ["validate", "family.gdz"], root, true)?
+}
+
+priv fn package_cli(version: str, target: str)
+    needs { std.sys.Process, std.sys.Fs, std.sys.Env } fails { ReleaseError, std.sys.IoError, std.Malformed } {
+    let archive = archive_name(target)?
+    let work = std.r#test.TempDir.with_prefix("cognation-package")?
+    defer work.close_quiet()
+    let root = work.path()
+    let name = "cognation-$target"
+    let folder = "$root/$name"
+    std.sys.Fs.make_dir_all("$folder/blood")?
+    build_version(version, "$folder/${executable()}")?
+    for file in ["LICENSE", "NOTICE"] {
+        let _ = std.sys.Fs.copy_file(file, "$folder/$file")?
+    }
+    let compiler = command("mise", ["where", "blood"])?
+    for file in ["LICENSE", "THIRD-PARTY-NOTICES.md", "UNICODE-LICENSE.txt"] {
+        let _ = std.sys.Fs.copy_file("${compiler.trim()}/$file", "$folder/blood/$file")?
+    }
+
+    let flags = if std.sys.host_is_windows() { "-acf" } else { "-czf" }
+    let _ = command(archiver(), [flags, archive.clone(), name.clone()], root)?
+    std.sys.Fs.create_dir("$root/smoke")?
+    let _ = command(archiver(), ["-xf", archive.clone(), "-C", "smoke"], root)?
+    smoke_test("$root/smoke/$name/${executable()}", version)?
+    std.sys.Fs.make_dir_all("dist")?
+    let _ = std.sys.Fs.copy_file("$root/$archive", "dist/$archive")?
+}

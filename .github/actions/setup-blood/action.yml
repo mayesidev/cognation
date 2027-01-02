@@ -17,11 +17,29 @@ runs:
       uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
       with:
         version: ${{ steps.mise.outputs.version }}
+    - name: Select the Windows SDK and native compiler
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+        Enter-VsDevShell -VsInstallPath $vs -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+        foreach ($key in 'INCLUDE','LIB','LIBPATH','WindowsSdkDir','WindowsSDKVersion','VCToolsInstallDir') {
+          "$key=$([Environment]::GetEnvironmentVariable($key))" >> $env:GITHUB_ENV
+        }
+        (Get-Command lld-link.exe).Source | Split-Path >> $env:GITHUB_PATH
     - name: Verify Clang for Blood
       shell: bash
       run: |
-        version=$(mise current clang)
-        actual=$("$BLOOD_CC" -dumpversion)
+        version=$(mise current "conda:$BLOOD_CC" | tr -d '\r')
+        if [[ $RUNNER_OS == Windows ]]; then
+          # Blood needs the executable path to bypass mise's batch launcher.
+          prefix=$(mise where "conda:$BLOOD_CC" | tr -d '\r')
+          BLOOD_CC="$(cygpath -m "$prefix")/Library/bin/$BLOOD_CC.exe"
+          echo "BLOOD_CC=$BLOOD_CC" >> "$GITHUB_ENV"
+        fi
+        actual=$("$BLOOD_CC" -dumpversion | tr -d '\r')
         if [[ $actual != "$version" ]]; then
           echo "::error file=mise.toml::Expected Clang $version, found $actual"
           exit 1

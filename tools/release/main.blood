@@ -1,0 +1,134 @@
+namespace release
+
+priv struct ReleaseError { reason: str }
+
+priv fn stable_version(tag: str) -> Option<semver.Version> {
+    if !tag.starts_with("v") || tag.contains("-") || tag.contains("+") { return .None }
+    .Some(semver.Version.parse(tag[1..tag.len()].clone()) ?? return .None)
+}
+
+priv fn latest(tags: str, published: Option<str>) -> Option<semver.Version> {
+    let result: Option<semver.Version> = .None
+    let releases = (published ?? "").lines()
+    for tag in tags.lines() {
+        if published is .Some(_) && !releases.contains(tag) { continue }
+        let .Some(version) = stable_version(tag) else { continue }
+        if result is .Some(current) && version.cmp_precedence(current) != .Greater { continue }
+        result = .Some(move version)
+    }
+    move result
+}
+
+priv fn history(range: str) -> Vec<str> needs { std.sys.Process } fails { ReleaseError } {
+    let log = command("git", ["log", "--no-merges", "-z", "--format=%H%x00%B", "--end-of-options", range.clone(), "--"])?
+    log.split("\u{0}")
+}
+
+priv fn collect(fields: Vec<str>) -> Option<Vec<(str, Change)>> needs { std.sys.Stdio } {
+    let commits: Vec<(str, Change)> = []
+    let valid = true
+    let i: u64 = 0
+    while i + 1 < fields.len() {
+        let hash = fields[i]
+        match try parse_commit(fields[i + 1]) {
+            .Ok(change) => commits.push((hash.clone(), move change))
+            .Err(error) => {
+                std.sys.Stdio.eprintln("$hash: ${error.reason}.")
+                valid = false
+            }
+        }
+        i += 2
+    }
+    if valid { return .Some(move commits) }
+    std.sys.Stdio.eprintln("See CONTRIBUTING.md for the local check.")
+    .None
+}
+
+priv fn impact_label(value: Impact) -> str {
+    match value {
+        .Breaking => "a breaking change"
+        .Feature => "a feature"
+        .Patch => "a patch release"
+        .None => "no release"
+    }
+}
+
+priv fn check_messages(fields: Vec<str>, title: Option<str>) -> u8 needs { std.sys.Stdio } {
+    let parsed = collect(fields)
+    let .Some(header) = title else { return if parsed is .Some(_) { 0 } else { 1 } }
+    let squash = match try parse_commit(header) {
+        .Ok(change) => impact(change)
+        .Err(error) => {
+            std.sys.Stdio.eprintln("PR title: ${error.reason}.")
+            return 1
+        }
+    }
+    let .Some(commits) = parsed else { return 1 }
+    let incoming = largest_impact(commits)
+    if squash == incoming { return 0 }
+    let hint = match incoming {
+        .Breaking => "Add ! immediately before the colon."
+        .Feature => "Use feat."
+        .Patch => "Use fix, perf or revert."
+        .None => "Use a non-releasing type such as ci or docs."
+    }
+    let remove = if squash == .Breaking { "Remove ! from the title. " } else { "" }
+    std.sys.Stdio.eprintln("PR title indicates ${impact_label(squash)}. Incoming commits indicate ${impact_label(incoming)}. $remove$hint")
+    1
+}
+
+priv fn run(args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env }
+    fails { ReleaseError, std.sys.IoError, std.Malformed } {
+    if args.len() == 4 && args[0] == "publish" {
+        if stable_version(args[2]) is .None { fail ReleaseError { reason: "Expected a stable vX.Y.Z tag" } }
+        provide { GitHubCli } {
+            publish(args[1], args[2], args[3]) catch {
+                std.json.Bad { .. } => fail ReleaseError { reason: "Invalid GitHub API response" }
+                _ => ?
+            }
+        }
+        return 0
+    }
+    if args.len() == 3 && (args[0] == "package" || args[0] == "test-linux") {
+        let version = stable_version(args[1]) ?? fail ReleaseError { reason: "Expected a stable vX.Y.Z tag" }
+        if args[0] == "package" {
+            package_cli(version.to_str(), args[2])?
+            return 0
+        }
+        let libc = command("getconf", ["GNU_LIBC_VERSION"])?
+        if libc.trim() != "glibc 2.34" { fail ReleaseError { reason: "Expected glibc 2.34, got $libc" } }
+        smoke_test(args[2], version.to_str())?
+        std.sys.Stdio.write_out("Cognation ${version.to_str()} passed smoke tests on $libc")?
+        return 0
+    }
+    if args.len() == 1 && args[0] == "build" {
+        build_checkout()?
+        return 0
+    }
+    if args.len() < 2 || args.len() > 3 || (args[0] != "check" && args[0] != "plan") {
+        std.sys.Stdio.eprintln("Usage: release check BASE..HEAD [PR_TITLE] | plan REPOSITORY_URL [PUBLISHED_TAGS] | build | package TAG TARGET | test-linux TAG CLI | publish REPO TAG SHA")
+        return 2
+    }
+    if args[0] == "check" { return check_messages(history(args[1])?, args.get_cloned(2)) }
+
+    let previous = latest(command("git", ["tag", "--merged", "HEAD"])?, args.get_cloned(2))
+    let range = if previous is .Some(v) { "refs/tags/v${v.to_str()}..HEAD" } else { "HEAD" }
+    let .Some(commits) = collect(history(range)?) else { return 1 }
+    provide { GitHubCli } { verify_squashes(mut commits, previous)? }
+    let .Some(next) = next_version(largest_impact(commits), previous) else { return 0 }
+    let version = next.to_str()
+    std.sys.write_text("notes.md", render(commits, args[1], version))?
+    std.sys.Stdio.write_out("v$version\n")?
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env }
+    fails { std.sys.IoError, std.Malformed } {
+    run(std.os.args()) catch {
+        ReleaseError { reason } => {
+            std.sys.Stdio.eprintln(reason)
+            1
+        }
+        _ => ?
+    }
+}

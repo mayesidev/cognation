@@ -1,0 +1,93 @@
+namespace release
+
+priv fn assert_no_failures(failures: Vec<str>) needs { std.r#test.Asserts } {
+    if !failures.is_empty() { std.r#test.fail_msg(std.text.join(failures, "\n")) }
+}
+
+priv fn fixture(fields: Vec<str>, mut failures: Vec<str>) -> Option<Vec<(str, Change)>> {
+    provide { std.sys.Stdio.Capture } {
+        let commits = collect(fields)
+        if commits is .None {
+            let diagnostic = std.sys.Stdio.Capture.stderr_text() ?? "invalid UTF-8 in diagnostic"
+            let input = std.text.join(fields, " ")
+            failures.push("$input: expected valid commits, got $diagnostic")
+        }
+        move commits
+    }
+}
+
+priv fn check_versions(
+    messages: Vec<str>, previous: Option<semver.Version>, expected: str, note: str = "",
+) needs { std.r#test.Asserts } {
+    let failures: Vec<str> = []
+    for message in messages {
+        let .Some(commits) = fixture(["12345678", message.clone()], mut failures) else { continue }
+        let next = next_version(largest_impact(commits), previous)
+        let actual = if next is .Some(version) { version.to_str() } else { "no release" }
+        if actual != expected { failures.push("$message: expected $expected, got $actual") }
+        if !note.is_empty() {
+            let text = render(commits, "https://example.com", actual)
+            if !text.contains(note) { failures.push("$message: expected $note in notes, got $text") }
+        }
+    }
+    assert_no_failures(failures)
+}
+
+test "initial feature, fix or breaking change releases 0.1.0" {
+    let messages: Vec<str> = ["feat: validate", "fix: handle input", "feat!: remove flag"]
+    check_versions(messages, .None, "0.1.0")
+}
+
+test "highest reachable stable tag uses numeric ordering and ignores unrelated tags" {
+    let tags = "v1.10.0\nv2.0.0-rc.1\nother\nv1.9.0\nv1.11.0+build\nv2.00.0\n"
+    assert latest(tags, .None) == .Some(semver.Version.new(1, 10, 0))
+}
+
+test "docs, chores and CI skip release" {
+    let messages: Vec<str> = ["docs: examples", "ci: test", "chore: update", "test: add case"]
+    check_versions(messages, .Some(semver.Version.new(1, 2, 3)), "no release")
+}
+
+test "fixes, performance improvements and reverts bump patch" {
+    let messages: Vec<str> = ["fix: handle dates", "perf: handle dates", "revert: handle dates"]
+    check_versions(messages, .Some(semver.Version.new(0, 1, 8)), "0.1.9", "handle dates")
+}
+
+test "features take priority over fixes before and after rendering both commits" {
+    let failures: Vec<str> = []
+    let fields: Vec<str> = ["abc12345", "fix: reject empty file", "def56789", "feat(cli): convert", ""]
+    let .Some(changes) = fixture(fields, mut failures) else { assert_no_failures(failures); return }
+    let before = largest_impact(changes)
+    assert next_version(before, .Some(semver.Version.new(1, 2, 3))) == .Some(semver.Version.new(1, 3, 0))
+    let text = render(changes, "https://example.com", "1.3.0")
+    assert before == largest_impact(changes)
+    assert text.contains("## 1.3.0") && text.contains("cli: convert") && text.contains("reject empty file")
+    assert text.contains("[abc1234](https://example.com/commit/abc12345)") && text.contains("/commit/def56789")
+}
+
+test "breaking header or footer takes priority and supplies the migration note" {
+    let messages: Vec<str> = ["fix!: rename flag", "feat(cli)!: rename flag",
+        "refactor: adjust\n\nBREAKING CHANGE: rename flag", "feat: adjust\n\nBREAKING-CHANGE: rename flag"]
+    check_versions(messages, .Some(semver.Version.new(1, 2, 3)), "2.0.0", "rename flag")
+}
+
+test "each breaking footer preserves its continuation lines and causes only one version bump" {
+    let message = "feat!: migrate\n\nFollow the guide.\n\nRefs #42\nBREAKING CHANGE: remove x\nuse y\nAcked-by: Jo\nBREAKING-CHANGE: drop z\nuse w\nRefs #43\n"
+    let failures: Vec<str> = []
+    let .Some(changes) = fixture(["12345678", message], mut failures) else { assert_no_failures(failures); return }
+    assert next_version(largest_impact(changes), .Some(semver.Version.new(1, 0, 0))) == .Some(semver.Version.new(2, 0, 0))
+    let link = "([1234567](https://example.com/commit/12345678))"
+    assert render(changes, "https://example.com", "2.0.0") ==
+        "## 2.0.0\n\n### Breaking changes\n\n- remove x\n  use y $link\n- drop z\n  use w $link\n"
+}
+
+test "breaking changes reserve 1.0 for an explicit stability decision" {
+    check_versions(["feat!: change validation"], .Some(semver.Version.new(0, 9, 3)), "0.10.0", "Breaking changes")
+}
+
+test "an unpublished tag cannot hide an interrupted release" {
+    let tags = "v0.1.0\nv0.2.0\n"
+    assert latest(tags, .Some("")) is .None
+    assert latest(tags, .Some("v0.1.0\nv0.3.0\n")) == .Some(semver.Version.new(0, 1, 0))
+    assert latest(tags, .Some(tags.clone())) == .Some(semver.Version.new(0, 2, 0))
+}

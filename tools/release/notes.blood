@@ -1,0 +1,69 @@
+namespace release
+
+priv struct Notes {
+    breaking: str = "",
+    features: str = "",
+    fixes: str = "",
+    performance: str = "",
+    reverts: str = "",
+}
+
+@derive(Eq, Ord, Copy)
+priv enum Impact { None, Patch, Feature, Breaking }
+
+priv fn impact(change: Change) -> Impact {
+    if change.marked_breaking || !change.breaking.is_empty() { return .Breaking }
+    match change.kind {
+        "feat" => .Feature
+        "fix" | "perf" | "revert" => .Patch
+        _ => .None
+    }
+}
+
+priv fn largest_impact(commits: Vec<(str, Change)>) -> Impact {
+    let largest: Impact = .None
+    for (_, change) in commits {
+        let current = impact(change)
+        if current > largest { largest = current }
+    }
+    largest
+}
+
+priv fn next_version(change: Impact, previous: Option<semver.Version>) -> Option<semver.Version> {
+    if change is .None { return .None }
+    let .Some(v) = previous else { return .Some(semver.Version.new(0, 1, 0)) }
+    if change is .Breaking && v.major > 0 { return .Some(semver.Version.new(v.major + 1, 0, 0)) }
+    if change is .Patch { return .Some(semver.Version.new(v.major, v.minor, v.patch + 1)) }
+    .Some(semver.Version.new(v.major, v.minor + 1, 0))
+}
+
+priv fn render(commits: Vec<(str, Change)>, repo: str, version: str) -> str {
+    let notes = Notes {}
+    for (hash, change) in commits {
+        let link = "[${hash[0..7]}]($repo/commit/$hash)"
+        if !change.breaking.is_empty() {
+            for description in change.breaking {
+                let text = description.replace("\n", "\n  ")
+                notes.breaking.push("- $text ($link)\n")
+            }
+            continue
+        }
+        let item = "- ${change.summary} ($link)\n"
+        if change.marked_breaking { notes.breaking.push(item); continue }
+        match change.kind {
+            "feat" => notes.features.push(item)
+            "fix" => notes.fixes.push(item)
+            "perf" => notes.performance.push(item)
+            "revert" => notes.reverts.push(item)
+            _ => ()
+        }
+    }
+
+    let text = "## $version\n"
+    if !notes.breaking.is_empty() { text.push("\n### Breaking changes\n\n${notes.breaking}") }
+    if !notes.features.is_empty() { text.push("\n### Features\n\n${notes.features}") }
+    if !notes.fixes.is_empty() { text.push("\n### Bug fixes\n\n${notes.fixes}") }
+    if !notes.performance.is_empty() { text.push("\n### Performance improvements\n\n${notes.performance}") }
+    if !notes.reverts.is_empty() { text.push("\n### Reverts\n\n${notes.reverts}") }
+    move text
+}
