@@ -75,6 +75,9 @@ jobs:
         run: blood run tools/release -- check "$BASE..$HEAD" "$TITLE"
 
   release:
+    permissions:
+      contents: read
+      pull-requests: read
     if: *code
     name: >-
       ${{ github.event.action == 'edited' && !github.event.changes.base

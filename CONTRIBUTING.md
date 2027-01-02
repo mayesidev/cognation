@@ -64,7 +64,7 @@ rules remain untested until verification succeeds.
 ## Commits and releases
 
 Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#examples)
-for commits and PR titles. Keep the title when squashing.
+for commits and PR titles.
 
 Check locally with `blood run tools/release -- check origin/main..HEAD "<PR title>"`.
 

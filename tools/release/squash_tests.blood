@@ -1,0 +1,76 @@
+namespace release
+
+priv const MERGED_PULL: str = r#"{"number":17,"base":{"ref":"main"},"head":{"sha":"original"},"merge_commit_sha":"squashed","merged_at":"2027-01-02"}"#
+
+priv layer SquashHistory(move message: str, move original: str, move pulls: str): std.sys.Process {
+    fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError } {
+        let request = "${cmd.program} ${std.text.join(cmd.args, " ")}"
+        let revisions = "git rev-list --first-parent HEAD ^$BEFORE_SQUASH_RULE ^refs/tags/v1.2.3"
+        let output = match request {
+            "git tag --merged HEAD" => "v1.2.3\n"
+            "git log --no-merges -z --format=%H%x00%B --end-of-options refs/tags/v1.2.3..HEAD --" =>
+                "squashed\u{0}$message\u{0}"
+            value if value == revisions => "squashed\n"
+            "gh api --paginate --slurp repos/{owner}/{repo}/commits/squashed/pulls?per_page=100" => pulls.clone()
+            "git fetch --no-tags --no-write-fetch-head origin original" => ""
+            "git log --no-merges -z --format=%H%x00%B --end-of-options squashed^..original --" => original.clone()
+            _ => return std.sys.Output { status: .Code { code: 1 }, stdout: "", stderr: "Unexpected command: $request" }
+        }
+        std.sys.Output { status: .Code { code: 0 }, stdout: move output, stderr: "" }
+    }
+    fn self_path() -> str fails { std.sys.IoError } { "" }
+    fn pid() -> u32 { 1 }
+    fn kill(pid: u64, sig: i32) fails { std.os.Errno } {}
+    fn ignore_sigpipe() {}
+    fn exit(code: u8) {}
+}
+
+priv fn check_plan(message: str, original: str, pulls: str, expected: str, mut failures: Vec<str>)
+    fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, SquashHistory(message.clone(), original.clone(), pulls.clone()) } {
+        let actual = try {
+            let status = run(["plan", "https://example.com", "v1.2.3"])?
+            if status == 0 { std.sys.Stdio.Capture.stdout_text()?.trim().clone() } else { "exit $status" }
+        } catch {
+            ReleaseError { reason } => reason.clone()
+            _ => ?
+        }
+        let notes = std.sys.Fs.exists("notes.md")?
+        let ok = if expected.starts_with("v") { actual == expected && notes }
+            else { actual.contains(expected) && !notes && std.sys.Stdio.Capture.stdout_text()?.is_empty() }
+        if !ok { failures.push("$message, ${std.json.encode(original)}, $pulls: expected $expected, got $actual, notes=$notes") }
+    }
+}
+
+test "release planning compares the final squash with the largest original impact before skipping or releasing" {
+    let failures: Vec<str> = []
+    let feature = "abc\u{0}feat: add option\u{0}def\u{0}fix: typo\u{0}"
+    let breaking = "abc\u{0}fix: change CLI\n\nBREAKING CHANGE: remove option\u{0}"
+    for (message, original, expected) in [
+        ("feat: rename title (#99)", feature.clone(), "v1.3.0"),
+        ("docs: hide feature", feature.clone(), "PR #17 contains a feature"),
+        ("feat!: inflate change", feature.clone(), "PR #17 contains a feature"),
+        ("fix: lose footer", breaking.clone(), "PR #17 contains a breaking change"),
+        ("fix!: preserve footer", breaking.clone(), "v2.0.0"),
+        ("fix: empty", "", "no commits to verify"),
+        ("fix: invalid", "abc\u{0}invalid\u{0}", "invalid commits")
+    ] {
+        check_plan(message, original, "[[],[$MERGED_PULL]]", expected, mut failures)?
+    }
+    assert_no_failures(failures)
+}
+
+test "release planning requires one merged PR for the exact commit on main" {
+    let failures: Vec<str> = []
+    for (pulls, expected) in [
+        ("[[]]", "no matching"),
+        ("[[$MERGED_PULL],[$MERGED_PULL]]", "multiple matching"),
+        ("[[${MERGED_PULL.replace("squashed", "other")}]]", "no matching"),
+        ("[[${MERGED_PULL.replace("main", "other")}]]", "no matching"),
+        ("[[${MERGED_PULL.replace("\"2027-01-02\"", "null")}]]", "no matching"),
+        ("invalid", "invalid pull request response")
+    ] {
+        check_plan("fix: change", "abc\u{0}fix: original\u{0}", pulls, expected, mut failures)?
+    }
+    assert_no_failures(failures)
+}

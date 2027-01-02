@@ -114,6 +114,7 @@ priv fn run(args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Stdio, std.sy
     let previous = latest(command("git", ["tag", "--merged", "HEAD"])?, args.get_cloned(2))
     let range = if previous is .Some(v) { "refs/tags/v${v.to_str()}..HEAD" } else { "HEAD" }
     let .Some(commits) = collect(history(range)?) else { return 1 }
+    provide { GitHubCli } { verify_squashes(commits, previous)? }
     let .Some(next) = next_version(largest_impact(commits), previous) else { return 0 }
     let version = next.to_str()
     std.sys.write_text("notes.md", render(commits, args[1], version))?

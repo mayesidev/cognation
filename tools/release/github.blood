@@ -1,0 +1,14 @@
+namespace release
+
+priv service GitHub {
+    fn gh(move args: Vec<str>) -> str fails { ReleaseError }
+}
+
+priv layer GitHubCli: GitHub needs { std.sys.Process } {
+    fn gh(move args: Vec<str>) -> str fails { ReleaseError } {
+        command("gh", move args)?
+    }
+}
+
+@derive(std.Json)
+priv struct GitObject { sha: str }
